@@ -53,6 +53,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
   - MovieLens-20M has strong sequential structure [11] and the most interactions; after 5-core filtering it has about 18.3k items [12].
   - Yelp's terms require Yelp to review findings before publication, forbid sharing, and expire after 12 months.
 - Licence notes: MovieLens forbids redistribution and requires citing [18]; Steam and Amazon Reviews 2023 publish no licence and ask for citation [1, 19]. Only download and preprocessing code is committed.
+- Amendment 2026-11-29: MovieLens-20M is dropped for cost, before any of its tuning or final runs (D070). The datasets are MovieLens-1M, Steam and Video_Games.
 
 ## D006 Preprocessing
 
@@ -84,6 +85,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
   - Details: METHODS section 5.
 - Rationale: BERT4Rec quality depends strongly on training length [3], so caps must not decide the comparison. A 40-trial budget as in [29] does not fit the GPU cap.
 - Alternatives: equal wall-clock budget per arm (would favour fast arms and confound RQ1 with RQ2).
+- Amendment 2026-11-29: MovieLens-20M is dropped (D070); its studies of 10 trials are not run.
 
 ## D010 Statistical analysis
 
@@ -118,6 +120,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Rationale: estimates before measurement (METHODS section 12). About 50 laptop hours per week are available.
 - Amendment 2026-11-09: the cap is 500 GPU hours (D034). The cut order is unchanged and applies above it.
 - Amendment 2026-11-10: the cap stays at 500 GPU hours, now hours of the rented machine (D045). A cap in USD is set when the projection from the pilot rerun exists; until then only M2 work runs there, at most 15 GPU hours. The 50 hours per week no longer limit the calendar.
+- Amendment 2026-11-29: MovieLens-20M is dropped (D070) outside the cut order above, which the projected core, below the 500 GPU-hour cap (D066), does not trigger. The limit is the prepaid balance.
 
 ## D013 Execution model
 
@@ -152,6 +155,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
   - Test-only shuffle (descriptive): every neural final run is also scored on shuffled test inputs, as in [11].
   - Without a drop larger than SESOI on the MovieLens datasets, order handling and evaluation are audited before other results are reported.
 - Rationale: a sequential model that does not lose quality without order information is either not using order or not being evaluated correctly. [11] shuffles test inputs only; the train-and-evaluate variant also removes order from training.
+- Amendment 2026-11-29: MovieLens-20M is dropped (D070). The BERT4Rec control runs on MovieLens-1M only, and the audit rule applies to MovieLens-1M.
 
 ## D018 Number of seeds
 
@@ -765,6 +769,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Final-run plans (5.5, 9.4): `seqrec final-plan` writes a dataset's plan from its tuning studies: the group of 9.4 first, seeds as rounds and the four arms in a random order within each; then every other run with seeds 1 to 5 in a random order; then the seeds METHODS 7.5 adds. An arm whose study has more than 20% truncated trials doubles its three limits and its start limit (5.2, D030, D035). `seqrec seeds --seeds 1 2 3 4 5` makes the estimate of 7.5 from the first five final seeds and stops if an arm lacks one of them.
 - Input: a dataset is analysed after its test reads. A final run that is trained and not tested stops the analysis; runs that failed, or diverged without a checkpoint (D031), stay out of their groups and show in the run counts of every comparison and arm.
 - Not implemented yet: the bootstrap of 7.6, which runs on the volume from the ranks; family F3 (METHODS 9.3), which belongs to the efficiency measurements; the second training of an interrupted time-to-target group and its "not tested" outcome (9.4). Until then the analysis stops when the group spans Pods or holds a run twice, and the timing repeat stops if every run of an arm is flagged.
+- Amendment 2026-11-29: no dataset is left to run (D070). Families keep their registered size; a comparison is rejected if Holm rejects it with every missing p-value set to 1 and not rejected otherwise, so nothing is pending. The median SM clock of the flags is taken over the M3 runs of the three datasets, so the repeat without flagged runs is final.
 
 ## D052 MovieLens-1M tuning
 
@@ -996,3 +1001,32 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Bootstrap: run 44909642154 (task `bootstrap`) at `9e81125` on the same Pod computed the bootstrap of METHODS 7.6 from the per-user ranks of the test reads and committed it in `a0a113f` as `results/analysis/bootstrap-m3-final-steam.csv`: the eight F1 and F2 differences, 10,000 resamples, 281,210 test users, five runs per arm (D056). `9e81125` differs from `b9e18f0` in two files under `results/env`. `docs/RESULTS.md` reports it with the note METHODS 7.6 requires.
 - Pod: `ut6ry158anx1q4` was deleted after the bootstrap job asked for it; `GET` returned 404 at 13:46:02Z.
 - Not reported yet: peak memory and step time of plain against chunked cross-entropy (METHODS 8).
+
+## D070 MovieLens-20M dropped
+
+- Date: 2026-11-29. Status: the drop accepted by the owner on 2026-11-29; the treatment of the missing p-values (Multiplicity below) was settled after it and is accepted with this text. Deviation from METHODS sections 1, 2, 3.3, 5.4, 7.3, 7.4, 7.5 and 12, from SPEC sections 3 and 5, and from D005, D009, D012, D017 and D051. Made after the test reads and confirmatory analyses of MovieLens-1M, Video_Games and Steam had been seen (D054, D063, D069), and before any tuning trial, final run or test read on MovieLens-20M. MovieLens-20M is removed. Its tests count as not rejected in families that keep their registered sizes, which settles three pending statuses and two conclusions (Multiplicity below). No registered question, hypothesis, test, threshold, family size or power function changes.
+- Decision: MovieLens-20M leaves the study: its tuning studies, its final runs on both splits, its shuffled-order controls and its test reads. RQ1 and RQ2 rest on MovieLens-1M, Video_Games and Steam, whose final runs have all been trained and tested once (D054, D063, D069).
+- Reason: cost. The Runpod balance read on 2026-11-29 was 14.43 USD. A projection made on 2026-11-23 puts the registered scope of MovieLens-20M (10 tuning trials per arm, both splits, the shuffled-order controls) at 40.2 to 208.8 GPU hours, 81.0 central, or 38 to 199 USD, 77 central. It scales the GPU hours measured per arm in the Video_Games batches by the pilot's ratio of MovieLens-20M to Video_Games epoch times (`results/runs/m2-pilot.csv`), with 0.75 to 1.5 times Video_Games' epoch counts and 5 to 10 seeds from the low to the high end, and prices them at 0.8969 USD per Pod hour, as billed for the Steam batch, times 1.062 Pod hours per GPU hour of the runs, as Steam realised. Test reads and the bootstrap are not included. Its GPU-hour inputs are committed files; the price, the ratio of Pod hours to GPU hours, the balance and the arithmetic are recorded outside the repository. The registered descoping does not apply: METHODS 12 and D012 cut scope when the projected core exceeds the cap, and with MovieLens-20M the central core stays below the 500 GPU-hour cap (D066). The limit is the prepaid balance. The cap in USD that D045 and D047 announced was never set, and on 2026-11-24 the owner chose not to top up the balance. With both of the MovieLens-20M cuts METHODS 12 lists (half the tuning trials, then no temporal split) the projection is still 26 to 157 USD. Dropping MovieLens-20M rests on the owner's decision.
+- What the repository holds on MovieLens-20M; none of it is a result of RQ1 or RQ2, since no model has read its test data (METHODS 11.6):
+  - Dataset statistics of M1 (`results/data/stats.csv`, `published_comparison.csv`, `sources.csv`; D022), made before the freeze. They describe the log and its splits, test targets included, and hold no model output.
+  - Ten timing runs of the M2 pilot in each of `results/laptop/m2-pilot.csv` and, from the rerun on the rented machine (D045), `results/runs/m2-pilot.csv`, twenty in all, each listed again in the `overview.csv` beside it: `time-small` and `time-large` for each of the five arms (leave-one-out, seed 0, 3 epochs). They are pilot timing runs, not tuning trials of the study, although their phase field reads `tune`. They carry the validation metrics of the best of their 3 epochs and no test value. D034 and the projection above use only their epoch times, and no document reports their validation scores.
+  - Schedules for D048 configurations 6 to 8 (`configs/profiles/d048-6-ml-20m-sasrec-ce.txt`, `d048-7-ml-20m-sasrec-ce-large.txt`, `d048-8-ml-20m-gsasrec.txt`), committed with its design. Their jobs were cancelled before they started (D048), so no MovieLens-20M step profile exists.
+- Scope after the drop:
+  - RQ1: arms A1, A2, A4 and A5 on the three datasets. H1a (F1-NI), registered on the two MovieLens datasets, is tested on MovieLens-1M only; H1b on the three datasets. Published gaps with a sign (METHODS 7.3): G1, G2 and G3 on MovieLens-1M and Steam, six pairs. Shuffled-order control (F4, METHODS 3.3): SASRec-CE on the three datasets, BERT4Rec on MovieLens-1M.
+  - RQ2: arms A1 to A4, leave-one-out, on the three datasets: H2a (F6) and H2b (F2 and, for BCE, F1-ME).
+  - The temporal split, secondary, covers the three datasets.
+  - RQ3 does not change. It times synthetic batches (METHODS 9.1); the catalogue size 18,345, MovieLens-20M's 5-core item count (D022), stays in the grid as a shape. The quality runs of H3c (F3) are on MovieLens-1M and Video_Games.
+  - RQ4: whether it runs is still decided under D015; the final A1 to A4 runs whose embeddings METHODS 10 indexes are those of the three datasets.
+- Multiplicity (METHODS 7.4, D051), chosen on 2026-11-29 after the p-values of the three datasets had been seen. Holm's correction keeps the registered size of every family with a MovieLens-20M test: F1 24, F1-NI 2, F1-ME 12, F5 8, F2 8, F6 12 and F4 6, in the primary analysis and in each repeat (temporal split, HR@10, timing without flagged runs). The 44 tests of MovieLens-20M (19 primary: F1 6, F1-NI 1, F1-ME 3, F5 2, F2 2, F6 3, F4 2) never get a p-value and count as not rejected, with p = 1. `tests.csv` and `conclusions.csv` give them no row, as D068 gave none to Steam's timing repeat. No dataset is left to run, so the pending status of D051 no longer occurs: a comparison is rejected if Holm rejects it with every missing p-value set to 1, and not rejected otherwise. Every comparison already rejected or not rejected keeps its status, and no p-value, estimate or interval changes.
+  - Three comparisons go from pending to not rejected: on MovieLens-1M, BERT4Rec against SASRec-BCE in F1 (p = 0.01345) and in F1-ME (p = 0.01583), a difference of +12.4% whose directional test has power 0.005 and is labelled underpowered; on Steam, the HR@10 repeat of F2 for gSASRec against SASRec-CE (p = 0.00827).
+  - Conclusions on MovieLens-1M: H1b is not supported, because its F1-ME test of BERT4Rec against SASRec-BCE is not rejected. G1 is inconclusive, because neither its directional test nor its equivalence test (F5, p = 0.984) is rejected. As METHODS 7.5 requires, neither non-rejection is read as the absence of an effect. No other hypothesis or gap class changes.
+  - Why the registered sizes: the drop was decided after the p-values of the three datasets were public. Holm over the tests that exist would be chosen with those results in view and can only add rejections; the registered sizes cannot add one, and they keep every registered computation, including α' = 0.05/24 in the seed rule and the power of METHODS 7.5. D068 kept F6 at its registered size when Steam's timing repeat could not run.
+  - Alternative, descriptive only, under the same p-values: Holm over the tests that exist (in the primary analysis F1 18, F1-NI 1, F1-ME 9, F5 6, F2 6, F6 9, F4 4) gives the same statuses as setting every missing p-value to 0. It turns the three comparisons above into rejections, so H1b would hold on MovieLens-1M and G1 would be confirmed there. It was computed after the fact and enters no status, hypothesis or gap class.
+- Alternatives: topping up the balance, which the owner did not choose; running MovieLens-20M with the two cuts of METHODS 12, which still cost more than the balance (Reason); Holm over the tests that exist (Multiplicity).
+- Other consequences of the drop:
+  - Seeds (METHODS 7.5): the priority order for extra seeds keeps MovieLens-1M, Video_Games and Steam. The seed counts stand: n = 10 on MovieLens-1M (D053), 6 on Video_Games (D062), 5 on Steam (D067).
+  - Tuning (METHODS 5.4): the budget of 10 trials per study on MovieLens-20M is not used.
+  - Flags (METHODS 8, D051): the median SM clock "over all M3 runs" is taken over the M3 runs of the three datasets and stays at 2790 MHz, the median over the 523 M3 runs with a clock (D068), so the repeat without flagged runs is no longer provisional.
+  - Reporting (METHODS 7.4): the count of datasets supporting H1b is out of three; H1a has one dataset.
+- Unchanged: `docs/METHODS.md` (SHA-256 5bc3d8ffa4af3adcb4fe570eae275688ca3299712e5a31f229c7baae41106e33, D024); on the three datasets, every registered question, hypothesis, test, family, threshold (δ = log(1.02), α = 0.05), power function and seed rule, and every result of D054, D063 and D069 other than the three statuses and two conclusions above.
+- Not applied yet: `seqrec analyze` still lists MovieLens-20M (`DATASETS` and `GAPS` in `src/seqrec/analysis/families.py`), so the committed `results/analysis/tests.csv` and `conclusions.csv` show its tests, and the three comparisons above, as pending; they change when the code applies this entry, and the tests that pin those tables change with them. The budget, plan and setup code (`src/seqrec/analysis/budget.py`, `src/seqrec/runner/final_plan.py`, `scripts/cloud/batch_steps.sh`) still name MovieLens-20M. SPEC, README and `docs/RESULTS.md` still name it as a study dataset.
