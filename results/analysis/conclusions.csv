@@ -1,6 +1,6 @@
 question,dataset,result
 H1a,ml-1m,supported
-H1b,ml-1m,pending
+H1b,ml-1m,not supported
 H2a,ml-1m,supported
 H2b sampled softmax,ml-1m,not supported
 H2b gBCE,ml-1m,not supported
@@ -13,25 +13,15 @@ H2b sampled softmax,steam,not supported
 H2b gBCE,steam,not supported
 H2b BCE,steam,supported
 shuffle control sasrec-ce,steam,supported
-H1a,ml-20m,pending
-H1b,ml-20m,pending
-H2a,ml-20m,pending
-H2b sampled softmax,ml-20m,pending
-H2b gBCE,ml-20m,pending
-H2b BCE,ml-20m,pending
-shuffle control sasrec-ce,ml-20m,pending
-shuffle control bert4rec,ml-20m,pending
 H1b,video-games,supported
 H2a,video-games,not supported
 H2b sampled softmax,video-games,not supported
 H2b gBCE,video-games,not supported
 H2b BCE,video-games,supported
 shuffle control sasrec-ce,video-games,supported
-G1,ml-1m,pending: confirmed or inconclusive
+G1,ml-1m,inconclusive
 G1,steam,confirmed
-G1,ml-20m,pending: reversed below SESOI or reversed or confirmed below SESOI or confirmed or equivalent or inconclusive
 G2,ml-1m,confirmed
 G2,steam,reversed
 G3,ml-1m,confirmed
 G3,steam,reversed
-G3,ml-20m,pending: reversed below SESOI or reversed or confirmed below SESOI or confirmed or equivalent or inconclusive

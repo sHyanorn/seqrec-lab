@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from seqrec.analysis import confirm, inference
+from seqrec.analysis import confirm, families, inference
 from seqrec.analysis.confirm import NOT_SUPPORTED, SUPPORTED, Outcome
 from seqrec.analysis.families import A1, A2, A3, A4, A5, Comparison
 from seqrec.analysis.inference import NOT_REJECTED, PENDING, REJECTED
@@ -105,9 +105,11 @@ def test_each_comparison_reads_the_runs_of_its_two_arms(outcomes):
 
 def test_one_dataset_decides_what_it_can_and_leaves_the_rest_pending(outcomes):
     """Differences far beyond the noise: every MovieLens-1M test with a tiny p is rejected in
-    its whole family; tests with p near 1 are not rejected; other datasets are pending."""
+    its whole family; tests with p near 1 are not rejected; Steam and Video_Games are pending,
+    and the dropped MovieLens-20M has no rows (D070)."""
     primary = by_name(outcomes)
-    assert len(primary) == 24 + 2 + 12 + 8 + 8 + 12 + 6
+    assert len(primary) == 24 + 2 + 12 + 8 + 8 + 12 + 6 - (6 + 1 + 3 + 2 + 2 + 3 + 2)
+    assert not any(" ml-20m " in name for name in primary)
     for name, o in primary.items():
         if " ml-1m " not in name:
             assert (o.p, o.status, o.estimate) == (None, PENDING, None), name
@@ -121,16 +123,73 @@ def test_one_dataset_decides_what_it_can_and_leaves_the_rest_pending(outcomes):
 
 
 def test_a_p_value_between_the_strictest_and_the_loosest_step_is_pending():
-    """A4 against A2 with enough spread that its directional p lies above 0.05/24 and below
-    0.05/6: with the other 18 tests of F1 still to come it is neither rejected nor safe."""
-    rows = final_rows(loo=LOO | {A4: 0.1508}, spread=1.5e-3)
-    y2, y4 = (np.log(m) + 1.5e-3 * OFFSETS for m in (LOO[A2], 0.1508))
+    """A4 against A2 with enough spread that its directional p, the sixth of MovieLens-1M,
+    lies above 0.05/19 and below 0.05/7. The six F1 tests of MovieLens-20M count with p = 1
+    (D070) and the twelve of Steam and Video_Games are still to come, so Holm compares it with
+    0.05/19 if those twelve come last and with 0.05/7 if they come first: it is neither
+    rejected nor safe."""
+    rows = final_rows(loo=LOO | {A4: 0.1508}, spread=1.4e-3)
+    y2, y4 = (np.log(m) + 1.4e-3 * OFFSETS for m in (LOO[A2], 0.1508))
     p = inference.p_two_sided(y4, y2)
-    assert 0.05 / 19 < p < 0.05 / 6
+    assert 0.05 / 19 < p < 0.05 / 7
     o = by_name(confirm.analyze(rows, {"ml-1m": SIGMA}))
     assert o[f"F1 ml-1m {A4} vs {A2}"].p == pytest.approx(p)
     assert o[f"F1 ml-1m {A4} vs {A2}"].status == PENDING
     assert o[f"F1 ml-1m {A2} vs {A1}"].status == REJECTED
+
+
+def test_the_dropped_dataset_keeps_its_place_in_every_family():
+    """D070: with the three studied datasets in, nothing is pending and MovieLens-20M has no
+    rows, but its six F1 tests count with p = 1, so F1 keeps its registered 24. A4 against A2
+    on MovieLens-1M has the largest of the 18 F1 p-values, above 0.05/7, the threshold of its
+    step 18 of 24, and below 0.05, that of the last step in a family of 18: it is not
+    rejected, where a family shrunk to the datasets that ran would reject it."""
+    rows = [
+        *final_rows(loo=LOO | {A4: 0.1508}, spread=1.5e-3),
+        *final_rows("steam"),
+        *final_rows("video-games"),
+    ]
+    y2, y4 = (np.log(m) + 1.5e-3 * OFFSETS for m in (LOO[A2], 0.1508))
+    p = inference.p_two_sided(y4, y2)
+    assert 0.05 / 7 < p < 0.05
+    outcomes = confirm.analyze(rows, dict.fromkeys(families.STUDIED, SIGMA))
+    primary = by_name(outcomes)
+    f1 = {name: o.p for name, o in primary.items() if name.startswith("F1 ")}
+    assert len(f1) == 18 and max(f1.values()) == pytest.approx(p)
+    assert primary[f"F1 ml-1m {A4} vs {A2}"].status == NOT_REJECTED
+    assert {o.status for o in outcomes} <= {REJECTED, NOT_REJECTED}
+    assert not any(o.comparison.dataset == "ml-20m" for o in outcomes)
+
+
+def test_the_committed_tables_follow_from_the_committed_runs(tmp_path):
+    """The command of D069 on the six batch files of the three studied datasets writes the
+    committed tables byte for byte. Under D070 the three comparisons that waited for
+    MovieLens-20M are not rejected, so H1b does not hold on MovieLens-1M and G1 is
+    inconclusive there; with the families shrunk to three datasets they would be rejected."""
+    runs, committed = REPO / "results" / "runs", REPO / "results" / "analysis"
+    files = [
+        runs / f"m3-{p}-{d}.csv"
+        for d in ("ml-1m", "video-games", "steam")
+        for p in ("tune", "final")
+    ]
+    confirm.report(files, tmp_path)
+    for name in ("tests", "conclusions", "arms", "times"):
+        written = (tmp_path / f"{name}.csv").read_bytes()
+        assert written == (committed / f"{name}.csv").read_bytes(), name
+    with (tmp_path / "tests.csv").open(encoding="utf-8", newline="") as f:
+        rows = csv.DictReader(f)
+        tests = {(t["variant"], t["family"], t["dataset"], t["a"], t["b"]): t for t in rows}
+    with (tmp_path / "conclusions.csv").open(encoding="utf-8", newline="") as f:
+        result = {(c["question"], c["dataset"]): c["result"] for c in csv.DictReader(f)}
+    for key in [
+        ("primary", "F1", "ml-1m", A5, A1),
+        ("primary", "F1-ME", "ml-1m", A5, A1),
+        ("HR@10", "F2", "steam", A4, A2),
+    ]:
+        assert tests[key]["status"] == NOT_REJECTED, key
+    assert (result["H1b", "ml-1m"], result["G1", "ml-1m"]) == (NOT_SUPPORTED, "inconclusive")
+    assert {t["status"] for t in tests.values()} == {REJECTED, NOT_REJECTED}
+    assert {d for _, _, d, _, _ in tests} == {d for _, d in result} == set(families.STUDIED)
 
 
 def test_time_to_target_uses_the_group_of_twenty_on_one_pod():
@@ -197,7 +256,7 @@ def test_the_timing_repeat_leaves_out_flagged_runs():
     # with sums 15 to 19)
     assert primary.p == pytest.approx(12 / 252) and (primary.n_a, primary.n_b) == (5, 5)
     assert (repeat.n_a, repeat.n_b) == (4, 4) and repeat.p == pytest.approx(1 / 70)
-    assert len(by_name(outcomes, confirm.UNFLAGGED)) == 12
+    assert len(by_name(outcomes, confirm.UNFLAGGED)) == 12 - 3  # none for MovieLens-20M (D070)
 
 
 def test_the_timing_repeat_is_not_run_where_every_run_of_an_arm_is_flagged():
@@ -214,9 +273,7 @@ def test_the_timing_repeat_is_not_run_where_every_run_of_an_arm_is_flagged():
     assert confirm.unrun_repeats(rows) == {}  # no clock to compare with
     outcomes = confirm.analyze(rows, sigma, clock=2000.0)
     repeat = by_name(outcomes, confirm.UNFLAGGED)
-    assert len(repeat) == 9 and {name.split()[1] for name in repeat} == {
-        "ml-1m", "ml-20m", "video-games",
-    }  # fmt: skip
+    assert len(repeat) == 6 and {name.split()[1] for name in repeat} == {"ml-1m", "video-games"}
     assert by_name(outcomes)[f"F6 steam {A2} vs {A1}"].p == pytest.approx(1 / 252)
     alone = by_name(
         confirm.analyze(final_rows(), {"ml-1m": SIGMA}, clock=2000.0), confirm.UNFLAGGED
@@ -257,11 +314,11 @@ def test_a_group_spread_over_two_pods_is_not_compared():
 
 def test_the_temporal_split_and_hr_variants_read_their_own_values(outcomes):
     gts = by_name(outcomes, "temporal split")
-    assert len(gts) == 24 + 2 + 12 + 8 + 8
+    assert len(gts) == 24 + 2 + 12 + 8 + 8 - (6 + 1 + 3 + 2 + 2)  # no MovieLens-20M (D070)
     assert gts[f"F1 ml-1m {A2} vs {A5}"].estimate == pytest.approx(math.log(0.060 / 0.070))
     assert gts[f"F1-NI ml-1m {A2} vs {A5}"].status == NOT_REJECTED  # decided: p is near 1
     hr = by_name(outcomes, "HR@10")
-    assert len(hr) == 24 + 8
+    assert len(hr) == 24 + 8 - (6 + 2)
     assert hr[f"F1 ml-1m {A4} vs {A2}"].estimate == pytest.approx(math.log(0.152 * 1.5 / 0.300))
     assert hr[f"F1 ml-1m {A2} vs {A1}"].estimate == pytest.approx(math.log(1.5))
 
@@ -304,10 +361,14 @@ def test_supplementary_power_takes_sigma_from_the_two_arms_compared():
 
 # SHA-256 of the MovieLens-1M tables as committed with their analysis (D054), before any
 # supplementary column existed. arms.csv takes its truncation share from D030 since D061: the
-# floor baselines have none where D054's table gave 0.0 (cf441c7c...).
+# floor baselines have none where D054's table gave 0.0 (cf441c7c...). Since D070, tests.csv
+# and conclusions.csv have no MovieLens-20M rows, and with its p-values at 1 four comparisons
+# that needed them go from pending to not rejected: F1 and F1-ME of BERT4Rec against
+# SASRec-BCE, and the HR@10 repeats of F1 for BERT4Rec against SASRec-BCE and for gSASRec
+# against BERT4Rec; so do H1b and G1 (D054: 9697c171... and 58977aad...).
 ML_1M_TABLES = {
-    "tests": "9697c171edb95c9df4c9251ee9ff3b77e6dcf37827850abfadc3f345cb4cced1",
-    "conclusions": "58977aad15a18fb7a809949d16a03eb664bbbb1dce73b60ec9a690b94c38aa47",
+    "tests": "ba477fd4cafb8688af255f4eeea2ab914a26114113bb714d94ed6e039c51696d",
+    "conclusions": "2d47b710c60b47ce1bbea7573e47ddb482fcf1b3e5e8c03bdffbdefd34a93d80",
     "arms": "5e634759d74d263c6e320da06f325768b16c3766ca31bae49e3f0acd27f7c397",
     "times": "b5e0614e4b90cadf7a8c4050e355ad1882e2996c5dca1d7705639b8a7070cdc0",
 }
@@ -370,11 +431,11 @@ def test_conclusions_of_one_dataset(outcomes):
     assert result[f"shuffle control {A2}", "ml-1m"] == SUPPORTED
     assert result[f"shuffle control {A5}", "ml-1m"] == SUPPORTED
     assert (f"shuffle control {A5}", "steam") not in result and ("H1a", "steam") not in result
-    assert result["H1b", "steam"] == result["H1a", "ml-20m"] == PENDING
+    assert result["H1b", "steam"] == PENDING
+    assert not any(dataset == "ml-20m" for _, dataset in result)  # dropped (D070)
     # A5 ahead of A1, A4 and A2 ahead of A5, as published, by far more than 2%
     assert result["G1", "ml-1m"] == result["G2", "ml-1m"] == result["G3", "ml-1m"] == "confirmed"
     assert result["G2", "steam"].startswith("pending: reversed below SESOI or reversed or")
-    assert ("G2", "ml-20m") not in result
 
 
 def test_a_hypothesis_needs_all_its_tests():
@@ -453,8 +514,8 @@ def test_the_report_writes_its_tables_from_exported_batch_files(tmp_path):
     out = tmp_path / "analysis"
     assert confirm.report([more, path], out) == confirm.report([path, more], out)
     text = confirm.report([path, more], out)
-    assert "H1a supported on 1 dataset, not supported on 0, pending on 1" in text
-    assert "H1b supported on 1 dataset, not supported on 0, pending on 3" in text
+    assert "H1a supported on 1 dataset, not supported on 0, pending on 0" in text
+    assert "H1b supported on 1 dataset, not supported on 0, pending on 2" in text
     assert ["H1a", "ml-1m", SUPPORTED] in [line.split() for line in text.splitlines()]
     assert "sigma of ml-1m" in text
     assert cli_main(["analyze", str(path), str(more), "--out-dir", str(out)]) == 0
@@ -464,7 +525,7 @@ def test_the_report_writes_its_tables_from_exported_batch_files(tmp_path):
             return list(csv.DictReader(f))
 
     tests = table("tests")
-    assert len(tests) == 72 + 54 + 32 + 12
+    assert len(tests) == 72 + 54 + 32 + 12 - 44  # no rows for MovieLens-20M (D070)
     ni = next(t for t in tests if t["variant"] == "primary" and t["family"] == "F1-NI"
               and t["dataset"] == "ml-1m")  # fmt: skip
     assert (ni["a"], ni["b"], ni["n_a"], ni["status"]) == (A2, A5, "5", REJECTED)

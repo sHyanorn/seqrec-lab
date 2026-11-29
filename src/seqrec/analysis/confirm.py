@@ -7,7 +7,9 @@ that has final runs must find both of its groups.
 Every family is corrected over all its registered comparisons (`families.registered`), so
 with some datasets still to run a comparison is rejected, not rejected or pending
 (`inference.holm`), and so is every conclusion drawn from several comparisons. Pending means
-that the datasets still to run decide.
+that the datasets still to run decide. A comparison that will never have a p-value, on the
+dropped MovieLens-20M (D070) or in a timing repeat that is not run (D068), enters Holm with
+p = 1 and has no row, so with every studied dataset in the input nothing is pending.
 """
 
 from __future__ import annotations
@@ -219,7 +221,8 @@ def analyze(
     diverged without a checkpoint (D031), stay out of the quality groups, which take tested
     runs only; the time-to-target group is chosen by arm, seed and split, not by status. The
     timing repeat is not run, and has no rows, for a dataset where every run of an arm is
-    flagged (D068)."""
+    flagged (D068); MovieLens-20M has no rows (D070). Their comparisons count in Holm with
+    p = 1, so every family keeps its registered size."""
     waiting = [r for r in rows if not r["tag"] and r["status"] in ("trained", "unfinished")]
     if waiting:
         raise ValueError(f"{waiting[0]['run_id']} is {waiting[0]['status']}, not tested")
@@ -237,10 +240,12 @@ def analyze(
     for variant, split, metric, names in VARIANTS:
         groups = quality(rows, split, metric)
         for name in names:
-            members = []
+            members, never = [], []
             for c in families.family(name):
-                if c.dataset not in present or (variant == UNFLAGGED and c.dataset in unrun):
-                    members.append(Outcome(variant, c))  # no p-value, as for a dataset not run
+                if c.dataset in families.DROPPED or (variant == UNFLAGGED and c.dataset in unrun):
+                    never.append(c.name)  # no p-value will exist (D068, D070)
+                elif c.dataset not in present:
+                    members.append(Outcome(variant, c))  # no p-value yet: pending (D051)
                 elif c.kind == TIME:
                     members.append(_time_outcome(variant, c, times[variant][c.dataset]))
                 else:
@@ -255,12 +260,9 @@ def analyze(
                     if validation is not None and c.kind in (DIRECTIONAL, TOST):
                         pair = pooled_sd([validation[c.dataset][x] for x in (c.a, c.b)])
                     members.append(_quality_outcome(variant, c, a, b, sigma[c.dataset], pair))
-            status = inference.holm({o.comparison.name: o.p for o in members})
-            out += [
-                replace(o, status=status[o.comparison.name])
-                for o in members
-                if variant != UNFLAGGED or o.comparison.dataset not in unrun
-            ]  # a repeat that is not run has no rows
+            pvalues = {o.comparison.name: o.p for o in members} | dict.fromkeys(never, 1.0)
+            status = inference.holm(pvalues)
+            out += [replace(o, status=status[o.comparison.name]) for o in members]
     return out
 
 
@@ -309,7 +311,7 @@ def conclusions(outcomes: list[Outcome]) -> list[dict]:
 
     A1, A2, A3, A4, A5 = families.A1, families.A2, families.A3, families.A4, families.A5
     out = []
-    for d in families.DATASETS:
+    for d in families.STUDIED:
         if d in families.MOVIELENS:
             out.append(("H1a", d, all_rejected([status("F1-NI", d, A2, A5)])))
         out.append(("H1b", d, all_rejected(status("F1-ME", d, a, A1) for a in (A2, A4, A5))))
@@ -323,6 +325,8 @@ def conclusions(outcomes: list[Outcome]) -> list[dict]:
                 out.append((f"shuffle control {arm}", d, control))
     for gap, ((a, b), signs) in families.GAPS.items():
         for d, sign in signs.items():
+            if d in families.DROPPED:
+                continue
             classes = gap_class(sign, primary["F1", d, a, b], primary["F5", d, a, b])
             decided = classes[0] if len(classes) == 1 else f"{PENDING}: {' or '.join(classes)}"
             out.append((gap, d, decided))
