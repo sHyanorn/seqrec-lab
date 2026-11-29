@@ -489,7 +489,7 @@ Kendall's τ between the arm rankings on leave-one-out and on the temporal split
 
 ## Holm steps
 
-Step k of a family of registered size m (24 for F1, 12 for F1-ME, 8 for F2) compares the k-th smallest p-value with 0.05/(m − k + 1), and Holm stops at the first failure. The 6 F1, 3 F1-ME and 2 F2 tests of MovieLens-20M count with p = 1, so they come last (D070). A comparison is rejected if it passes and not rejected if it fails or comes after the step where Holm stops. The last column, computed after the fact and for description only, gives the step and threshold in families shrunk to the three datasets that ran (F1 18, F1-ME 9, F2 6); its thresholds and outcomes are those with the missing p-values set to 0. It enters no status or conclusion (D070).
+Step k of a family of registered size m (24 for F1, 12 for F1-ME, 8 for F2) compares the k-th smallest p-value with 0.05/(m − k + 1), and Holm stops at the first failure. The 6 F1, 3 F1-ME and 2 F2 tests of MovieLens-20M count with p = 1, so they come last (D070). A comparison is rejected if it passes, and not rejected if it fails or comes after the step where Holm stops ("after the stop" where its p-value is below its own threshold). The last column, computed after the fact and for description only, gives the step and threshold in families shrunk to the three datasets that ran (F1 18, F1-ME 9, F2 6); its thresholds and outcomes are those with the missing p-values set to 0. It enters no status or conclusion (D070).
 
 | Analysis | Dataset | Comparison | p | Registered size, MovieLens-20M at p = 1: step, threshold, Holm | Status | Families of three datasets, after the fact: step, threshold, Holm |
 |---|---|---|---|---|---|---|
@@ -500,9 +500,9 @@ Step k of a family of registered size m (24 for F1, 12 for F1-ME, 8 for F2) comp
 | Temporal split F1 | Video_Games | gSASRec − SASRec-CE | 0.007335 | 11, 0.00357, fails | not rejected | 11, 0.00625, fails |
 | HR@10 F1 | MovieLens-1M | SASRec-CE − BERT4Rec | 0.003135 | 14, 0.00455, passes | rejected | 14, 0.01, passes |
 | HR@10 F1 | MovieLens-1M | gSASRec − BERT4Rec | 0.01256 | 15, 0.005, fails | not rejected | 15, 0.0125, fails |
-| HR@10 F1 | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01715 | 17, 0.00625, fails | not rejected | 17, 0.025, fails |
-| HR@10 F1 | Steam | gSASRec − SASRec-CE | 0.0181 | 18, 0.00714, fails | not rejected | 18, 0.05, fails |
-| HR@10 F1 | Steam | gSASRec − BERT4Rec | 0.01393 | 16, 0.00556, fails | not rejected | 16, 0.0167, fails |
+| HR@10 F1 | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01715 | 17, 0.00625, fails | not rejected | 17, 0.025, after the stop |
+| HR@10 F1 | Steam | gSASRec − SASRec-CE | 0.0181 | 18, 0.00714, fails | not rejected | 18, 0.05, after the stop |
+| HR@10 F1 | Steam | gSASRec − BERT4Rec | 0.01393 | 16, 0.00556, fails | not rejected | 16, 0.0167, after the stop |
 | HR@10 F2 | Steam | gSASRec − SASRec-CE | 0.008274 | 1, 0.00625, fails | not rejected | 1, 0.00833, passes |
 
 ## Limits

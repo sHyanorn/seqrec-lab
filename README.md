@@ -22,7 +22,7 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); e
 - On MovieLens-1M the published gaps of SASRec-CE over BERT4Rec and of gSASRec over BERT4Rec are confirmed; the gap of BERT4Rec over SASRec-BCE is inconclusive: neither its directional nor its equivalence test is rejected.
 - On Steam the published gap of BERT4Rec over SASRec-BCE is confirmed. The published gaps of gSASRec and of SASRec-CE against BERT4Rec are reversed: both are above BERT4Rec, where the published sign has BERT4Rec ahead.
 - H2a is decided on one kind of host, a Ryzen 9 7950X with 14 CPUs.
-- Holm's correction keeps the registered family sizes, and the tests of the dropped MovieLens-20M count as not rejected (D070). This decides H1b and the BERT4Rec gap on MovieLens-1M.
+- Holm's correction keeps the registered family sizes, and the tests of the dropped MovieLens-20M count as not rejected (D070). This decides H1b and the gap of BERT4Rec over SASRec-BCE on MovieLens-1M.
 
 ## How it works
 
