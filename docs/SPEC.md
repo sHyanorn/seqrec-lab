@@ -23,8 +23,8 @@ The expected direction of RQ1 and the quality ordering in RQ2 are largely known.
 
 Hypotheses and decision rules are stated in full in METHODS sections 7 to 10. SESOI (smallest effect size of interest) is a 2% relative difference in NDCG@10.
 
-**RQ1 Robustness of published gaps.** Under an equal tuning budget, at least five seeds and full-ranking evaluation, which pairwise differences among SASRec-BCE, SASRec-CE, gSASRec and BERT4Rec exceed run-to-run variation? Do three published gaps keep their sign and size on the datasets where they were reported: BERT4Rec over SASRec-BCE [2], gSASRec against BERT4Rec [4] (ahead on ML-1M, behind on Steam), and SASRec-CE against BERT4Rec [5] (ahead on ML-1M and ML-20M, behind on Steam)? Does the model ranking under leave-one-out agree with a global temporal split?
-- H1a: SASRec-CE is non-inferior to BERT4Rec, tested separately on ML-1M and ML-20M.
+**RQ1 Robustness of published gaps.** Under an equal tuning budget, at least five seeds and full-ranking evaluation, which pairwise differences among SASRec-BCE, SASRec-CE, gSASRec and BERT4Rec exceed run-to-run variation? Do three published gaps keep their sign and size on the datasets where they were reported: BERT4Rec over SASRec-BCE [2], gSASRec against BERT4Rec [4] (ahead on ML-1M, behind on Steam), and SASRec-CE against BERT4Rec [5] (ahead on ML-1M and ML-20M, behind on Steam)? ML-20M was dropped before any tuning trial or final run on it (D070), so the gaps are tested on ML-1M and Steam. Does the model ranking under leave-one-out agree with a global temporal split?
+- H1a: SASRec-CE is non-inferior to BERT4Rec, registered on ML-1M and ML-20M and tested on ML-1M (D070).
 - H1b: SASRec-BCE is worse than SASRec-CE, gSASRec and BERT4Rec by more than SESOI, tested per dataset.
 - Each published gap is classified as reversed below SESOI, reversed, confirmed below SESOI, confirmed, equivalent or inconclusive by fixed rules.
 
@@ -65,7 +65,7 @@ Only download and preprocessing code is committed. Raw and processed data stay o
 | MovieLens-1M [18] | Anchor for published numbers, pilot runs | 6,040 users, 3,416 items, 1.0M interactions [1] | Research use, no redistribution, citation required | Seconds, many ties |
 | Steam [1] | Published comparisons; weak sequential structure [11]; BERT4Rec still ahead in [4, 5] | 334,730 users, 13,047 items, 3.7M [1]; [4, 5] use a user-filtered version with 281,428 users and 13,044 items | No license file; citation requested | Days, many ties |
 | Amazon Reviews 2023, Video_Games [19] | Recent data, short sequences, largest catalogue in the core set | 94.8k users, 25.6k items, 815k (official 5-core) | No license stated; citation requested | Milliseconds |
-| MovieLens-20M [18] | Strong sequential structure [11], most interactions | 138,493 users, 18,345 items, 20M (5-core, [12]); [2] filters users only and keeps 26,744 items | Research use, no redistribution, citation required | Seconds |
+| MovieLens-20M [18] | Dropped for cost before any tuning trial or final run on it (D070); chosen for strong sequential structure [11] and the most interactions | 138,493 users, 18,345 items, 20M (5-core, [12]); [2] filters users only and keeps 26,744 items | Research use, no redistribution, citation required | Seconds |
 
 Statistics produced by our own preprocessing are compared with the published ones; any difference above 1% is explained in DECISIONS (D006). RQ4 needs a larger catalogue (candidates: Amazon Reviews 2023 Toys_and_Games, Yambda-50M); the choice is made with D015.
 

@@ -2,31 +2,31 @@
 
 ## Summary
 
-Confirmatory results of milestone M3 on MovieLens-1M, Video_Games and Steam, under METHODS 7 and 8 and the reporting rules of D051. MovieLens-20M has not run: every registered test on it is pending.
+Confirmatory results of milestone M3 on MovieLens-1M, Video_Games and Steam, under METHODS 7 and 8 and the reporting rules of D051. MovieLens-20M was dropped for cost before any tuning trial or final run on it (D070): its registered tests count as not rejected in Holm's correction and have no rows.
 
 SASRec with full cross-entropy (SASRec-CE) is above SASRec-BCE in mean NDCG@10 by 34.3% on MovieLens-1M, 39.7% on Video_Games and 26.5% on Steam (smallest effect of interest, SESOI: 2%), and above BERT4Rec by 19.5%, 22.8% and 2.9%. The published gap G3, SASRec-CE ahead of BERT4Rec, is confirmed on MovieLens-1M. On Steam its published sign is negative, BERT4Rec ahead; the observed difference is +2.9% and the directional test rejects, so G3 is reversed there, and so is G2 (gSASRec against BERT4Rec, +1.5%). gSASRec is below SASRec-CE on all three datasets (-4.1%, -8.0%, -1.3%), and sampled softmax and gBCE are not shown equivalent to full cross-entropy on any. SASRec-CE reaches the validation target sooner than the other three arms on MovieLens-1M and Steam (H2a) and not on Video_Games (SASRec-SS, p = 0.210).
 
 The main limit is power on MovieLens-1M: one BERT4Rec run lies apart from the others, every directional and equivalence comparison there is underpowered, and a non-rejection does not show the absence of an effect (note 1). Other limits are under Limits.
 
-| Hypothesis | MovieLens-1M | Video_Games | Steam | MovieLens-20M |
-|---|---|---|---|---|
-| H1a: SASRec-CE not below BERT4Rec by more than the SESOI | supported | not registered | not registered | pending |
-| H1b: SASRec-CE, gSASRec, BERT4Rec each above SASRec-BCE by more than the SESOI | pending | supported | supported | pending |
-| H2a: SASRec-CE reaches the target before SASRec-BCE, SASRec-SS and gSASRec | supported | not supported | supported | pending |
-| H2b: sampled softmax equivalent to full cross-entropy within the SESOI | not supported | not supported | not supported | pending |
-| H2b: gBCE equivalent to full cross-entropy within the SESOI | not supported | not supported | not supported | pending |
-| H2b: BCE with one negative worse than full cross-entropy by more than the SESOI | supported | supported | supported | pending |
-| F4: shuffled order drops SASRec-CE by more than the SESOI | supported | supported | supported | pending |
-| F4: shuffled order drops BERT4Rec by more than the SESOI | supported | not registered | not registered | pending |
-| G1: BERT4Rec above SASRec-BCE | pending | not registered | confirmed | pending |
-| G2: gSASRec above BERT4Rec | confirmed | not registered | reversed | not registered |
-| G3: SASRec-CE above BERT4Rec | confirmed | not registered | reversed | pending |
+| Hypothesis | MovieLens-1M | Video_Games | Steam |
+|---|---|---|---|
+| H1a: SASRec-CE not below BERT4Rec by more than the SESOI | supported | not registered | not registered |
+| H1b: SASRec-CE, gSASRec, BERT4Rec each above SASRec-BCE by more than the SESOI | not supported | supported | supported |
+| H2a: SASRec-CE reaches the target before SASRec-BCE, SASRec-SS and gSASRec | supported | not supported | supported |
+| H2b: sampled softmax equivalent to full cross-entropy within the SESOI | not supported | not supported | not supported |
+| H2b: gBCE equivalent to full cross-entropy within the SESOI | not supported | not supported | not supported |
+| H2b: BCE with one negative worse than full cross-entropy by more than the SESOI | supported | supported | supported |
+| F4: shuffled order drops SASRec-CE by more than the SESOI | supported | supported | supported |
+| F4: shuffled order drops BERT4Rec by more than the SESOI | supported | not registered | not registered |
+| G1: BERT4Rec above SASRec-BCE | inconclusive | not registered | confirmed |
+| G2: gSASRec above BERT4Rec | confirmed | not registered | reversed |
+| G3: SASRec-CE above BERT4Rec | confirmed | not registered | reversed |
 
-Not registered: METHODS 7.4 registers H1a on the two MovieLens datasets only, METHODS 3.3 the BERT4Rec shuffle control on the two MovieLens datasets only, and METHODS 7.3 lists a published sign for a gap only where its table gives one. H1a is supported on 1 dataset and pending on 1 (MovieLens-20M); H1b is supported on 2 (Video_Games, Steam) and pending on 2 (METHODS 7.4).
+Not registered: METHODS 7.4 registers H1a on the two MovieLens datasets only, METHODS 3.3 the BERT4Rec shuffle control on the two MovieLens datasets only, and METHODS 7.3 lists a published sign for a gap only where its table gives one. The table has no MovieLens-20M column: it was dropped (D070). H1a is supported on its one dataset, MovieLens-1M; H1b is supported on 2 of 3 (Video_Games, Steam) and not supported on MovieLens-1M (METHODS 7.4).
 
 ## How to read
 
-**Statuses (D051).** Holm's step-down correction for multiple comparisons uses the registered size of each family over all four datasets (METHODS 7.4), so the missing p-values of MovieLens-20M leave some comparisons undecided. A comparison is **rejected** if Holm rejects it whatever the missing p-values are, **not rejected** if Holm cannot reject it whatever they are, and **pending** otherwise. A hypothesis or gap class is pending while a comparison it depends on is. The Holm steps section gives the borderline cases.
+**Statuses (D051, D070).** Holm's step-down correction for multiple comparisons uses the registered size of each family over the four registered datasets (METHODS 7.4). MovieLens-20M was dropped before any tuning trial or final run on it, so its tests have no p-value: they count as not rejected, with p = 1, and have no rows. So do the comparisons of the timing repeat that is not run on Steam (D068). A comparison is **rejected** if Holm rejects it and **not rejected** otherwise; nothing is pending. This treatment was chosen after the p-values of the three datasets had been seen; at the registered sizes it cannot add a rejection (D070). The Holm steps section gives the borderline cases.
 
 **Tables.** Leave-one-out is the primary analysis. Differences are in mean log NDCG@10, shown as relative differences with a descriptive 95% Welch interval. The temporal split and the HR@10 repeats of F1 and F2 (METHODS 7.6) support no confirmatory claim (METHODS 7.4). Quality tables give means over seeds with standard deviations in brackets. `arms.csv` adds NDCG@20, HR@20, truncation shares (0 for every neural arm; none for MostPop and Transition, whose stop reason `converged` is outside the share, D061) and tie rates.
 
@@ -49,7 +49,7 @@ Not registered: METHODS 7.4 registers H1a on the two MovieLens datasets only, ME
 2. **Anchor reads.** Before the final runs, the anchor reads of METHODS 11.5 read the MovieLens-1M test targets twice for each of SASRec-CE, SASRec-BCE, BERT4Rec and gSASRec (D032). Every RQ1 conclusion on MovieLens-1M carries this note. No other dataset had anchor reads.
 3. **Tests without a power function.** METHODS 7.5 defines none for the non-inferiority and minimum-effect tests, and the time-to-target tests have none (D051).
 4. **Time to target.** D048 found that on small configurations time to target mostly measures launch overhead: the GPU was busy for 0.295 of a step in its configuration 1, SASRec with BCE on Steam. The configurations of this study were not measured: MovieLens-1M was not among them, the measurement stopped before the Video_Games configuration, and the Steam configurations used the pilot's hyperparameters, not those of D066, and stopped during the second. Medians and ratios of medians are descriptive (METHODS 8).
-5. **Flagged runs.** A run is flagged when its median SM clock is more than 5% below the median over all M3 runs (METHODS 8). That median covers the M3 runs exported so far, so the flags are provisional until all four datasets have run (D051). On MovieLens-1M and Video_Games no run of the time-to-target group is flagged. On Steam the five SASRec-BCE runs of the group are flagged, each with a median SM clock of 2550 MHz against the limit of 2650.5 MHz (0.95 × 2790 MHz, the median over the 523 M3 runs exported, D068), and the repeat without flagged runs is not run (D068).
+5. **Flagged runs.** A run is flagged when its median SM clock is more than 5% below the median over all M3 runs (METHODS 8). That median covers the M3 runs of the three datasets and, with MovieLens-20M dropped, is final (D051, D070). On MovieLens-1M and Video_Games no run of the time-to-target group is flagged. On Steam the five SASRec-BCE runs of the group are flagged, each with a median SM clock of 2550 MHz against the limit of 2650.5 MHz (0.95 × 2790 MHz, the median over the 523 M3 runs exported, D068), and the repeat without flagged runs is not run (D068).
 
 ## MovieLens-1M
 
@@ -105,22 +105,22 @@ Primary analysis, leave-one-out. Notes 1 and 2 apply to every row and conclusion
 |---|---|---|---|---|---|---|---|
 | F1 | directional | SASRec-CE | SASRec-BCE | 10, 10 | +34.3% (+32.4% to +36.2%) | 2.7e-18 | rejected |
 | F1 | directional | gSASRec | SASRec-BCE | 10, 10 | +28.8% (+27.1% to +30.5%) | 2.9e-15 | rejected |
-| F1 | directional | BERT4Rec | SASRec-BCE | 10, 10 | +12.4% (+3.1% to +22.6%) | 0.0134 | pending |
+| F1 | directional | BERT4Rec | SASRec-BCE | 10, 10 | +12.4% (+3.1% to +22.6%) | 0.0134 | not rejected |
 | F1 | directional | gSASRec | SASRec-CE | 10, 10 | -4.1% (-5.0% to -3.1%) | 1.7e-07 | rejected |
 | F1 | directional | SASRec-CE | BERT4Rec | 10, 10 | +19.5% (+9.6% to +30.3%) | 0.0011 | rejected |
 | F1 | directional | gSASRec | BERT4Rec | 10, 10 | +14.6% (+5.1% to +24.9%) | 0.0059 | rejected |
 | F1-NI | non-inferiority | SASRec-CE | BERT4Rec | 10, 10 | +19.5% (+9.6% to +30.3%) | 2.8e-04 | rejected |
 | F1-ME | minimum effect | SASRec-CE | SASRec-BCE | 10, 10 | +34.3% (+32.4% to +36.2%) | 4.2e-18 | rejected |
 | F1-ME | minimum effect | gSASRec | SASRec-BCE | 10, 10 | +28.8% (+27.1% to +30.5%) | 4.1e-15 | rejected |
-| F1-ME | minimum effect | BERT4Rec | SASRec-BCE | 10, 10 | +12.4% (+3.1% to +22.6%) | 0.0158 | pending |
+| F1-ME | minimum effect | BERT4Rec | SASRec-BCE | 10, 10 | +12.4% (+3.1% to +22.6%) | 0.0158 | not rejected |
 | F5 | equivalence | BERT4Rec | SASRec-BCE | 10, 10 | +12.4% (+3.1% to +22.6%) | 0.984 | not rejected |
 | F5 | equivalence | gSASRec | BERT4Rec | 10, 10 | +14.6% (+5.1% to +24.9%) | 0.993 | not rejected |
 | F5 | equivalence | SASRec-CE | BERT4Rec | 10, 10 | +19.5% (+9.6% to +30.3%) | 0.999 | not rejected |
 
-- **F1.** Five of the six directional comparisons are rejected. BERT4Rec against SASRec-BCE (p = 0.0134) is pending.
+- **F1.** Five of the six directional comparisons are rejected. BERT4Rec against SASRec-BCE (p = 0.0134) is not rejected; it is underpowered, so this does not show the absence of a difference (note 1).
 - **H1a: supported.** The non-inferiority test of SASRec-CE against BERT4Rec is rejected (p = 2.8e-04, below 0.05/2).
-- **H1b: pending.** The minimum-effect tests of SASRec-CE and gSASRec against SASRec-BCE are rejected. BERT4Rec's (p = 0.0158) is pending, so H1b can still end as supported or as not supported.
-- **Published gaps** (METHODS 7.3). All three have a published + sign here, and all three observed differences are positive. G2 and G3 are **confirmed**; G1 is pending, confirmed or inconclusive. No F5 test is rejected, so no gap is classed "below SESOI" or "equivalent".
+- **H1b: not supported.** The minimum-effect tests of SASRec-CE and gSASRec against SASRec-BCE are rejected; BERT4Rec's (p = 0.0158) is not rejected (Holm steps).
+- **Published gaps** (METHODS 7.3). All three have a published + sign here, and all three observed differences are positive. G2 and G3 are **confirmed**; G1 is **inconclusive**, because neither its directional test nor its equivalence test (F5, p = 0.984) is rejected. No F5 test is rejected, so no gap is classed "below SESOI" or "equivalent".
 
 ### RQ2: training objectives on the SASRec backbone
 
@@ -188,7 +188,7 @@ Kendall's τ between the arm rankings on leave-one-out and on the temporal split
 | F2 | equivalence | SASRec-SS | SASRec-CE | 10, 10 | -3.7% (-4.7% to -2.7%) | 0.999 | not rejected |
 | F2 | equivalence | gSASRec | SASRec-CE | 10, 10 | -2.8% (-3.7% to -1.9%) | 0.966 | not rejected |
 
-- Six of the eight statuses match the primary analysis. BERT4Rec against SASRec-BCE (p = 0.0172) is not rejected here and pending there; gSASRec against BERT4Rec (p = 0.0126) is not rejected here and rejected there (Holm steps).
+- Seven of the eight statuses match the primary analysis. gSASRec against BERT4Rec (p = 0.0126) is not rejected here and rejected there (Holm steps).
 - Bootstrap: 6,040 test users and ten runs per arm, `results/analysis/bootstrap-m3-final-ml-1m.csv`.
 
 | Family | Test | A | B | n | A − B, relative (95% bootstrap interval) |
@@ -415,7 +415,7 @@ Primary analysis, leave-one-out. Note 1 applies to every row and conclusion.
 | F2 | equivalence | SASRec-SS | SASRec-CE | 5, 5 | -1.8% (-2.5% to -1.2%) | 0.321 | not rejected |
 | F2 | equivalence | gSASRec | SASRec-CE | 5, 5 | -1.3% (-2.0% to -0.7%) | 0.0258 | not rejected |
 
-- **H2b: sampled softmax and gBCE not supported, BCE supported.** Neither TOST is rejected, so equivalence with full cross-entropy is not shown, and neither test is underpowered. SASRec-SS is −1.8% against SASRec-CE and its interval, −2.5% to −1.2%, extends below −2%. The gBCE p-value, 0.0258, is below 0.05, and Holm does not reject it whatever the two F2 tests of MovieLens-20M give (Holm steps). gSASRec is below SASRec-CE in F1. The minimum-effect test of SASRec-CE against SASRec-BCE is rejected.
+- **H2b: sampled softmax and gBCE not supported, BCE supported.** Neither TOST is rejected, so equivalence with full cross-entropy is not shown, and neither test is underpowered. SASRec-SS is −1.8% against SASRec-CE and its interval, −2.5% to −1.2%, extends below −2%. The gBCE p-value, 0.0258, is below 0.05, and Holm does not reject it (Holm steps). gSASRec is below SASRec-CE in F1. The minimum-effect test of SASRec-CE against SASRec-BCE is rejected.
 
 Time to target. The target is validation NDCG@10 0.0736, 0.95 times SASRec-CE's mean best validation NDCG@10 of 0.0775.
 
@@ -471,9 +471,9 @@ Kendall's τ between the arm rankings on leave-one-out and on the temporal split
 | F1 | directional | SASRec-CE | BERT4Rec | 5, 5 | +1.8% (+1.0% to +2.6%) | 9.1e-04 | rejected |
 | F1 | directional | gSASRec | BERT4Rec | 5, 5 | +0.8% (+0.2% to +1.4%) | 0.0139 | not rejected |
 | F2 | equivalence | SASRec-SS | SASRec-CE | 5, 5 | -1.6% (-2.4% to -0.9%) | 0.157 | not rejected |
-| F2 | equivalence | gSASRec | SASRec-CE | 5, 5 | -1.0% (-1.7% to -0.2%) | 0.0083 | pending |
+| F2 | equivalence | gSASRec | SASRec-CE | 5, 5 | -1.0% (-1.7% to -0.2%) | 0.0083 | not rejected |
 
-- Five of the eight statuses match the primary analysis. In F1, gSASRec against SASRec-CE (p = 0.0181) and against BERT4Rec (p = 0.0139) are not rejected here and rejected there. In F2, gSASRec against SASRec-CE (p = 0.00827, 0.0083 in the table) is pending here and not rejected there (Holm steps).
+- Six of the eight statuses match the primary analysis. In F1, gSASRec against SASRec-CE (p = 0.0181) and against BERT4Rec (p = 0.0139) are not rejected here and rejected there (Holm steps).
 - Bootstrap: 281,210 test users and five runs per arm, `results/analysis/bootstrap-m3-final-steam.csv`.
 
 | Family | Test | A | B | n | A − B, relative (95% bootstrap interval) |
@@ -489,27 +489,27 @@ Kendall's τ between the arm rankings on leave-one-out and on the temporal split
 
 ## Holm steps
 
-Step k of a family of registered size m (24 for F1, 12 for F1-ME, 8 for F2) compares the k-th smallest p-value with 0.05/(m − k + 1), and Holm stops at the first failure. The 6 F1, 3 F1-ME and 2 F2 tests of MovieLens-20M have no p-value (D051). The table sets them to 0 and to 1 for each borderline comparison. A comparison is rejected if it passes with them at 1, not rejected if it fails with them at 0, and pending otherwise.
+Step k of a family of registered size m (24 for F1, 12 for F1-ME, 8 for F2) compares the k-th smallest p-value with 0.05/(m − k + 1), and Holm stops at the first failure. The 6 F1, 3 F1-ME and 2 F2 tests of MovieLens-20M count with p = 1, so they come last (D070). A comparison is rejected if it passes and not rejected if it fails or comes after the step where Holm stops. The last column, computed after the fact and for description only, gives the step and threshold in families shrunk to the three datasets that ran (F1 18, F1-ME 9, F2 6); its thresholds and outcomes are those with the missing p-values set to 0. It enters no status or conclusion (D070).
 
-| Analysis | Dataset | Comparison | p | Missing at 0: step, threshold, Holm | Missing at 1: step, threshold, Holm | Status |
+| Analysis | Dataset | Comparison | p | Registered size, MovieLens-20M at p = 1: step, threshold, Holm | Status | Families of three datasets, after the fact: step, threshold, Holm |
 |---|---|---|---|---|---|---|
-| Primary F1 | MovieLens-1M | gSASRec − BERT4Rec | 0.005901 | 23, 0.025, passes | 17, 0.00625, passes | rejected |
-| Primary F1 | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01345 | 24, 0.05, passes | 18, 0.00714, fails | pending |
-| Primary F1-ME | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01583 | 12, 0.05, passes | 9, 0.0125, fails | pending |
-| Primary F2 | Steam | gSASRec − SASRec-CE | 0.02584 | 3, 0.00833, fails | 1, 0.00625, fails | not rejected |
-| Temporal split F1 | Video_Games | gSASRec − SASRec-CE | 0.007335 | 17, 0.00625, fails | 11, 0.00357, fails | not rejected |
-| HR@10 F1 | MovieLens-1M | SASRec-CE − BERT4Rec | 0.003135 | 20, 0.01, passes | 14, 0.00455, passes | rejected |
-| HR@10 F1 | MovieLens-1M | gSASRec − BERT4Rec | 0.01256 | 21, 0.0125, fails | 15, 0.005, fails | not rejected |
-| HR@10 F1 | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01715 | 23, 0.025, fails | 17, 0.00625, fails | not rejected |
-| HR@10 F1 | Steam | gSASRec − SASRec-CE | 0.0181 | 24, 0.05, fails | 18, 0.00714, fails | not rejected |
-| HR@10 F1 | Steam | gSASRec − BERT4Rec | 0.01393 | 22, 0.0167, fails | 16, 0.00556, fails | not rejected |
-| HR@10 F2 | Steam | gSASRec − SASRec-CE | 0.008274 | 3, 0.00833, passes | 1, 0.00625, fails | pending |
+| Primary F1 | MovieLens-1M | gSASRec − BERT4Rec | 0.005901 | 17, 0.00625, passes | rejected | 17, 0.025, passes |
+| Primary F1 | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01345 | 18, 0.00714, fails | not rejected | 18, 0.05, passes |
+| Primary F1-ME | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01583 | 9, 0.0125, fails | not rejected | 9, 0.05, passes |
+| Primary F2 | Steam | gSASRec − SASRec-CE | 0.02584 | 1, 0.00625, fails | not rejected | 1, 0.00833, fails |
+| Temporal split F1 | Video_Games | gSASRec − SASRec-CE | 0.007335 | 11, 0.00357, fails | not rejected | 11, 0.00625, fails |
+| HR@10 F1 | MovieLens-1M | SASRec-CE − BERT4Rec | 0.003135 | 14, 0.00455, passes | rejected | 14, 0.01, passes |
+| HR@10 F1 | MovieLens-1M | gSASRec − BERT4Rec | 0.01256 | 15, 0.005, fails | not rejected | 15, 0.0125, fails |
+| HR@10 F1 | MovieLens-1M | BERT4Rec − SASRec-BCE | 0.01715 | 17, 0.00625, fails | not rejected | 17, 0.025, fails |
+| HR@10 F1 | Steam | gSASRec − SASRec-CE | 0.0181 | 18, 0.00714, fails | not rejected | 18, 0.05, fails |
+| HR@10 F1 | Steam | gSASRec − BERT4Rec | 0.01393 | 16, 0.00556, fails | not rejected | 16, 0.0167, fails |
+| HR@10 F2 | Steam | gSASRec − SASRec-CE | 0.008274 | 1, 0.00625, fails | not rejected | 1, 0.00833, passes |
 
 ## Limits
 
-- MovieLens-20M has no final runs, so every registered comparison, hypothesis and gap class on it is pending, and a pending status can still change (D051).
+- MovieLens-20M was dropped for cost before any tuning trial or final run on it (D070). RQ1 and RQ2 rest on three datasets and H1a on MovieLens-1M alone. Its tests count as not rejected in Holm's correction, so the three comparisons that waited for them are not rejected (Holm steps).
 - MovieLens-1M: every directional and equivalence comparison is underpowered, and its test targets were read for anchor checks before the final runs (notes 1 and 2). On Video_Games only the temporal-split directional comparisons are underpowered.
 - Resampling seeds with replacement, with five to ten seeds per arm (ten, six and five here), understates the variation between runs (METHODS 7.6, D056).
-- Time to target mostly measures launch overhead on small configurations (note 4). Conclusions about time hold for this kind of host, a Ryzen 9 7950X with 14 CPUs (METHODS 9.4). The SM-clock flags are provisional (note 5).
-- The temporal split and the HR@10 repeats support no confirmatory claim and disagree with the primary analysis in places: two of eight HR@10 statuses on MovieLens-1M and three on Steam differ, and on Steam BERT4Rec is first on the temporal split.
+- Time to target mostly measures launch overhead on small configurations (note 4). Conclusions about time hold for this kind of host, a Ryzen 9 7950X with 14 CPUs (METHODS 9.4).
+- The temporal split and the HR@10 repeats support no confirmatory claim and disagree with the primary analysis in places: one of eight HR@10 statuses on MovieLens-1M and two on Steam differ, and on Steam BERT4Rec is first on the temporal split.
 - Peak memory and step time of plain against chunked cross-entropy (METHODS 8) are not reported yet.
