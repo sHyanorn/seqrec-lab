@@ -12,8 +12,9 @@ from dataclasses import dataclass
 A1, A2, A3, A4, A5 = "sasrec-bce", "sasrec-ce", "sasrec-ss", "gsasrec", "bert4rec"
 DATASETS = ("ml-1m", "steam", "ml-20m", "video-games")
 MOVIELENS = ("ml-1m", "ml-20m")
-# MovieLens-20M was dropped before any of its runs (D070). Its comparisons stay registered, so
-# every family keeps its registered size; they never get a p-value and enter Holm with p = 1.
+# MovieLens-20M was dropped before any tuning trial or final run on it (D070). Its comparisons
+# stay registered, so every family keeps its registered size; they never get a p-value and
+# enter Holm with p = 1.
 DROPPED = ("ml-20m",)
 STUDIED = tuple(d for d in DATASETS if d not in DROPPED)
 

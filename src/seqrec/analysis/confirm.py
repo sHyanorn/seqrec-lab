@@ -221,12 +221,14 @@ def analyze(
     diverged without a checkpoint (D031), stay out of the quality groups, which take tested
     runs only; the time-to-target group is chosen by arm, seed and split, not by status. The
     timing repeat is not run, and has no rows, for a dataset where every run of an arm is
-    flagged (D068); MovieLens-20M has no rows (D070). Their comparisons count in Holm with
-    p = 1, so every family keeps its registered size."""
+    flagged (D068); MovieLens-20M has no rows, and its final runs stop the analysis (D070).
+    Their comparisons count in Holm with p = 1, so every family keeps its registered size."""
     waiting = [r for r in rows if not r["tag"] and r["status"] in ("trained", "unfinished")]
     if waiting:
         raise ValueError(f"{waiting[0]['run_id']} is {waiting[0]['status']}, not tested")
     present = {r["dataset"] for r in rows}
+    if dropped := present & set(families.DROPPED):
+        raise ValueError(f"final runs of {', '.join(sorted(dropped))}, which D070 dropped")
     times = {PRIMARY: {}, UNFLAGGED: {}}
     for d in sorted(present):
         _, every, flags = time_group(rows, d, clock)

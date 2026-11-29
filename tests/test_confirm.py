@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import math
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -65,6 +66,14 @@ def final_rows(
     for arm in (A2, A5):
         add(arm, "loo", "train_eval", shuffled)
     return rows
+
+
+# The batch files of the three studied datasets, as the command of D069 reads them.
+COMMITTED_RUNS = [
+    REPO / "results" / "runs" / f"m3-{p}-{d}.csv"
+    for d in ("ml-1m", "video-games", "steam")
+    for p in ("tune", "final")
+]
 
 
 def by_name(outcomes, variant="primary"):
@@ -138,7 +147,7 @@ def test_a_p_value_between_the_strictest_and_the_loosest_step_is_pending():
     assert o[f"F1 ml-1m {A2} vs {A1}"].status == REJECTED
 
 
-def test_the_dropped_dataset_keeps_its_place_in_every_family():
+def test_the_dropped_dataset_keeps_its_places_in_f1():
     """D070: with the three studied datasets in, nothing is pending and MovieLens-20M has no
     rows, but its six F1 tests count with p = 1, so F1 keeps its registered 24. A4 against A2
     on MovieLens-1M has the largest of the 18 F1 p-values, above 0.05/7, the threshold of its
@@ -166,13 +175,8 @@ def test_the_committed_tables_follow_from_the_committed_runs(tmp_path):
     committed tables byte for byte. Under D070 the three comparisons that waited for
     MovieLens-20M are not rejected, so H1b does not hold on MovieLens-1M and G1 is
     inconclusive there; with the families shrunk to three datasets they would be rejected."""
-    runs, committed = REPO / "results" / "runs", REPO / "results" / "analysis"
-    files = [
-        runs / f"m3-{p}-{d}.csv"
-        for d in ("ml-1m", "video-games", "steam")
-        for p in ("tune", "final")
-    ]
-    confirm.report(files, tmp_path)
+    committed = REPO / "results" / "analysis"
+    confirm.report(COMMITTED_RUNS, tmp_path)
     for name in ("tests", "conclusions", "arms", "times"):
         written = (tmp_path / f"{name}.csv").read_bytes()
         assert written == (committed / f"{name}.csv").read_bytes(), name
@@ -190,6 +194,38 @@ def test_the_committed_tables_follow_from_the_committed_runs(tmp_path):
     assert (result["H1b", "ml-1m"], result["G1", "ml-1m"]) == (NOT_SUPPORTED, "inconclusive")
     assert {t["status"] for t in tests.values()} == {REJECTED, NOT_REJECTED}
     assert {d for _, _, d, _, _ in tests} == {d for _, d in result} == set(families.STUDIED)
+
+
+def test_every_holm_correction_takes_the_whole_registered_family(tmp_path, monkeypatch):
+    """D068, D070: on the committed runs each of the 15 Holm corrections gets every registered
+    comparison of its family, none of them missing. Those of MovieLens-20M, and in the timing
+    repeat those of Steam, where it is not run, enter with p = 1 and have no row; every other
+    comparison has one."""
+    calls, holm = [], inference.holm
+    monkeypatch.setattr(inference, "holm", lambda p: calls.append(dict(p)) or holm(p))
+    confirm.report(COMMITTED_RUNS, tmp_path)
+    with (tmp_path / "tests.csv").open(encoding="utf-8", newline="") as f:
+        rows = Counter((t["variant"], t["family"]) for t in csv.DictReader(f))
+    order = [(v, name) for v, _, _, names in confirm.VARIANTS for name in names]
+    assert len(calls) == len(order) == 15
+    for (variant, name), pvalues in zip(order, calls, strict=True):
+        family = families.family(name)
+        never = {
+            c.name
+            for c in family
+            if c.dataset in families.DROPPED
+            or (variant == confirm.UNFLAGGED and c.dataset == "steam")
+        }
+        assert set(pvalues) == {c.name for c in family}, (variant, name)
+        assert None not in pvalues.values() and all(pvalues[n] == 1.0 for n in never)
+        assert rows[variant, name] == len(family) - len(never), (variant, name)
+
+
+def test_final_runs_of_the_dropped_dataset_stop_the_analysis():
+    with pytest.raises(ValueError, match="final runs of ml-20m, which D070 dropped"):
+        confirm.analyze(
+            [*final_rows(), *final_rows("ml-20m")], dict.fromkeys(families.DATASETS, SIGMA)
+        )
 
 
 def test_time_to_target_uses_the_group_of_twenty_on_one_pod():
@@ -365,7 +401,8 @@ def test_supplementary_power_takes_sigma_from_the_two_arms_compared():
 # and conclusions.csv have no MovieLens-20M rows, and with its p-values at 1 four comparisons
 # that needed them go from pending to not rejected: F1 and F1-ME of BERT4Rec against
 # SASRec-BCE, and the HR@10 repeats of F1 for BERT4Rec against SASRec-BCE and for gSASRec
-# against BERT4Rec; so do H1b and G1 (D054: 9697c171... and 58977aad...).
+# against BERT4Rec; H1b goes to not supported and G1 to inconclusive (D054: 9697c171... and
+# 58977aad...).
 ML_1M_TABLES = {
     "tests": "ba477fd4cafb8688af255f4eeea2ab914a26114113bb714d94ed6e039c51696d",
     "conclusions": "2d47b710c60b47ce1bbea7573e47ddb482fcf1b3e5e8c03bdffbdefd34a93d80",
