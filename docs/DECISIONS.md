@@ -987,7 +987,6 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - The median SM clock is taken over the M3 runs exported when the analysis runs (D051): 2760 MHz over the 364 runs of the MovieLens-1M and Video_Games batch files, 2790 MHz with the Steam files. At 2760 MHz the limit is 2622 MHz and the five runs are flagged as well. With the Steam files, no row of `times.csv` or `arms.csv` for the other datasets and no row of their repeat changed.
 - Test: `test_the_timing_repeat_is_not_run_where_every_run_of_an_arm_is_flagged` in `tests/test_confirm.py` failed before the change (the analysis stopped on the empty group). `seqrec analyze results/runs/m3-tune-ml-1m.csv results/runs/m3-final-ml-1m.csv results/runs/m3-tune-video-games.csv results/runs/m3-final-video-games.csv` on the tree of `22335dd` writes `tests.csv`, `conclusions.csv`, `arms.csv` and `times.csv` byte for byte equal to the committed ones.
 - Alternatives: a new status for a repeat that cannot be made (a new word in `tests.csv`, `conclusions.csv` and `docs/RESULTS.md`); a Holm correction over the two comparisons that remain (a family size other than the registered one); leaving the stop (the Steam analysis cannot be written).
-- Amendment 2026-11-29: no dataset is left to run (D070, D051 amendment), so the p-values of the repeat that is not run count as 1 in Holm's correction, not as missing. No status of the repeat changed.
 
 ## D069 Steam: test reads and confirmatory analysis
 
