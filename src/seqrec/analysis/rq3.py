@@ -116,8 +116,9 @@ def h3a_configuration(times: Mapping[str, Sequence[float]], seed: int) -> dict:
         "low": low,
         "high": high,
         "noise": n,
-        "reading": reading(r - 1, n),
-        "verdict": HOLDS if holds else (NOT_DECIDED if r - 1 <= n else FAILS),
+        "verdict": HOLDS if holds else FAILS,
+        # 9.4: a failure that noise alone could make is not read as a difference of backends
+        "reading": NOT_DECIDED if not holds and r - 1 <= n else reading(r - 1, n),
         "holds": holds,
         "fastest": min(medians, key=medians.get),
         "slowest": max(medians, key=medians.get),

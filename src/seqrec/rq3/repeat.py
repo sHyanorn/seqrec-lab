@@ -55,16 +55,26 @@ def first_step(cell: Cell, device: torch.device, compile_fn, fallback: bool):
     try:
         return _stepped(cell, device, compile_fn), cell
     except Exception as exc:
-        if is_unsupported(exc):
-            raise UnsupportedError(error_text(exc)) from exc
-        if not (isinstance(exc, torch.OutOfMemoryError) and fallback and cell.loss == "plain"):
-            if cell.compile:
-                raise UnsupportedError(f"compile: {error_text(exc)}") from exc
-            raise
+        oom = isinstance(exc, torch.OutOfMemoryError)
+        if is_unsupported(exc) or not (oom and fallback and cell.loss == "plain"):
+            _refuse(exc, cell)
     # Leaving the handler drops the traceback and with it the failed attempt's tensors.
     release(device)
     chunked = dataclasses.replace(cell, loss="chunked")
-    return _stepped(chunked, device, compile_fn), chunked
+    try:
+        return _stepped(chunked, device, compile_fn), chunked
+    except Exception as exc:
+        _refuse(exc, chunked)
+
+
+def _refuse(exc: Exception, cell: Cell):
+    """An unsupported backend, or any failure of a compiled cell, is "unsupported" (D072);
+    any other failure is raised as it is."""
+    if is_unsupported(exc):
+        raise UnsupportedError(error_text(exc)) from exc
+    if cell.compile:
+        raise UnsupportedError(f"compile: {error_text(exc)}") from exc
+    raise exc
 
 
 def _stepped(cell: Cell, device: torch.device, compile_fn) -> Workload:

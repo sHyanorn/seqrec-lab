@@ -163,3 +163,16 @@ def test_an_extra_measurement_that_runs_out_of_memory_is_recorded_and_skipped(mo
     result = repeat.measure(spec, CPU)
     assert result["status"] == "ok" and "planted" in result["extras_failed"]["phases"]
     assert set(result["inference_s"]) == {"1", "256"} and "phases_s" not in result
+
+
+def test_a_compiled_cell_whose_chunked_fallback_fails_is_unsupported(monkeypatch):
+    def step(self):
+        if self.cell.loss == "plain":
+            raise torch.OutOfMemoryError("planted")
+        raise RuntimeError("planted failure of the chunked step")
+
+    monkeypatch.setattr(Workload, "step", step)
+    with pytest.raises(workload.UnsupportedError, match="compile: .*chunked"):
+        repeat.first_step(Cell(compile=True, **SMALL), CPU, lambda net: net, fallback=True)
+    with pytest.raises(RuntimeError, match="chunked"):
+        repeat.first_step(Cell(**SMALL), CPU, lambda net: net, fallback=True)

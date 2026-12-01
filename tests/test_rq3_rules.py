@@ -119,11 +119,7 @@ def check_h3a_verdicts():
     noisy = [1.0, 1.05, 1.2, 1.3, 1.6]  # spread 0.5
     nd = rq3.h3a_configuration({"efficient": noisy, "flash": [x * 1.15 for x in noisy]}, seed=4)
     assert nd["high"] >= 1.10 and nd["statistic"] - 1 <= nd["noise"]
-    assert (nd["holds"], nd["verdict"], nd["reading"]) == (
-        False,
-        rq3.NOT_DECIDED,
-        rq3.NO_DIFFERENCE,
-    )
+    assert (nd["holds"], nd["verdict"], nd["reading"]) == (False, rq3.FAILS, rq3.NOT_DECIDED)
 
 
 def test_h3a_verdicts_and_the_not_decided_reading():
