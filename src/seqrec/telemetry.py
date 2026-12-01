@@ -105,6 +105,20 @@ def nvml_static() -> dict:
     }
 
 
+def read_sample(nv, h) -> dict:
+    """One reading of clocks, temperature, power, clock event reasons and device memory."""
+    return {
+        "sm_mhz": try_call(lambda: nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_SM)),
+        "mem_mhz": try_call(lambda: nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_MEM)),
+        "temp_c": try_call(lambda: _temperature(nv, h)),
+        "power_w": try_call(lambda: round(nv.nvmlDeviceGetPowerUsage(h) / 1000, 2)),
+        "pstate": try_call(lambda: nv.nvmlDeviceGetPerformanceState(h)),
+        "reasons": try_call(lambda: _event_reasons(nv, h)),
+        # The whole device, other processes and the display included
+        "mem_used_mib": try_call(lambda: round(nv.nvmlDeviceGetMemoryInfo(h).used / 2**20)),
+    }
+
+
 class NvmlSampler(threading.Thread):
     """Samples clocks, temperature, power, clock event reasons and device memory in use at a
     fixed interval."""
@@ -121,23 +135,10 @@ class NvmlSampler(threading.Thread):
         return self.nv is not None
 
     def run(self) -> None:
-        nv, h = self.nv, self.handle
         t0 = time.perf_counter()
         while not self._stop_event.is_set():
             self.samples.append(
-                {
-                    "t_s": round(time.perf_counter() - t0, 3),
-                    "sm_mhz": try_call(lambda: nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_SM)),
-                    "mem_mhz": try_call(lambda: nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_MEM)),
-                    "temp_c": try_call(lambda: _temperature(nv, h)),
-                    "power_w": try_call(lambda: round(nv.nvmlDeviceGetPowerUsage(h) / 1000, 2)),
-                    "pstate": try_call(lambda: nv.nvmlDeviceGetPerformanceState(h)),
-                    "reasons": try_call(lambda: _event_reasons(nv, h)),
-                    # The whole device, other processes and the display included
-                    "mem_used_mib": try_call(
-                        lambda: round(nv.nvmlDeviceGetMemoryInfo(h).used / 2**20)
-                    ),
-                }
+                {"t_s": round(time.perf_counter() - t0, 3)} | read_sample(self.nv, self.handle)
             )
             self._stop_event.wait(self.interval_s)
 

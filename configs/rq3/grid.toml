@@ -1,0 +1,1978 @@
+# Written by `seqrec rq3 grid` from seqrec/rq3/grid.py; do not edit (D079).
+
+[session]
+name = "grid"
+regime = "steady"
+seed = 9201
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N3416-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 3416
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N13047-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 13047
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N18345-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 18345
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N100000-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 100000
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N3416-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 3416
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N13047-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 13047
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N18345-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 18345
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 25600
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N100000-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 100000
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N3416-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 3416
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N13047-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 13047
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N18345-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 18345
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N100000-L200-d64-default-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 100000
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N3416-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 3416
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N13047-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 13047
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N18345-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 18345
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 25600
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N100000-L400-d64-default-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 100000
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N3416-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 3416
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N13047-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 13047
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N18345-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 18345
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-default-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N100000-L800-d64-default-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "sasrec"
+n_items = 100000
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d128-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "dimension"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 128
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-math-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "math"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-math-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "math"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-efficient-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-efficient-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "efficient"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-flash-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-cudnn-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-cudnn-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "cudnn"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-default-padding-fp32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-default-padding-tf32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "tf32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L50-d64-default-padding-bf16-compiled-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "torch.compile"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = true
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d128-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "dimension"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-math-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "math"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-math-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "math"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-efficient-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-efficient-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "efficient"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-flash-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-cudnn-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-cudnn-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "cudnn"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-default-padding-fp32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-default-padding-tf32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "tf32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L200-d64-default-padding-bf16-compiled-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "torch.compile"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = true
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d128-default-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "dimension"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 128
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-math-none-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "math"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-math-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "math"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-efficient-none-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-efficient-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "efficient"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-flash-none-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-cudnn-none-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-cudnn-padding-bf16-eager-chunked"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "cudnn"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-default-padding-fp32-eager-chunked"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-default-padding-tf32-eager-chunked"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "tf32"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "sasrec-N25600-L800-d64-default-padding-bf16-compiled-chunked"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "torch.compile"
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = true
+loss = "chunked"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N3416-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 3416
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N13047-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 13047
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N18345-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 18345
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N100000-L50-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 100000
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N3416-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 3416
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N13047-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 13047
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N18345-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 18345
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 25600
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N100000-L100-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 100000
+length = 100
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N3416-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 3416
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N13047-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 13047
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N18345-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 18345
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N100000-L200-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 100000
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N3416-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 3416
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N13047-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 13047
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N18345-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 18345
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 25600
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N100000-L400-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 100000
+length = 400
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N3416-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 3416
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N13047-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 13047
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N18345-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 18345
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N100000-L800-d64-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+reason = "length and catalogue size; inference at batch 1 and 256"
+model = "bert4rec"
+n_items = 100000
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d128-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "dimension"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 128
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-math-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "math"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-math-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "math"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-efficient-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-efficient-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "efficient"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-flash-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-cudnn-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-cudnn-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "cudnn"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-default-padding-fp32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-default-padding-tf32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "tf32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L50-d64-default-padding-bf16-compiled-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "torch.compile"
+model = "bert4rec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = true
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d128-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "dimension"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-math-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "math"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-math-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "math"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-efficient-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-efficient-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "efficient"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-flash-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-cudnn-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-cudnn-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "cudnn"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-default-padding-fp32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-default-padding-tf32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "tf32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L200-d64-default-padding-bf16-compiled-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "torch.compile"
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = true
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d128-default-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "dimension"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 128
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-math-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "math"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-math-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "math"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-efficient-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-efficient-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "efficient"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-flash-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-cudnn-none-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-cudnn-padding-bf16-eager-plain"
+measure = "short"
+extras = ["phases", "attention"]
+fallback = true
+reason = "attention backend and mask form"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "cudnn"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-default-padding-fp32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-default-padding-tf32-eager-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "precision"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "tf32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "grid"
+name = "bert4rec-N25600-L800-d64-default-padding-bf16-compiled-plain"
+measure = "short"
+extras = ["phases"]
+fallback = true
+reason = "torch.compile"
+model = "bert4rec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = true
+loss = "plain"

@@ -1,0 +1,21 @@
+# Written by `seqrec rq3 grid` from seqrec/rq3/grid.py; do not edit (D079).
+
+[session]
+name = "proof-cool"
+regime = "cool"
+seed = 9002
+rounds = 2
+
+[[condition]]
+comparison = "proof cool"
+name = "h3b-full-N25600"
+measure = "cool"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"

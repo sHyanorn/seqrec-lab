@@ -2,7 +2,7 @@
 # Steps of the batch workflow (.github/workflows/batch.yml). Inputs arrive as environment
 # variables and are checked here before anything uses them.
 #   watchdog-running | check-inputs | machine | status STATE TEXT | plan | profile |
-#   data-unchanged | export | results | bootstrap |
+#   data-unchanged | export | results | bootstrap | rq3 |
 #   commit MESSAGE PATH...
 set -euo pipefail
 
@@ -20,6 +20,13 @@ plan_batch() {
     [ -f "$file" ] || die "plan: $file does not exist"
     grep -qxF "batch = \"$batch\"" "$file" || die "plan: the batch in $PLAN is not named $batch"
     echo "$batch"
+}
+
+# The name of the RQ3 session file in configs/rq3 that PLAN names.
+rq3_session() {
+    [[ "${PLAN:-}" =~ ^[a-z0-9-]+\.toml$ ]] || die "plan: not a session file name"
+    [ -f "configs/rq3/$PLAN" ] || die "plan: configs/rq3/$PLAN does not exist"
+    echo "${PLAN%.toml}"
 }
 
 # The processes of a profile job, one line of profile_step.py arguments each: PROFILE_ARGS, or
@@ -78,6 +85,7 @@ check_inputs() {
     case "${TASK:-}" in
         setup) ;;
         test | export | bootstrap) plan_batch > /dev/null ;;
+        rq3) rq3_session > /dev/null ;;
         run | tune)
             plan_batch > /dev/null
             [[ "${HOURS:-}" =~ ^([1-9]|1[0-9]|2[0-2])$ ]] || die "hours: a whole number from 1 to 22"
@@ -323,6 +331,22 @@ bootstrap() {
     commit "chore(results): add the bootstrap of $batch" "$out"
 }
 
+# One RQ3 session (METHODS 9), run or resumed in its directory on the volume, which is named
+# after the Pod: times of two Pods are never compared (D046, D075). When it has finished, its
+# files are pushed as results/rq3/<session>/<pod>/, the NVML samples compressed.
+rq3() {
+    local name dir out
+    name=$(rq3_session)
+    [ -n "${RUNPOD_POD_ID:-}" ] || die "RUNPOD_POD_ID is not set: the session would name no Pod"
+    dir="$SEQREC_HOME/rq3/$name/$RUNPOD_POD_ID"
+    out="results/rq3/$name/$RUNPOD_POD_ID"
+    without_token uv run --no-sync seqrec rq3 run "configs/rq3/$PLAN" --out "$dir"
+    mkdir -p "$out"
+    find "$dir" -maxdepth 1 -type f ! -name nvml.jsonl -exec cp -t "$out" {} +
+    gzip -n -c "$dir/nvml.jsonl" > "$out/nvml.jsonl.gz"
+    commit "data(rq3): add session $name from Pod $RUNPOD_POD_ID" "$out"
+}
+
 case "${1:-}" in
     check-inputs) check_inputs ;;
     machine) machine ;;
@@ -334,6 +358,7 @@ case "${1:-}" in
     export) export_batch ;;
     results) results ;;
     bootstrap) bootstrap ;;
+    rq3) rq3 ;;
     commit) shift && commit "$@" ;;
-    *) die "usage: batch_steps.sh watchdog-running|check-inputs|machine|status|plan|profile|data-unchanged|export|results|bootstrap|commit" ;;
+    *) die "usage: batch_steps.sh watchdog-running|check-inputs|machine|status|plan|profile|data-unchanged|export|results|bootstrap|rq3|commit" ;;
 esac

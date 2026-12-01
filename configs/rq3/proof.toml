@@ -1,0 +1,115 @@
+# Written by `seqrec rq3 grid` from seqrec/rq3/grid.py; do not edit (D079).
+
+[session]
+name = "proof"
+regime = "steady"
+seed = 9001
+rounds = 2
+window_min_s = 10.0
+window_min_steps = 2000
+
+[[condition]]
+comparison = "proof backends"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof backends"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof backends"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof cells"
+name = "plain too large"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+model = "sasrec"
+n_items = 25600
+length = 800
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof cells"
+name = "bert4rec"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+model = "bert4rec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof cells"
+name = "math padding"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "math"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof cells"
+name = "compiled"
+measure = "short"
+extras = ["phases", "attention", "inference"]
+fallback = true
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = true
+loss = "plain"

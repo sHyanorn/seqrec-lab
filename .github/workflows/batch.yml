@@ -7,10 +7,10 @@ on:
       task:
         description: what to do
         type: choice
-        options: [setup, profile, run, tune, test, export, bootstrap]
+        options: [setup, profile, run, tune, test, export, bootstrap, rq3]
         default: run
       plan:
-        description: plan file name in configs/plans (run, tune, test, export, bootstrap), or a schedule in configs/profiles (profile)
+        description: plan file name in configs/plans (run, tune, test, export, bootstrap), a schedule in configs/profiles (profile), or a session file in configs/rq3 (rq3)
         type: string
       hours:
         description: stop the plan after this many hours, 1 to 22 (run, tune)
@@ -84,7 +84,7 @@ jobs:
       - name: Machine
         run: bash scripts/cloud/batch_steps.sh machine
       - name: Report start
-        if: contains(fromJSON('["setup", "profile", "export", "bootstrap"]'), inputs.task)
+        if: contains(fromJSON('["setup", "profile", "export", "bootstrap", "rq3"]'), inputs.task)
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/cloud/batch_steps.sh status pending "$TASK started on $MACHINE"
@@ -113,6 +113,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # for the push; removed from the computation's environment
         run: bash scripts/cloud/batch_steps.sh bootstrap
+      # One RQ3 session (METHODS 9, D075). Its state stays on the volume under the Pod's id, so
+      # the same session file run again on this Pod resumes it and on another Pod starts anew.
+      - name: RQ3 session
+        if: inputs.task == 'rq3'
+        timeout-minutes: 720
+        env:
+          GH_TOKEN: ${{ github.token }} # for the push; removed from the session's environment
+        run: bash scripts/cloud/batch_steps.sh rq3
       - name: Profile
         if: inputs.task == 'profile'
         timeout-minutes: 180

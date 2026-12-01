@@ -62,7 +62,7 @@ def test_the_token_is_given_to_reporting_and_commit_steps_only():
     with_token = {s["name"] for s in JOB["steps"] if "GH_TOKEN" in s.get("env", {})}
     assert with_token == {
         "Report start", "Commit the environment report", "Plan", "Commit results", "Bootstrap",
-        "Report end",
+        "RQ3 session", "Report end",
     }  # fmt: skip
     checkout = next(s for s in JOB["steps"] if "uses" in s)
     assert checkout["with"]["persist-credentials"] is False
@@ -83,6 +83,21 @@ def test_the_bootstrap_task_runs_its_own_step_and_no_plan():
     for name in ("Plan", "Export", "Commit results"):
         assert "bootstrap" not in STEPS[name]["if"]
     assert "bootstrap" in STEPS["Report start"]["if"]
+
+
+def test_the_rq3_task_runs_its_own_step_and_no_plan():
+    """One RQ3 session per job, resumed on the same Pod (METHODS 9, D075)."""
+    assert "rq3" in BATCH[True]["workflow_dispatch"]["inputs"]["task"]["options"]
+    assert STEPS["RQ3 session"]["if"] == "inputs.task == 'rq3'"
+    assert STEPS["RQ3 session"]["run"].strip() == "bash scripts/cloud/batch_steps.sh rq3"
+    for name in (
+        "Plan",
+        "Export",
+        "Commit results",
+        "Recorded test reads (on failure, move results/runs/* to results/<name>/)",
+    ):
+        assert "rq3" not in STEPS[name]["if"]
+    assert "rq3" in STEPS["Report start"]["if"]
 
 
 def test_the_machine_is_asked_to_stop_whatever_happened():

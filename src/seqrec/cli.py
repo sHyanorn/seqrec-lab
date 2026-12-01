@@ -1,6 +1,6 @@
 """Command line: `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
-`seqrec bootstrap DIR` and `seqrec export`."""
+`seqrec bootstrap DIR`, `seqrec export` and `seqrec rq3 grid|run|analyze`."""
 
 from __future__ import annotations
 
@@ -137,7 +137,25 @@ def main(argv=None) -> int:
     )
     _earlier_exports(exp)
 
+    rq3 = sub.add_parser("rq3", help="efficiency sessions and decision rules (METHODS 9)")
+    rq3_sub = rq3.add_subparsers(dest="action", required=True)
+    grid = rq3_sub.add_parser("grid", help="write the session files of configs/rq3 by rule")
+    grid.add_argument("--dir", type=Path, default=Path("configs/rq3"))
+    grid.add_argument("--check", action="store_true", help="fail if a file differs from the rule")
+    session = rq3_sub.add_parser("run", help="run or resume a session on this Pod")
+    session.add_argument("session", type=Path, help="a session file in configs/rq3")
+    session.add_argument("--out", type=Path, required=True, help="the session's directory")
+    rq3_an = rq3_sub.add_parser("analyze", help="H3a, H3b and H3c from finished sessions")
+    rq3_an.add_argument("sessions", type=Path, nargs="+", help="session directories")
+    rq3_an.add_argument("--out-dir", type=Path, default=Path("results/rq3/analysis"))
+    rq3_an.add_argument(
+        "--f3", choices=["equivalent", "not-equivalent", "pending"], default="pending",
+        help="the result of family F3, the quality half of H3c",
+    )  # fmt: skip
+
     args = parser.parse_args(argv)
+    if args.command == "rq3":
+        return _rq3(args)
     if args.command == "seeds" and args.write and (args.tag != "" or not args.seeds):
         parser.error("--write needs --tag '' and --seeds: the estimate after the first final seeds")
     if args.command == "data":
@@ -214,6 +232,26 @@ def main(argv=None) -> int:
     for p in problems:
         print(f"[export] {p}", file=sys.stderr)
     return 1 if problems else 0
+
+
+def _rq3(args) -> int:
+    if args.action == "grid":
+        from seqrec.rq3.grid import write
+
+        differ = write(args.dir, check=args.check)
+        for name in differ:
+            print(f"[rq3] {args.dir / name} differs from the rule", file=sys.stderr)
+        return 1 if differ else 0
+    if args.action == "run":
+        from seqrec.rq3.session import Session, load_config
+
+        print(Session(load_config(args.session), args.out).run())
+        return 0
+    from seqrec.analysis.rq3 import analyze
+
+    f3 = {"equivalent": True, "not-equivalent": False, "pending": None}[args.f3]
+    print(analyze(args.sessions, args.out_dir, f3))
+    return 0
 
 
 def _earlier_exports(cmd: argparse.ArgumentParser) -> None:

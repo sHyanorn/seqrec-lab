@@ -1,0 +1,594 @@
+# Written by `seqrec rq3 grid` from seqrec/rq3/grid.py; do not edit (D079).
+
+[session]
+name = "h3"
+regime = "steady"
+seed = 9301
+
+[[condition]]
+comparison = "H3a N3416 L50 d64"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 50
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L50 d64"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 50
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L50 d64"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 50
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L50 d128"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 50
+dim = 128
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L50 d128"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 50
+dim = 128
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L50 d128"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 50
+dim = 128
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L100 d64"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 100
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L100 d64"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 100
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L100 d64"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 100
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L100 d128"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 100
+dim = 128
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L100 d128"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 100
+dim = 128
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L100 d128"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 100
+dim = 128
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L200 d64"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 200
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L200 d64"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 200
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L200 d64"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 200
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L200 d128"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 200
+dim = 128
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L200 d128"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 200
+dim = 128
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N3416 L200 d128"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 3416
+length = 200
+dim = 128
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L50 d64"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L50 d64"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L50 d64"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L50 d128"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 128
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L50 d128"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 128
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L50 d128"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 50
+dim = 128
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L100 d64"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 100
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L100 d64"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 100
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L100 d64"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 100
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L100 d128"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 100
+dim = 128
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L100 d128"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 100
+dim = 128
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L100 d128"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 100
+dim = 128
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L200 d64"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L200 d64"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L200 d64"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L200 d128"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L200 d128"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3a N25600 L200 d128"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3b N25600"
+name = "full"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3b N25600"
+name = "proxy"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "proxy"
+
+[[condition]]
+comparison = "H3b N100000"
+name = "full"
+measure = "window"
+model = "sasrec"
+n_items = 100000
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"
+
+[[condition]]
+comparison = "H3b N100000"
+name = "proxy"
+measure = "window"
+model = "sasrec"
+n_items = 100000
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "proxy"
+
+[[condition]]
+comparison = "H3c"
+name = "fp32"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "H3c"
+name = "bf16"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"

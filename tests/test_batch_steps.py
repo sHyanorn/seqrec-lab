@@ -925,3 +925,50 @@ def test_the_machine_step_refuses_a_machine_without_a_pod_id(tmp_path):
     result = machine_step(tmp_path, "580.95.05", pod="")
     assert result.returncode == 1
     assert "RUNPOD_POD_ID" in result.stderr
+
+
+# --- rq3 ----------------------------------------------------------------------------------
+
+
+def test_the_rq3_task_takes_a_session_file_of_configs_rq3():
+    assert steps("check-inputs", env={"TASK": "rq3", "PLAN": "h3.toml"}).returncode == 0
+    for plan in ("../h3.toml", "missing.toml", "m2-anchor.toml", ""):
+        result = steps("check-inputs", env={"TASK": "rq3", "PLAN": plan})
+        assert result.returncode == 1 and "plan:" in result.stderr
+
+
+FAKE_SESSION = r"""echo "$@" >> "$ARGS"
+out="${@: -1}"
+mkdir -p "$out"
+echo '{"t": 1}' > "$out/nvml.jsonl"
+echo 'id,x' > "$out/repeats.csv"
+echo '{}' > "$out/session.json"
+"""
+
+
+def test_rq3_runs_the_session_in_the_pods_directory_and_pushes_its_files(clone, tmp_path):
+    work, _, origin = clone
+    (work / "configs/rq3").mkdir(parents=True)
+    (work / "configs/rq3/s.toml").write_text("", encoding="utf-8")
+    fake(tmp_path / "bin", "uv", FAKE_SESSION)
+    env = {
+        "TASK": "rq3",
+        "PLAN": "s.toml",
+        "SEQREC_HOME": str(tmp_path / "home"),
+        "RUNPOD_POD_ID": "pod1",
+        "ARGS": str(tmp_path / "uv-args"),
+    }
+    result = steps("rq3", cwd=work, env=env, path_prefix=tmp_path / "bin")
+    assert result.returncode == 0, result.stderr
+    args = (tmp_path / "uv-args").read_text(encoding="utf-8").split()
+    out = f"{tmp_path / 'home'}/rq3/s/pod1"
+    assert args == ["run", "--no-sync", "seqrec", "rq3", "run", "configs/rq3/s.toml", "--out", out]
+    shown = subprocess.run(
+        ["git", "show", "--name-only", "--format=", "main"],
+        cwd=origin, capture_output=True, text=True,
+    )  # fmt: skip
+    pushed = [f"results/rq3/s/pod1/{n}" for n in ("nvml.jsonl.gz", "repeats.csv", "session.json")]
+    assert shown.stdout.split() == pushed
+    del env["RUNPOD_POD_ID"]
+    result = steps("rq3", cwd=work, env=env, path_prefix=tmp_path / "bin")
+    assert result.returncode == 1 and "RUNPOD_POD_ID" in result.stderr

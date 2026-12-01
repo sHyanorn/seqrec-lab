@@ -1,0 +1,66 @@
+# Written by `seqrec rq3 grid` from seqrec/rq3/grid.py; do not edit (D079).
+
+[session]
+name = "cool"
+regime = "cool"
+seed = 9202
+
+[[condition]]
+comparison = "cool"
+name = "h3b-full-N25600"
+measure = "cool"
+reason = "base cell of H3b or H3c"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "cool"
+name = "h3b-proxy-N25600"
+measure = "cool"
+reason = "base cell of H3b or H3c"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "proxy"
+
+[[condition]]
+comparison = "cool"
+name = "h3c-fp32-N25600"
+measure = "cool"
+reason = "base cell of H3b or H3c"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "fp32"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "cool"
+name = "h3b-full-N100000"
+measure = "cool"
+reason = "base cell of H3b or H3c"
+model = "sasrec"
+n_items = 100000
+length = 200
+dim = 64
+backend = "default"
+mask = "padding"
+precision = "bf16"
+compile = false
+loss = "chunked"

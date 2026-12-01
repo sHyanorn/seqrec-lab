@@ -46,3 +46,22 @@ Added in M2, with the models:
 | Sampled-softmax negatives equal to the positive kept | `test_sampled_softmax_keeps_collisions` | loss with the colliding column removed |
 | BERT4Rec scored without an appended mask token | `tests/test_known_answers.py::test_bert4rec_scored_without_its_mask_token_fails` | planted-rule NDCG@10 below 0.95 |
 | Tuning trial evaluates on test data | `tests/test_tune.py::test_trials_cannot_reach_test_data` | the sealed stand-in raises inside a trial, which fails |
+
+Added in M4, with the timing and decision rules of RQ3 (`tests/test_rq3_mutations.py`):
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| A repeat's step time from the median block instead of the window's time over its steps | `test_step_time_from_the_median_block` | `check_window_step_time`: one slow block in ten |
+| Warm-up steps not run, so slow first steps enter the window | `test_warm_up_skipped` | `check_warm_up_is_not_timed`: planted slow warm-up |
+| Attention time without the work of an event's children | `test_attention_events_without_their_children` | `check_attention_attribution`: planted profile tree |
+| H3a's slowest and fastest backend fixed by their point medians | `test_h3a_backends_fixed_by_their_point_medians` | `check_h3a_reselection`: exact interval of max/min, never below 1 |
+| Conditions resampled together | `test_conditions_resampled_together` | `check_h3c_interval`: exact bootstrap of independent medians |
+| 90% instead of 95% intervals | `test_ninety_percent_intervals` | `check_h3c_interval` |
+| H3b's share over the proxy time instead of the full time | `test_h3b_share_over_the_proxy_time` | `check_h3b_interval` |
+| H3c's ratio inverted | `test_h3c_ratio_inverted` | `check_h3c_interval` |
+| H3b's or H3c's limit moved | `test_limits_moved` | `check_limits`: a lower bound of exactly 0.5 fails H3b, exactly 1.3 passes H3c |
+| Noise as the mean spread instead of the largest | `test_noise_as_the_mean_spread` | `check_noise_and_reading` |
+| Noise left out of H3a's verdict | `test_noise_ignored_in_the_h3a_verdict` | `check_h3a_verdicts`: "not decided at this precision" |
+| A difference equal to the noise reported as a difference | `test_a_difference_equal_to_the_noise_reported` | `check_noise_and_reading` |
+| Clock limit of 10% instead of 5% | `test_clock_limit_of_ten_percent` | `check_exclusion_rule` |
+| Power brake events ignored | `test_power_brake_events_ignored` | `check_exclusion_rule` |
