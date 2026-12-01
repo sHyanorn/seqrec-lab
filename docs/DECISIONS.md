@@ -1034,7 +1034,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 
 ## D071 RQ3 workloads: networks, batches and losses
 
-- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.1, for the PM's acceptance after a second reader's check. No registered rule, test, family or threshold changes. Written before any M4 data existed. Code: `src/seqrec/rq3/workload.py`.
+- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.1, accepted by the PM on 2026-12-01 after a second reader's check. No registered rule, test, family or threshold changes. Written before any M4 data existed. Code: `src/seqrec/rq3/workload.py`.
 - Networks: the arms' own SASRec and BERT4Rec modules with their default hyperparameters (dropout 0.1, shared output table for SASRec), 2 blocks and 1 head, initialised as in training. The step follows the trainer: bf16 autocast around the forward pass and loss when the cell is bf16, then backward, gradient clipping at 5 and Adam (lr 1e-3).
 - Batches: batch 128 of full rows of random items, drawn once before timing and reused, so drawing batches is not timed. SASRec labels every position; BERT4Rec masks round(0.2 × 128 × L) positions, which show the mask token. Positions are selected with the arms' boolean indexing, so its synchronisation is in every step as in training.
 - Mask form: the attention module is swapped for one with the same weights that passes either the model's own padding mask (`padding`) or none (`none`: SASRec asks SDPA for its causal mask, BERT4Rec is unmasked). BERT4Rec has no causal mask, so the two mask forms of 9.1 read as no mask and padding mask for it (D079). On full rows both give the arm's output (`test_both_mask_forms_give_the_arms_own_output_on_full_rows`); only the kernel path differs. Flash takes no explicit mask and is never paired with `padding`.
@@ -1044,14 +1044,14 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 
 ## D072 RQ3 precision, backends and compilation
 
-- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.1, for the PM's acceptance after a second reader's check. Written before any M4 data existed.
+- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.1, accepted by the PM on 2026-12-01 after a second reader's check. Written before any M4 data existed.
 - Precision: strict fp32 sets `torch.set_float32_matmul_precision("highest")`; TF32 sets `"high"`; bf16 is autocast with `"high"`, the setting of the training runs (METHODS 5.1).
 - Backend: `sdpa_kernel` with the one backend named; `default` restricts nothing. "Where supported" is decided by running: SDPA's refusal in the first step marks the condition unsupported for the session, and its later rounds are skipped. H3a uses the fused backends that ran.
 - `torch.compile` compiles the network in its default mode; loss and optimizer run eagerly. A compiled cell whose first step raises is recorded as unsupported with the error. The attention share is not measured on compiled cells, whose graph hides the labelled range.
 
 ## D073 RQ3 windows, warm-up and short measurements
 
-- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.2 and 9.4, for the PM's acceptance after a second reader's check. Written before any M4 data existed. Code: `src/seqrec/rq3/timing.py`, `repeat.py`.
+- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.2 and 9.4, accepted by the PM on 2026-12-01 after a second reader's check. Written before any M4 data existed. Code: `src/seqrec/rq3/timing.py`, `repeat.py`.
 - Each process runs the first step (compilation, kernel choice, allocation), then at least 50 untimed steps and 5 s; a cool-start process runs 5 s of steps, as METHODS 9.2 says.
 - Window (9.4): blocks of 200 steps marked with CUDA events. The window ends at the first block boundary at which it holds at least 2,000 steps and the blocks before the last took at least 60 s; reading the end of the previous block, which has finished, keeps the GPU busy. The repeat's step time is the window's event time over its steps; block times are kept. The host time around the window, between two synchronisations, is kept as a check: in the proof session the two must agree within 1% (`seqrec rq3 proof`).
 - Short measurement (9.2): the median of 200 per-step event times. A cool-start measurement keeps the steps that ended within 25 s of its start.
@@ -1059,13 +1059,13 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 
 ## D074 RQ3 components and attention share
 
-- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.2, for the PM's acceptance after a second reader's check. Written before any M4 data existed.
+- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.2, accepted by the PM on 2026-12-01 after a second reader's check. Written before any M4 data existed.
 - Components: CUDA events at the end of each phase of a step: encoder (forward pass and selection of labelled positions), output scoring, loss, backward, optimizer (clipping and Adam). Chunked cross-entropy computes scores and loss slice by slice, so the two form one phase there; under the proxy one phase replaces both. Each phase's median over 200 steps is reported with the median of the per-step sums.
 - Attention share: the profiler over 20 steps. Attention is the SDPA call alone, projections excluded: the kernels launched inside its labelled range in the forward pass, and those of the backward nodes that autograd links to that range's operations by thread and sequence number. The share is that time over the time of all kernels in the profiled steps; attention time per step is reported too.
 
 ## D075 RQ3 sessions on one Pod
 
-- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.2 and 9.4, for the PM's acceptance after a second reader's check. Written before any M4 data existed. Code: `src/seqrec/rq3/session.py`, the `rq3` task of the batch workflow.
+- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.2 and 9.4, accepted by the PM on 2026-12-01 after a second reader's check. Written before any M4 data existed. Code: `src/seqrec/rq3/session.py`, the `rq3` task of the batch workflow.
 - One process per repeat: the noise of D046 was measured between processes, and repeats inside one process would share its level.
 - The session process samples NVML at 10 Hz for the whole session, on the monotonic clock that the repeat processes share, and holds no CUDA context. A steady-state job starts with 180 s of bf16 matrix products before its first repeat; repeats then follow back to back.
 - Order: comparisons in the order of the session file; each comparison's 5 rounds in turn, every condition once per round in an order drawn per round from the file's seed. If the Pod is lost before the session ends, the unfinished session stays on the volume unused, and a new Pod measures the whole session from the start.
@@ -1075,21 +1075,21 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 
 ## D076 RQ3 exclusions and reruns
 
-- Date: 2026-12-01. Status: draft, for the owner's approval before the first Pod of M4. Three points fill what METHODS 9.2 and 9.4 leave open: the stretch of samples that judges a repeat, the exclusion of a repeat with no usable sample, and when reruns happen. No registered rule, test, family or threshold changes. Written before any M4 data existed.
+- Date: 2026-12-01. Status: accepted by the owner on 2026-12-01. Three points fill what METHODS 9.2 and 9.4 leave open: the stretch of samples that judges a repeat, the exclusion of a repeat with no usable sample, and when reruns happen. No registered rule, test, family or threshold changes. Written before any M4 data existed.
 - A repeat is judged on the NVML samples from the start of its timed measurement to the end of its last measurement. It is excluded when one sample carries a hardware slowdown, hardware thermal slowdown or power brake event; when its median SM clock is more than 5% above or below the session's median; in the cool-start regime, also when one sample carries software thermal slowdown; and when no sample inside it carries a clock reading, or none carries event reasons. METHODS 9.2 names no exclusion for a repeat without samples; this one is added because such a repeat cannot be judged.
 - The session's median is the median, over the first attempts of all repeats in the session, of each repeat's median SM clock. It is fixed after the last round and judges the reruns too.
 - Each excluded repeat is rerun once after the last round of the session, in an order drawn from the file's seed. The rerun takes the place of its repeat in that round.
 
 ## D077 RQ3: a rerun that is excluded again
 
-- Date: 2026-12-01. Status: draft, for the owner's approval before the first Pod of M4. Fills a case that METHODS 9.2 leaves open; no registered rule, test, family or threshold changes.
+- Date: 2026-12-01. Status: accepted by the owner on 2026-12-01. Fills a case that METHODS 9.2 leaves open; no registered rule, test, family or threshold changes.
 - Decision: when a repeat's rerun is excluded as well, its comparison is not tested. No interval is computed from the other four repeats, and no third attempt is made. A hypothesis with an untested comparison is not decided, unless a tested comparison already fails it: H3a needs all 12 configurations and H3b both sizes, so one failure decides them whatever the untested ones would show.
 - Reason: the registered rules are stated over 5 repeats. The registration treats a lost Pod in the H2a group the same way (not tested). A repeat excluded twice in a row points at the machine, which makes its other repeats doubtful too.
 - Alternative: the remaining 4 repeats, a deviation from "the 5 repeats".
 
 ## D078 RQ3 decision computations
 
-- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.3 and 9.4, for the PM's acceptance after a second reader's check. Written before any M4 data existed. Code: `src/seqrec/analysis/rq3.py`.
+- Date: 2026-12-01. Status: delegated implementation choice within METHODS 9.3 and 9.4, accepted by the PM on 2026-12-01 after a second reader's check. Written before any M4 data existed. Code: `src/seqrec/analysis/rq3.py`.
 - Intervals: the 2.5th to 97.5th percentile of 10,000 resamples, as in METHODS 7.6 and D056. Each condition's 5 repeats are resampled on their own, and the statistic is recomputed from the resampled medians. A comparison's seed is the CRC-32 of its name. A comparison needs exactly 5 step times per condition.
 - H3a: the slowest and the fastest backend are chosen again in every resample, so no resample gives R below 1. With fewer than two fused backends running, the analysis stops instead of choosing a substitute.
 - Difference and noise (9.4): the difference of two medians is the larger over the smaller minus 1, as R − 1 is for H3a; "does not exceed the noise" means at most equal to it.
@@ -1099,7 +1099,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 
 ## D079 RQ3 descriptive grid and cool-start cells
 
-- Date: 2026-12-01. Status: draft, for the owner's approval before the first Pod of M4. Fills what METHODS 9.1 leaves open: it lists factors and levels but no design; one deviation from 9.2 is listed below. No registered rule, test, family or threshold changes.
+- Date: 2026-12-01. Status: accepted by the owner on 2026-12-01. Fills what METHODS 9.1 leaves open: it lists factors and levels but no design; one deviation from 9.2 is listed below. No registered rule, test, family or threshold changes.
 - Reason: the full factorial holds about 2,100 cells for SASRec training alone (50 shapes, up to 7 pairs of backend and mask form, 3 precisions, 2 compilation modes), each measured 5 times in two regimes, far beyond the 15 GPU hours that METHODS 12 gives RQ3.
 - Decision: the 15 comparisons of the decision rules are measured as 9.4 says (`configs/rq3/h3.toml`). The descriptive cells are one-factor sweeps around the H3b workload (bf16, default backend, padding mask, eager, d = 64). For each model: the 25 pairs of L and N, with phases, attention share and inference at batch 1 and 256; d = 128 at L = 50, 200 and 800 with N = 25,600; the 7 pairs of backend and mask form at those lengths; fp32 and TF32 at those lengths; compilation at those lengths. That is 58 cells per model, 116 in all, measured in 5 rounds of one group with the 200-step measurement of 9.2 (`grid.toml`); the noise at that length is the largest spread among them. Every level of 9.1 appears in at least one cell, and every cell names why it is there. BERT4Rec has no causal mask, so for it the two mask forms of 9.1 are read as no mask and padding mask. The cool-start regime measures four base cells (`cool.toml`): full and proxy at N = 25,600, strict fp32 at N = 25,600 and full at N = 100,000; the proxy at N = 100,000 is not among them, so the cool-start share of H3b is given at N = 25,600 only.
 - Deviation from METHODS 9.2, which repeats each configuration 5 times in both regimes: the descriptive cells are measured in the steady state only, and the cool-start regime covers the four cells above.
