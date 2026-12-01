@@ -120,12 +120,18 @@ def cool() -> dict:
 
 
 def proof() -> dict:
-    """Short windows over every code path: three fused backends as one comparison, a plain
+    """Short windows over every code path: the three fused backends at the smallest and the
+    largest shape of H3a (N = 25,600, L = 200, d = 128) as two comparisons, a plain
     cell too large for the card (it must fall back to chunked), BERT4Rec, math with a mask,
     compilation, and every extra measurement."""
     conditions = [
         {"comparison": "proof backends", "name": b, "measure": "window"}
         | _cell(length=50, backend=b, mask="none", loss="plain")
+        for b in FUSED
+    ]
+    conditions += [
+        {"comparison": "proof backends large", "name": b, "measure": "window"}
+        | _cell(length=200, dim=128, backend=b, mask="none", loss="plain")
         for b in FUSED
     ]
     extras = ["phases", "attention", "inference"]

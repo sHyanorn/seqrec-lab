@@ -11,6 +11,7 @@ the same Pod; another Pod is refused.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -31,6 +32,7 @@ import torch
 
 from seqrec.data.stats import write_csv
 from seqrec.rq3.workload import Cell
+from seqrec.runner.run import cpu_allocation
 from seqrec.telemetry import _nvml, nvml_static, read_sample
 
 ROUNDS = 5  # METHODS 9.2
@@ -255,6 +257,11 @@ class NvmlLog(threading.Thread):
     def latest(self) -> dict | None:
         return self.last
 
+    def processes(self) -> list[int]:
+        """Processes holding the GPU; this one holds no CUDA context."""
+        procs = self.nv.nvmlDeviceGetComputeRunningProcesses(self.handle)
+        return [p.pid for p in procs]
+
     def stop(self) -> None:
         self._stop_event.set()
         self.join()
@@ -273,7 +280,10 @@ def run_process(spec: dict) -> dict:
 def read_jsonl(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    text = path.read_text(encoding="utf-8")
+    complete = text.rfind("\n") + 1
+    text = text[:complete]  # drops a last line that is still being written
+    return [json.loads(line) for line in text.splitlines() if line]
 
 
 def append_jsonl(path: Path, value: dict) -> None:
@@ -281,9 +291,30 @@ def append_jsonl(path: Path, value: dict) -> None:
         f.write(json.dumps(value) + "\n")
 
 
+def _cpu_model() -> str:
+    path = Path("/proc/cpuinfo")
+    if not path.exists():
+        return ""
+    names = [
+        ln.split(":", 1)[1].strip()
+        for ln in path.read_text().splitlines()
+        if ln.startswith("model name")
+    ]
+    return names[0] if names else ""
+
+
+def _boot_id() -> str:
+    """The kernel's id of this boot: monotonic times of two boots are not comparable."""
+    path = Path("/proc/sys/kernel/random/boot_id")
+    return path.read_text(encoding="utf-8").strip() if path.exists() else ""
+
+
 def machine() -> dict:
     return {
         "pod": os.environ.get("RUNPOD_POD_ID", ""),
+        "boot": _boot_id(),
+        "cpu_model": _cpu_model(),
+        "cpu_count": list(cpu_allocation()),
         "torch": torch.__version__,
         "cuda": torch.version.cuda,
         "gpu": nvml_static(),
@@ -321,6 +352,11 @@ class Session:
                 raise SessionError(
                     f"session started on Pod {info['machine']['pod']!r}, this is "
                     f"{here['pod']!r}: times of two Pods are never compared (METHODS 9.4)"
+                )
+            if info["machine"].get("boot") != here.get("boot"):
+                raise SessionError(
+                    "the machine restarted since the session started: its monotonic times "
+                    "would mix with the new ones"
                 )
             return info
         return {"sha256": self.config["sha256"], "machine": here, "jobs": []}
@@ -372,6 +408,9 @@ class Session:
             else:
                 if self.cool:
                     self._wait_cool(sampler, info["idle_temp_c"])
+                others = getattr(sampler, "processes", lambda: [])()
+                if others:
+                    raise SessionError(f"the GPU is in use by processes {others} (METHODS 9.4)")
                 result = rep | self.runner(spec_for(self.config, rep))
                 if result["status"] == "unsupported":
                     unsupported.add((rep["comparison"], rep["condition"]))
@@ -472,7 +511,12 @@ def proof_problems(directory: Path) -> list[str]:
     run as chunked, NVML samples in every measured repeat, an attention share between 0 and 1,
     and no repeat that failed to run."""
     results = read_jsonl(directory / "results.jsonl")
-    samples = read_jsonl(directory / "nvml.jsonl")
+    packed = directory / "nvml.jsonl.gz"
+    if not (directory / "nvml.jsonl").exists() and packed.exists():
+        lines = gzip.decompress(packed.read_bytes()).decode("utf-8").splitlines()
+        samples = [json.loads(line) for line in lines if line]
+    else:
+        samples = read_jsonl(directory / "nvml.jsonl")
     problems = []
     for r in results:
         rid = r["id"]

@@ -163,3 +163,19 @@ def test_the_cpu_profiler_links_attention_backward_nodes_to_the_forward_range():
     assert 0 < forward_only < both < total
     result = timing.profile_attention(work.step, 2, torch.device("cpu"))
     assert 0 < result["attention_share"] < 1
+
+
+class FakeEvent:
+    def __init__(self, i, name, own, children=()):
+        self.id, self.name, self.thread, self.sequence_nr, self.fwd_thread = i, name, 1, -1, None
+        self.own, self.cpu_children = own, list(children)
+
+
+def test_profiler_events_with_one_id_stay_apart():
+    """On CUDA a kernel's correlation id can equal an operator's id; neither may replace the
+    other (review of 2026-12-01)."""
+    op = FakeEvent(7, "aten::mm", 0.001)
+    kernel = FakeEvent(7, "ampere_gemm", 0.0)
+    attention = FakeEvent(1, timing.ATTENTION_LABEL, 0.0, [op])
+    events = timing.from_profiler([attention, op, kernel], lambda fe: fe.own)
+    assert timing.attention_time(events) == (0.001, 0.001)

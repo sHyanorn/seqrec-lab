@@ -216,7 +216,8 @@ def read_session(directory: Path) -> dict:
     for r in results:
         if r["id"] in counted:
             extras.setdefault((r["comparison"], r["condition"]), []).append(r)
-    return {"config": config, "conditions": conditions, "extras": extras, "name": directory.name}
+    name = f"{config['session']['name']}/{directory.name}"
+    return {"config": config, "conditions": conditions, "extras": extras, "name": name}
 
 
 def _extras(repeats: list[dict]) -> dict:

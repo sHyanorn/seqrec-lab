@@ -320,6 +320,8 @@ def test_the_decision_session_holds_the_comparisons_of_methods_9_3():
     assert len(comps) == 15 and config["session"]["rounds"] == 5
     assert "window_min_s" not in config["session"]
     h3a = {k: v for k, v in comps.items() if k.startswith("H3a")}
+    shapes = {(c["n_items"], c["length"], c["dim"]) for v in h3a.values() for c in v}
+    assert shapes == {(n, ln, d) for n in (3416, 25600) for ln in (50, 100, 200) for d in (64, 128)}
     assert len(h3a) == 12
     for conds in h3a.values():
         assert [c["name"] for c in conds] == ["efficient", "flash", "cudnn"]
@@ -369,3 +371,13 @@ def test_the_proof_check_names_each_problem(tmp_path):
         "att: attention share 0.0",
         "late: no NVML sample",
     ]
+
+
+def test_the_proof_check_reads_the_pushed_compressed_samples(tmp_path):
+    import gzip
+
+    measured = {"id": "a", "condition": "c", "status": "ok", "t_start": 0, "t_end": 1}
+    session.append_jsonl(tmp_path / "results.jsonl", measured)
+    line = json.dumps({"t": 0.5, "sm_mhz": 2000}).encode() + bytes([10])
+    (tmp_path / "nvml.jsonl.gz").write_bytes(gzip.compress(line))
+    assert session.proof_problems(tmp_path) == []

@@ -51,6 +51,48 @@ compile = false
 loss = "plain"
 
 [[condition]]
+comparison = "proof backends large"
+name = "efficient"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "efficient"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof backends large"
+name = "flash"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "flash"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
+comparison = "proof backends large"
+name = "cudnn"
+measure = "window"
+model = "sasrec"
+n_items = 25600
+length = 200
+dim = 128
+backend = "cudnn"
+mask = "none"
+precision = "bf16"
+compile = false
+loss = "plain"
+
+[[condition]]
 comparison = "proof cells"
 name = "plain too large"
 measure = "short"

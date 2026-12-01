@@ -190,11 +190,13 @@ def attention_time(events: list[ProfiledEvent]) -> tuple[float, float]:
 
 
 def from_profiler(function_events, own_s: Callable[[object], float]) -> list[ProfiledEvent]:
-    """Flattens the profiler's events; `children` keeps the tree for `subtree`."""
+    """Flattens the profiler's events; `children` keeps the tree for `subtree`. Events are
+    keyed by object, not by `id`: on CUDA, kernel and runtime events carry correlation ids
+    that can equal an operator's."""
     made: dict[int, ProfiledEvent] = {}
     for fe in function_events:
-        made[fe.id] = ProfiledEvent(
-            id=fe.id,
+        made[id(fe)] = ProfiledEvent(
+            id=id(fe),
             name=fe.name,
             thread=fe.thread,
             sequence_nr=fe.sequence_nr,
@@ -202,7 +204,7 @@ def from_profiler(function_events, own_s: Callable[[object], float]) -> list[Pro
             own_s=own_s(fe),
         )
     for fe in function_events:
-        made[fe.id].children = [made[c.id] for c in fe.cpu_children if c.id in made]
+        made[id(fe)].children = [made[id(c)] for c in fe.cpu_children if id(c) in made]
     return list(made.values())
 
 

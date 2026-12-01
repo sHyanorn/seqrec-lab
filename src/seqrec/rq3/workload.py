@@ -265,6 +265,7 @@ class Workload:
                     logits = logits + bias[1 : n + 1]
                 tick("scoring")
                 loss = F.cross_entropy(losses._wide(logits), y - 1, reduction="sum") / len(y)
+                del logits  # as in `step`, where the logits live only inside the loss call
                 tick("loss")
         self._update(loss, tick)
         return loss

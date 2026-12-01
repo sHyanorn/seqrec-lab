@@ -115,27 +115,51 @@ def measure(spec: dict, device: torch.device, compile_fn=torch.compile, clock=No
             result["step_s"] = _median(times)
         if device.type == "cuda":
             result["peak_allocated_bytes"] = torch.cuda.max_memory_allocated(device)
-        extras = spec.get("extras", [])
-        if "phases" in extras:
-            phases = timing.time_phases(work.phased_step, clock, timing.SHORT_STEPS)
-            result["phases_s"] = {name: _median(t) for name, t in phases.items()}
-            result["phases_step_s"] = _median([sum(t) for t in zip(*phases.values(), strict=True)])
-        if "attention" in extras and not cell.compile:
-            work.label_attention(True)
-            result["attention"] = timing.profile_attention(work.step, PROFILED_STEPS, device)
-            work.label_attention(False)
-        if "inference" in extras:
-            work.net.eval()
-            result["inference_s"] = {}
-            for batch in INFERENCE_BATCHES:
-                x = inference_batch(cell, batch, device)
-                timing.warm_up(lambda x=x: work.infer(x), INFERENCE_WARMUP, 0.0)
-                times = timing.time_steps(lambda x=x: work.infer(x), clock, timing.SHORT_STEPS)
-                result["inference_s"][str(batch)] = _median(times)
-            work.net.train()
+        for name in ("phases", "attention", "inference"):
+            if name in spec.get("extras", []):
+                try:
+                    result |= EXTRAS[name](work, cell, clock, device)
+                except torch.OutOfMemoryError as exc:
+                    result.setdefault("extras_failed", {})[name] = error_text(exc)
+                    work.net.train()
+                    release(device)
         clock.sync()
         result["t_end"] = time.monotonic()
     return result | {"status": "ok"}
+
+
+def _phases(work, cell, clock, device) -> dict:
+    phases = timing.time_phases(work.phased_step, clock, timing.SHORT_STEPS)
+    return {
+        "phases_s": {name: _median(t) for name, t in phases.items()},
+        "phases_step_s": _median([sum(t) for t in zip(*phases.values(), strict=True)]),
+    }
+
+
+def _attention(work, cell, clock, device) -> dict:
+    if cell.compile:
+        return {}
+    work.label_attention(True)
+    try:
+        return {"attention": timing.profile_attention(work.step, PROFILED_STEPS, device)}
+    finally:
+        work.label_attention(False)
+
+
+def _inference(work, cell, clock, device) -> dict:
+    work.net.eval()
+    out = {}
+    for batch in INFERENCE_BATCHES:
+        x = inference_batch(cell, batch, device)
+        timing.warm_up(lambda x=x: work.infer(x), INFERENCE_WARMUP, 0.0)
+        times = timing.time_steps(lambda x=x: work.infer(x), clock, timing.SHORT_STEPS)
+        out[str(batch)] = _median(times)
+    work.net.train()
+    return {"inference_s": out}
+
+
+# Measurements after the main one; one that runs out of memory is recorded and skipped.
+EXTRAS = {"phases": _phases, "attention": _attention, "inference": _inference}
 
 
 def run(spec: dict) -> dict:
