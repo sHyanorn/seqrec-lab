@@ -145,6 +145,8 @@ def main(argv=None) -> int:
     session = rq3_sub.add_parser("run", help="run or resume a session on this Pod")
     session.add_argument("session", type=Path, help="a session file in configs/rq3")
     session.add_argument("--out", type=Path, required=True, help="the session's directory")
+    proof = rq3_sub.add_parser("proof", help="check a finished proof session (D073)")
+    proof.add_argument("session_dir", type=Path)
     rq3_an = rq3_sub.add_parser("analyze", help="H3a, H3b and H3c from finished sessions")
     rq3_an.add_argument("sessions", type=Path, nargs="+", help="session directories")
     rq3_an.add_argument("--out-dir", type=Path, default=Path("results/rq3/analysis"))
@@ -247,6 +249,14 @@ def _rq3(args) -> int:
 
         print(Session(load_config(args.session), args.out).run())
         return 0
+    if args.action == "proof":
+        from seqrec.rq3.session import proof_problems
+
+        problems = proof_problems(args.session_dir)
+        for p in problems:
+            print(f"[rq3] {p}", file=sys.stderr)
+        print("proof: " + ("failed" if problems else "passed"))
+        return 1 if problems else 0
     from seqrec.analysis.rq3 import analyze
 
     f3 = {"equivalent": True, "not-equivalent": False, "pending": None}[args.f3]

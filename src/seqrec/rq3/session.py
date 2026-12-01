@@ -461,3 +461,38 @@ class Session:
         summary = {"regime_median_sm_mhz": regime, "conditions": len(cond_rows)}
         self.path("summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
         return summary
+
+
+WALL_LIMIT = 0.01  # CUDA-event time of a window against host time around it (D073)
+
+
+def proof_problems(directory: Path) -> list[str]:
+    """What the proof sessions must show before a timed session runs on a Pod: every window
+    timed by CUDA events within 1% of the host clock, the plain cell too large for the card
+    run as chunked, NVML samples in every measured repeat, an attention share between 0 and 1,
+    and no repeat that failed to run."""
+    results = read_jsonl(directory / "results.jsonl")
+    samples = read_jsonl(directory / "nvml.jsonl")
+    problems = []
+    for r in results:
+        rid = r["id"]
+        if r["status"] not in ("ok", "unsupported", "skipped"):
+            problems.append(f"{rid}: status {r['status']}")
+            continue
+        if r["status"] != "ok":
+            continue
+        if not window_samples(samples, r["t_start"], r["t_end"]):
+            problems.append(f"{rid}: no NVML sample")
+        if "window" in r:
+            w = r["window"]
+            gap = abs(w["seconds"] - w["wall_seconds"]) / w["wall_seconds"]
+            if gap > WALL_LIMIT:
+                problems.append(f"{rid}: CUDA events and host clock differ by {gap:.2%}")
+        if r["condition"] == "plain too large" and r.get("loss_run") != "chunked":
+            problems.append(f"{rid}: plain cross-entropy did not fall back to chunked")
+        share = r.get("attention", {}).get("attention_share")
+        if "attention" in r and not (share is not None and 0 < share < 1):
+            problems.append(f"{rid}: attention share {share}")
+    if not results:
+        problems.append("no repeat recorded")
+    return problems

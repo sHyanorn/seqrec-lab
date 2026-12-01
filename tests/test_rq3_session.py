@@ -344,3 +344,28 @@ def test_the_decision_session_holds_the_comparisons_of_methods_9_3():
     assert all(
         c["measure"] == "window" and not c.get("fallback") for v in comps.values() for c in v
     )
+
+
+def test_the_proof_check_names_each_problem(tmp_path):
+    def result(rid, condition, **kw):
+        return {"id": rid, "condition": condition, "status": "ok", "t_start": 0, "t_end": 1} | kw
+
+    good_window = {"seconds": 10.05, "wall_seconds": 10.0}
+    rows = [
+        result("w-ok", "flash", window=good_window),
+        result("w-bad", "efficient", window={"seconds": 10.2, "wall_seconds": 10.0}),
+        result("big", "plain too large", loss_run="plain"),
+        result("att", "math padding", attention={"attention_share": 0.0}),
+        result("late", "bert4rec", t_start=5, t_end=6),
+        {"id": "u", "condition": "cudnn", "status": "unsupported"},
+    ]
+    for r in rows:
+        session.append_jsonl(tmp_path / "results.jsonl", r)
+    session.append_jsonl(tmp_path / "nvml.jsonl", {"t": 0.5, "sm_mhz": 2000})
+    problems = session.proof_problems(tmp_path)
+    assert problems == [
+        "w-bad: CUDA events and host clock differ by 2.00%",
+        "big: plain cross-entropy did not fall back to chunked",
+        "att: attention share 0.0",
+        "late: no NVML sample",
+    ]
