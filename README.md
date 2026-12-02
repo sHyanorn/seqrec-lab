@@ -1,6 +1,24 @@
 # seqrec-lab
 
-A pre-registered study of Transformer sequential recommenders, SASRec, BERT4Rec and gSASRec, on one consumer GPU. It asks how robust published quality gaps are under equal tuning and several seeds, what training objectives cost in time and memory, and where training time goes. In the leave-one-out analysis of MovieLens-1M, Video_Games and Steam, registered minimum-effect tests find SASRec trained with BCE and one negative worse in NDCG@10 than with full cross-entropy by more than 2% on all three datasets. Registered directional tests place SASRec with full cross-entropy above BERT4Rec and gSASRec in NDCG@10 on all three; on MovieLens-1M these comparisons are labelled underpowered. MovieLens-1M's test targets were read for anchor checks before its final runs. MovieLens-20M was dropped for cost before any tuning trial or final run on it (D070).
+A pre-registered study of Transformer sequential recommenders, SASRec, BERT4Rec and gSASRec, on one consumer GPU rented by the hour: do published quality gaps hold under equal tuning and several seeds, and what do training objectives cost?
+
+Its methods were registered at commit 569676f, before any model code: equal tuning budgets, full-ranking evaluation, five to ten seeds per neural arm, and logged test reads. In the leave-one-out analysis of MovieLens-1M, Video_Games and Steam:
+
+- **Full cross-entropy beats BCE with one negative by 26.5% to 39.7%** for SASRec (relative differences of mean log NDCG@10); registered minimum-effect tests find BCE worse by more than 2% on all three datasets.
+- **SASRec with full cross-entropy ranks above BERT4Rec and gSASRec in NDCG@10 on all three**, by registered directional tests, 2.9% to 22.8% above BERT4Rec. On MovieLens-1M these comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs.
+- **Two published gaps reverse on Steam:** SASRec-CE and gSASRec both score above BERT4Rec, where the published sign has BERT4Rec ahead. On MovieLens-1M, with the same labels, the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed.
+
+```mermaid
+flowchart LR
+    reg["methods registered<br>569676f"]
+    data["datasets<br>SHA-256 checked"]
+    tune["tuning<br>equal budget per arm"]
+    final["final runs<br>5 to 10 seeds per neural arm<br>rented GPU"]
+    test["test read<br>logged reader"]
+    stats["registered tests<br>Holm's correction"]
+    reg --> tune
+    data --> tune --> final --> test --> stats
+```
 
 ## Results
 
@@ -26,7 +44,7 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); e
 
 ## How it works
 
-The project is at milestone M3, the RQ1 and RQ2 runs. The [methods](docs/METHODS.md) were registered at commit 569676f, before any model code; section 9.4 was added in 50f0df7, and deviations are recorded in the [decisions](docs/DECISIONS.md). The arms are `sasrec-bce`, `sasrec-ce`, `sasrec-ss`, `gsasrec` and `bert4rec`, with `mostpop` and `transition` as floor baselines, tuned with equal budgets and evaluated by full ranking. Test data are read only by `seqrec test`, once per final run, through a logged reader; `export` lists any test-access count that breaks the protocol (METHODS 11.6) and then exits with status 1.
+M3, the RQ1 and RQ2 runs and their confirmatory analysis, is done except its silent-error and whole-diff reviews and the RQ4 go or no-go. For M4, RQ3 efficiency, the harness code and its decisions D071 to D079 are committed, and its timing sessions and the strict-fp32 quality runs of H3c are still to run ([tasks](docs/TASKS.md)). The [methods](docs/METHODS.md) were registered at commit 569676f, before any model code; section 9.4 was added in 50f0df7, and deviations are recorded in the [decisions](docs/DECISIONS.md). The arms are `sasrec-bce`, `sasrec-ce`, `sasrec-ss`, `gsasrec` and `bert4rec`, with `mostpop` and `transition` as floor baselines, tuned with equal budgets and evaluated by full ranking. Test data are read only by `seqrec test`, through a logged reader: once per final run, and, before M3, twice for each of four arms on MovieLens-1M for the anchor checks of METHODS 11.5 (D032, D048). `export` recounts the reads, lists any count that breaks the protocol (METHODS 11.6) and then exits with status 1.
 
 GPU runs happen on a rented machine through the manual `batch` workflow (D045, D046, D047). `scripts/cloud/` holds the machine's setup and `configs/cloud/pod.json` the request a batch's machine is created from. Exports are in `results/runs/`; those of the laptop used up to the M2 pilot are in `results/laptop/`. The [specification](docs/SPEC.md) and [tasks](docs/TASKS.md) give the scope and progress.
 
