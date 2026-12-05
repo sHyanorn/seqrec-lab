@@ -2,10 +2,13 @@
 isolation, on synthetic data and small models trained on CPU."""
 
 import csv
+import functools
+import gc
 import hashlib
 import json
 import shutil
 import time
+import weakref
 from dataclasses import replace
 from pathlib import Path
 
@@ -154,6 +157,26 @@ def test_query_times_item_table_equals_scores(trained):
     assert items.shape == (run.validation.n_items, 32) and len(queries) == len(run.validation)
     assert runs.check_scores(run, queries, items) <= runs.SCORE_TOLERANCE
     assert result.metrics == evaluate(run.model.score, run.validation, run.max_len).metrics
+
+
+def test_query_vectors_do_not_keep_each_batchs_hidden_states(trained, monkeypatch):
+    """A batch's (B, L, d) output is freed before the next forward pass; kept alive through the
+    query vectors it would take 14.4 GB on Steam at d = 256."""
+    run = runs.load(trained["dirs"][0], trained["data"])
+    net, forward = run.model.net, run.model.net.forward
+    outputs, alive = [], []
+
+    def recording(ids):
+        gc.collect()
+        alive.append(sum(out() is not None for out in outputs))
+        out = forward(ids)
+        outputs.append(weakref.ref(out))
+        return out
+
+    monkeypatch.setattr(net, "forward", recording)
+    monkeypatch.setattr(search, "evaluate", functools.partial(evaluate, batch_size=100))
+    search.validation_queries(net, run.validation, run.max_len)
+    assert len(outputs) > 1 and alive == [0] * len(outputs)
 
 
 def test_the_flat_masked_path_gives_the_exact_validation_ndcg(trained):

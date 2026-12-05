@@ -95,6 +95,7 @@ Added in M5, with the RQ4 code (D084), in `tests/test_rq4.py`. The first four te
 | Item ids shifted by one (faiss id taken as the item id) | `test_exhaustive_settings_return_the_exact_top_10` | exact top 10 at efSearch = N, nprobe = nlist and on the flat index |
 | History masking removed from the index lists | `test_the_flat_masked_path_gives_the_exact_validation_ndcg` | `IndexFlatIP`'s NDCG@10 against `evaluate`'s, 1e-4 |
 | Query taken at position −2 | `test_query_times_item_table_equals_scores` | query times item table against `scores()` |
+| Query vector kept as a view of its batch's hidden states | `test_query_vectors_do_not_keep_each_batchs_hidden_states` | every earlier batch's output freed before the next forward pass |
 | A tie at rank 10 counted against the index | `test_a_tie_at_rank_10_counts_against_neither_index` | planted tie at ranks 10 and 11 |
 | IVF k-means seeded anew for each build | `test_a_second_build_gives_the_same_index` | two builds compared |
 | RQ4 given a test split | `test_rq4_refuses_any_split_but_validation` | the validation phase check |

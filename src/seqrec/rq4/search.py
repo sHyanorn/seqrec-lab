@@ -61,7 +61,9 @@ def validation_queries(
 
     def scorer(inputs: torch.Tensor) -> torch.Tensor:
         h = net(inputs)[:, -1]
-        kept.append(h)
+        # A copy: the view would keep the batch's whole (B, L, d) output alive until the end,
+        # 14.4 GB on Steam at d = 256. The scores still come from the view, as in `scores()`.
+        kept.append(h.clone())
         return h @ net.output_table().T
 
     result = evaluate(scorer, split, max_len, CPU)
