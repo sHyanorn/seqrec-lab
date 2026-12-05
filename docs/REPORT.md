@@ -1,6 +1,6 @@
 # Report: RQ1 and RQ2
 
-seqrec-lab compares SASRec trained with four objectives and BERT4Rec on MovieLens-1M, Video_Games and Steam. Every neural arm was tuned with the same trial budget, trained with five to ten seeds on a rented RTX 4090 and evaluated against the full catalogue. The methods were registered at commit 569676f, before any model was trained on real data (D014), and the tests below are the registered ones. This report covers RQ1, whether published quality gaps hold, and RQ2, what the training objectives cost. RQ3 and RQ4 are pending.
+seqrec-lab compares SASRec trained with four objectives, BCE with one negative (SASRec-BCE), full softmax cross-entropy (SASRec-CE), sampled softmax (SASRec-SS) and gBCE (gSASRec), with BERT4Rec on MovieLens-1M, Video_Games and Steam. Every neural arm was tuned with the same trial budget, trained with five to ten seeds on a rented RTX 4090 and evaluated against the full catalogue. The methods were registered at commit 569676f, before any model was trained on real data (D014), and the tests below are the registered ones. This report covers RQ1, whether published quality gaps hold, and RQ2, what the training objectives cost. RQ3 and RQ4 are pending.
 
 <!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
@@ -16,12 +16,12 @@ seqrec-lab compares SASRec trained with four objectives and BERT4Rec on MovieLen
 | H2b: BCE with one negative is worse than full cross-entropy by more than the SESOI | supported | supported | supported |
 <!-- END generated:results-table -->
 
-Differences are relative differences of mean log NDCG@10 on leave-one-out, with descriptive 95% Welch intervals; the smallest effect of interest (SESOI) is 2%.
+A difference compares two arms' means over runs of log NDCG@10 on leave-one-out and is shown as a relative difference, exp(difference) − 1, with a descriptive 95% Welch interval; the smallest effect of interest (SESOI) is 2%. A batch also holds the temporal-split runs, the floor baselines and the shuffled-order controls. The target of H2a is 95% of the highest mean best validation NDCG@10 among the four SASRec-backbone arms, which is SASRec-CE's on every dataset. [4] is the gSASRec paper and [5] Klenitskiy and Vasilev (2023); references are listed in [SPEC section 12](SPEC.md#12-references).
 
-- **Full cross-entropy is the best objective on every dataset.** SASRec-CE is above SASRec-BCE by 26.5% to 39.7% and above BERT4Rec by 2.9% to 22.8%, and gSASRec is 1.3% to 8.0% below it. BCE with one negative is worse than full cross-entropy by more than the SESOI on all three datasets; sampled softmax and gBCE are shown equivalent to it on none.
-- **Two published gaps reverse on Steam.** [4] reports BERT4Rec ahead of gSASRec there and [5] ahead of SASRec-CE; here both are above BERT4Rec, by 1.5% and 2.9%, and both directional tests reject. Our BERT4Rec on Steam scores 0.0718, between the values of [5] (0.0662) and [4] (0.0746), so both reversals depend on this one arm (Limits).
-- **On MovieLens-1M the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed**, with two qualifications: every directional and equivalence comparison there is underpowered, and its test targets were read for anchor checks before the final runs.
-- **SASRec-CE reaches the validation target, 95% of its own mean best validation NDCG@10, sooner** than SASRec-BCE, sampled softmax and gSASRec on MovieLens-1M and Steam (H2a), and not on Video_Games, where sampled softmax is not separated from it.
+- **SASRec-CE has the highest mean NDCG@10 on every dataset.** It is above SASRec-BCE by 26.5% to 39.7% and above BERT4Rec by 2.9% to 22.8%, and gSASRec is 1.3% to 8.0% below it; each of these directional tests rejects on all three datasets (section 4). BCE with one negative is worse than full cross-entropy by more than the SESOI on all three; sampled softmax and gBCE are shown equivalent to it on none, and sampled softmax has no registered test for a difference from it.
+- **Two published gaps reverse on Steam.** [4] reports BERT4Rec ahead of gSASRec there and [5] ahead of SASRec-CE; here both are above BERT4Rec, by 1.5% and 2.9%, and both directional tests reject (section 4). Our BERT4Rec on Steam scores 0.0718, between the values of [5] (0.0662) and [4] (0.0746); a BERT4Rec at [4]'s value would be above our SASRec-CE (0.0739) and gSASRec (0.0730) (Limits).
+- **On MovieLens-1M the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed** (section 4), with two qualifications: every directional and equivalence comparison there is underpowered, and its test targets were read for anchor checks before the final runs. H1b is not supported there because the minimum-effect test of BERT4Rec against SASRec-BCE is not rejected.
+- **SASRec-CE reaches the validation target sooner** than SASRec-BCE, sampled softmax and gSASRec on MovieLens-1M and Steam (H2a); on MovieLens-1M 14 of the 15 runs of the other arms never reach it. On Video_Games the test against sampled softmax is not rejected (p = 0.21).
 
 ## 1. Question and position
 
@@ -161,13 +161,13 @@ Six seeds per neural arm; no leave-one-out comparison is underpowered. The six d
 | F4 | minimum effect | SASRec-CE | C1 SASRec-CE | 5, 5 | +75.4% (+73.7% to +77.2%) | 3.7e-13 | rejected |
 <!-- END generated:tests-steam -->
 
-Five seeds per neural arm; no comparison is underpowered. The directional tests give the same order as on Video_Games. G2 and G3 have a published negative sign on Steam, BERT4Rec ahead; both observed differences are positive and both directional tests reject, so both gaps are reversed. Neither is shown equivalent to zero: their F5 tests are not rejected.
+Five seeds per neural arm; no comparison is underpowered. The directional tests give the same order as on Video_Games. G2 and G3 have a published negative sign on Steam, BERT4Rec ahead; both observed differences are positive and both directional tests reject, so both gaps are reversed. Their F5 equivalence tests are not rejected, so neither is classed "reversed below SESOI" (METHODS 7.3).
 
 ## 5. RQ2: training objectives
 
 **Quality (H2b).** BCE with one negative is worse than full cross-entropy by more than the SESOI on all three datasets (F1-ME). Sampled softmax and gBCE are not shown equivalent to full cross-entropy on any (F2). Sampled softmax is below SASRec-CE by 4.1% on MovieLens-1M, 4.8% on Video_Games and 1.8% on Steam; gSASRec by 4.1%, 8.0% and 1.3%.
 
-**Time to target (H2a).** The group is seeds 1 to 5 of the four SASRec-backbone arms, trained on one Pod per dataset (METHODS 9.4). The target is 0.95 times SASRec-CE's mean best validation NDCG@10; a run that never reaches it is censored.
+**Time to target (H2a).** The group is seeds 1 to 5 of the four SASRec-backbone arms, trained on one Pod per dataset (METHODS 9.4). The target is 0.95 times the highest mean best validation NDCG@10 among the four arms, SASRec-CE's on every dataset; a run that never reaches it is censored.
 
 <!-- BEGIN generated:times -->
 | Dataset (target) | A | B | Runs reaching the target, A and B | Median A (s) | Median B (s) | p | Status |
@@ -233,7 +233,7 @@ Full-ranking NDCG@10 values from [3], [4], [5] and HSTU, next to our leave-one-o
 <!-- END generated:published -->
 
 - On MovieLens-1M our SASRec-CE (0.1913) and gSASRec (0.1836) are above every published value for those arms; so is our SASRec-BCE (0.1425) for its arm, and our BERT4Rec (0.1611) matches [4]'s 0.161 to the digits printed.
-- On Steam our BERT4Rec (0.0718) is 3.7% below [4]'s 0.0746. Our SASRec-CE (0.0739) is 2.5% above [4]'s 0.0721 and our gSASRec (0.0730) 0.7% below its 0.0735, so the reversals of G2 and G3 come from the BERT4Rec arm.
+- On Steam, against [4], the source of G2, our gSASRec (0.0730) is 0.7% below its 0.0735 and our BERT4Rec (0.0718) 3.7% below its 0.0746, so the G2 reversal comes from the BERT4Rec arm. Against [5], the source of G3, our SASRec-CE (0.0739) is 15.3% above its 0.0641 and our BERT4Rec 8.5% above its 0.0662, so the G3 reversal comes mostly from SASRec-CE. These are context rows: the catalogues differ by 9%.
 
 ## 7. Robustness
 
@@ -291,7 +291,7 @@ Each F1 and F2 comparison beside its temporal-split and HR@10 repeats and its bo
 
 ## 8. Limits
 
-- **Steam BERT4Rec.** Its test NDCG@10 of 0.0718 lies between the values of [5] (0.0662) and [4] (0.0746). In its tuning study 5 of the 15 trials that stopped were truncated, 5 of 20 trials in all (`results/runs/tuning_best.csv`): each ran 300 epochs without passing the start threshold (D066). A wider search could find a better BERT4Rec, and the Steam reversals of G2 and G3, at +1.5% and +2.9%, are smaller than the 3.7% by which this arm's mean is below [4]'s value.
+- **Steam BERT4Rec.** Its test NDCG@10 of 0.0718 lies between the values of [5] (0.0662) and [4] (0.0746). A BERT4Rec at [4]'s value would be above our SASRec-CE (0.0739) and gSASRec (0.0730), so both Steam reversals would change sign. In its tuning study 5 of the 15 trials that stopped were truncated, 5 of 20 trials in all (`results/runs/tuning_best.csv`): each ran 300 epochs without passing the start threshold (D066). The other Steam studies had 4 or 5 such trials each, and every Steam arm doubled the limits of its final runs, so truncation does not single out this arm; its position between the two published values does.
 - **MovieLens-1M** has every directional and equivalence comparison underpowered, and its test targets were read for anchor checks (D032). A non-rejection there does not show the absence of an effect.
 - **Three datasets.** MovieLens-20M was dropped (D070); H1a rests on MovieLens-1M alone.
 - **Seeds.** Five to ten seeds per arm; the bootstrap's seed resampling understates the variation between runs (D056).

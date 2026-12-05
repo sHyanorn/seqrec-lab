@@ -356,6 +356,8 @@ def fill(text: str, generated: dict[str, Callable[[], str]], where: str) -> str:
 def run(root: Path, check: bool) -> list[str]:
     """Rewrite or, with `check`, compare every generated block and figure data file; return
     a unified diff per file that differs. Without `check` the figures are rendered too."""
+    if not check:
+        import matplotlib  # noqa: F401  (in the dev group; fail before anything is written)
     r = Results(root)
     generated = blocks(r)
     expected = {}
