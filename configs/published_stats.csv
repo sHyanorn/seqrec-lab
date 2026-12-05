@@ -14,3 +14,6 @@ ml-20m,user filter,items,26744,0,BERT4Rec [2] Table 1
 video-games,official 5-core,users,94800,100,Amazon Reviews 2023 5-core table (94.8K)
 video-games,official 5-core,items,25600,100,Amazon Reviews 2023 5-core table (25.6K)
 video-games,official 5-core,interactions,814600,100,Amazon Reviews 2023 5-core table (814.6K)
+toys-and-games,official 5-core,users,432300,100,Amazon Reviews 2023 5-core table (432.3K)
+toys-and-games,official 5-core,items,162000,100,Amazon Reviews 2023 5-core table (162.0K)
+toys-and-games,official 5-core,interactions,3900000,100000,Amazon Reviews 2023 5-core table (3.9M)

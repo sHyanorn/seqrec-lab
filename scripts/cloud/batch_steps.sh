@@ -2,11 +2,11 @@
 # Steps of the batch workflow (.github/workflows/batch.yml). Inputs arrive as environment
 # variables and are checked here before anything uses them.
 #   watchdog-running | check-inputs | machine | status STATE TEXT | plan | profile |
-#   data-unchanged | export | results | bootstrap | rq3 |
+#   prepare | data-unchanged | export | results | bootstrap | rq3 |
 #   commit MESSAGE PATH...
 set -euo pipefail
 
-DATASETS="ml-1m ml-20m steam video-games"
+DATASETS="ml-1m ml-20m steam video-games toys-and-games"
 
 die() {
     echo "$*" >&2
@@ -78,12 +78,28 @@ profile_args() {
     printf '%s\n' "${words[@]}"
 }
 
+# The datasets the setup job prepares (SETUP_DATASETS), one per output line, each a name from
+# DATASETS; none leaves the choice to `seqrec data prepare`.
+setup_datasets() {
+    local -a names
+    local name
+    read -ra names <<< "${SETUP_DATASETS:-}"
+    for name in "${names[@]}"; do
+        [[ " $DATASETS " == *" $name "* ]] || die "datasets: unknown dataset"
+    done
+    [ "${#names[@]}" -eq 0 ] || printf '%s\n' "${names[@]}"
+}
+
 check_inputs() {
     local LC_ALL=C # ranges in the patterns below are ASCII
     [ "${GITHUB_REF:-}" = refs/heads/main ] || die "ref: batches run from main only"
     [[ "${CPU:-}" =~ ^[A-Za-z0-9\ ]{0,40}$ ]] || die "cpu: letters, digits and spaces, 40 at most"
+    local datasets=${SETUP_DATASETS:-}
+    if [ "${TASK:-}" != setup ] && [ -n "${datasets//[[:space:]]/}" ]; then
+        die "datasets: only the setup task prepares data"
+    fi
     case "${TASK:-}" in
-        setup) ;;
+        setup) setup_datasets > /dev/null ;;
         test | export | bootstrap) plan_batch > /dev/null ;;
         rq3) rq3_session > /dev/null ;;
         run | tune)
@@ -212,6 +228,16 @@ profile() {
         done
     done
     return "$failed"
+}
+
+# `seqrec data prepare` on the datasets the input names, or on its default ones (RQ4's large
+# catalogue is prepared only when named, D085).
+prepare() {
+    local list
+    local -a args=()
+    list=$(setup_datasets) || exit 1
+    [ -z "$list" ] || mapfile -t args < <(echo --datasets && echo "$list")
+    uv run --no-sync seqrec data prepare --data-dir "$SEQREC_HOME/data" "${args[@]}"
 }
 
 # `seqrec data prepare` rewrites results/data; a difference from the committed files means the
@@ -353,6 +379,7 @@ case "${1:-}" in
     status) status "$2" "$3" ;;
     plan) plan ;;
     profile) profile ;;
+    prepare) prepare ;;
     data-unchanged) data_unchanged ;;
     watchdog-running) watchdog_running ;;
     export) export_batch ;;
@@ -360,5 +387,5 @@ case "${1:-}" in
     bootstrap) bootstrap ;;
     rq3) rq3 ;;
     commit) shift && commit "$@" ;;
-    *) die "usage: batch_steps.sh watchdog-running|check-inputs|machine|status|plan|profile|data-unchanged|export|results|bootstrap|rq3|commit" ;;
+    *) die "usage: batch_steps.sh watchdog-running|check-inputs|machine|status|plan|profile|prepare|data-unchanged|export|results|bootstrap|rq3|commit" ;;
 esac

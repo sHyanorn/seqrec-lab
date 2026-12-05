@@ -19,7 +19,7 @@ from seqrec.data.invariants import (
     require_from_train,
 )
 from seqrec.data.preprocess import Log, build_log, kcore_mask, leave_one_out_interactions
-from seqrec.data.registry import DATASETS
+from seqrec.data.registry import CORE_DATASETS, DATASETS
 from seqrec.data.splits import Sequences, shuffle_eval_inputs, shuffle_order
 from seqrec.data.stats import write_csv
 from seqrec.data.store import build_splits
@@ -191,11 +191,12 @@ def _write_raw_files(root):
             day = f"2017-01-{1 + (t // 3600) % 28:02d}"
             f.write(f"{{u'username': u'user {u}', u'product_id': u'{i}', u'date': u'{day}'}}\n")
         f.write("{u'username': u'no date', u'product_id': u'1'}\n")
-    amazon = root / "video-games" / "Video_Games.csv.gz"
-    amazon.parent.mkdir(parents=True)
-    with gzip.open(amazon, "wt", encoding="utf-8") as f:
-        f.write("user_id,parent_asin,rating,timestamp\n")
-        f.writelines(f"U{u},B{i},5.0,{t * 1000}\n" for u, i, t in rows)
+    for name, file in (("video-games", "Video_Games"), ("toys-and-games", "Toys_and_Games")):
+        amazon = root / name / f"{file}.csv.gz"
+        amazon.parent.mkdir(parents=True)
+        with gzip.open(amazon, "wt", encoding="utf-8") as f:
+            f.write("user_id,parent_asin,rating,timestamp\n")
+            f.writelines(f"U{u},B{i},5.0,{t * 1000}\n" for u, i, t in rows)
 
 
 def test_readers_and_prepare_end_to_end(tmp_path, monkeypatch):
@@ -317,9 +318,12 @@ def test_result_files_do_not_depend_on_the_order_of_preparation(tmp_path, monkey
 
 
 def test_committed_data_files_are_in_registry_order():
+    """Every dataset `seqrec data prepare` prepares by default, and RQ4's large catalogue once
+    it has been prepared (D085), in registry order."""
     committed = Path(__file__).resolve().parents[1] / "results" / "data"
     for file in ("sources.csv", "stats.csv"):
-        assert _datasets_in_file_order(committed / file) == list(DATASETS), file
+        found = _datasets_in_file_order(committed / file)
+        assert found == [d for d in DATASETS if d in CORE_DATASETS or d in found], file
 
 
 def test_written_csv_matches_the_committed_bytes_on_any_platform(tmp_path):

@@ -23,6 +23,9 @@ on:
         description: profile repetitions, one process each (every line of a schedule runs once)
         type: number
         default: 5
+      datasets:
+        description: datasets the setup task prepares, separated by spaces; empty prepares the default ones of `seqrec data prepare`. Each named dataset's statistics must already be committed in results/data, or the data check fails
+        type: string
       cpu:
         description: CPU model the machine must have (METHODS 9.4); on another the job fails and the machine is deleted. Empty accepts any
         type: string
@@ -54,6 +57,7 @@ env:
   PROFILE_ARGS: ${{ inputs.profile_args }}
   REPEATS: ${{ inputs.repeats }}
   CPU: ${{ inputs.cpu }}
+  SETUP_DATASETS: ${{ inputs.datasets }}
 
 jobs:
   batch:
@@ -94,7 +98,7 @@ jobs:
         timeout-minutes: 240
         run: |
           uv run --no-sync pytest -q
-          uv run --no-sync seqrec data prepare --data-dir "$SEQREC_HOME/data"
+          bash scripts/cloud/batch_steps.sh prepare
           bash scripts/cloud/batch_steps.sh data-unchanged
           uv run --no-sync python scripts/check_env.py
       - name: Commit the environment report

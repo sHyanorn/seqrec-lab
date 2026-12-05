@@ -11,6 +11,7 @@ from pathlib import Path
 import torch
 
 from seqrec.analysis.power import NEURAL_ARMS
+from seqrec.data.registry import DATASETS, EXTENSION_ARMS, EXTENSION_SEEDS
 from seqrec.data.store import load_splits, log_path
 from seqrec.eval.test_access import TestRefused
 from seqrec.runner.attempts import (
@@ -41,6 +42,12 @@ def _check_plan(plan: Plan, runs_dir: Path) -> None:
     unknown = sorted({r.arm for r in plan.runs} - set(ARMS))
     if unknown:
         raise ValueError(f"unknown arms in plan: {unknown}")
+    outside = sorted(
+        {r.run_id for r in plan.runs if DATASETS[r.dataset].extension}
+        - {r.run_id for r in plan.runs if r.arm in EXTENSION_ARMS}
+    )
+    if outside:  # MostPop passes RunConfig for the start rule only (D035, D085)
+        raise ValueError(f"RQ4's large catalogue runs A1 to A4 only (D085), not {outside[0]}")
     conflicts = config_conflicts(plan.runs, runs_dir)
     if conflicts:  # an edited plan would otherwise mix configurations (METHODS 5.5)
         raise RunConflict(
@@ -65,10 +72,10 @@ class SeedCountRefused(RuntimeError):
 SEED_RECORD = "seeds-{dataset}.json"  # written by `seqrec seeds --write`
 
 
-def plan_seed_problems(plan: Plan, dataset: str, n: int) -> list[str]:
-    """Leave-one-out arms of a final plan whose seeds are not 1 to n: every neural arm, and
+def plan_seed_problems(plan: Plan, dataset: str, n: int, arms=NEURAL_ARMS) -> list[str]:
+    """Leave-one-out arms of a final plan whose seeds are not 1 to n: every one of `arms`, and
     every shuffle control, which has the seeds of the unshuffled runs (METHODS 3.3, 7.5)."""
-    seeds: dict[tuple[str, str], set[int]] = {(arm, "none"): set() for arm in NEURAL_ARMS}
+    seeds: dict[tuple[str, str], set[int]] = {(arm, "none"): set() for arm in arms}
     for r in plan.runs:
         if (r.dataset, r.split, r.phase) == (dataset, "loo", "final") and r.arm in NEURAL_ARMS:
             seeds.setdefault((r.arm, r.shuffle), set()).add(r.seed)
@@ -84,10 +91,20 @@ def require_seed_record(plan: Plan, runs_dir: Path, committed: Path | None) -> N
     """Before any test read of final runs (D064): each dataset's committed estimate of
     METHODS 7.5 rests on 25 distinct runs of this plan, each with the arm and seed its entry
     gives and the validation value it records on this volume, and the plan has seeds 1 to n
-    on leave-one-out. Raises before any read, so a refusal is not a read (D031)."""
+    on leave-one-out. RQ4's large catalogue has no record and needs seeds 1 to 5 of A1 to A4
+    (D085). Raises before any read, so a refusal is not a read (D031)."""
     finals = [r for r in plan.runs if r.phase == "final" and r.arm in NEURAL_ARMS]
     by_id = {r.run_id: r for r in finals}
     for dataset in sorted({r.dataset for r in finals}):
+        if DATASETS[dataset].extension:  # fixed seeds and no record (D085)
+            n = len(EXTENSION_SEEDS)
+            problems = plan_seed_problems(plan, dataset, n, EXTENSION_ARMS)
+            if problems:
+                raise SeedCountRefused(
+                    f"{dataset} has the fixed seeds 1 to {n} of {', '.join(EXTENSION_ARMS)} "
+                    f"(D085); the plan has {'; '.join(problems)}"
+                )
+            continue
         name = SEED_RECORD.format(dataset=dataset)
         if committed is None or not (committed / name).exists():
             raise SeedCountRefused(

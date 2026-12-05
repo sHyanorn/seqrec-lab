@@ -103,4 +103,5 @@ READERS = {
     "ml-20m": read_movielens_20m,
     "steam": read_steam,
     "video-games": read_amazon_2023,
+    "toys-and-games": read_amazon_2023,
 }

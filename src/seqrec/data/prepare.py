@@ -28,7 +28,7 @@ def prepare(datasets: list[str], data_dir: Path, results_dir: Path, log=print) -
         del df
         events.save(log_path(data_dir, name))
         stats = [log_stats(name, events, read_info)]
-        for kind in ("loo", "gts"):
+        for kind in ("loo",) if spec.extension else ("loo", "gts"):  # D085: no temporal split
             splits, checks = build_splits(events, kind)
             stats.append(split_stats(name, splits) | {"invariants_passed": len(checks)})
         _write_results(results_dir, name, source, stats)

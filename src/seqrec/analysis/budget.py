@@ -22,6 +22,7 @@ import numpy as np
 
 from seqrec.analysis.power import NEURAL_ARMS, Exports, read_exports, seed_count, sigma_from_export
 from seqrec.analysis.table import format_table
+from seqrec.data.registry import EXTENSION_ARMS, EXTENSION_SEEDS, EXTENSION_TRIALS
 from seqrec.runner.config import default_limits
 
 DATASETS = ("ml-1m", "video-games", "steam", "ml-20m")  # also the seed priority (METHODS 7.5)
@@ -242,3 +243,77 @@ def report(pilot_csv: Exports, overview_csv: Path, seeds: int | None = None) -> 
             f"central reserve {reserve:.1f} h; left after extra seeds (RQ4 next) {left:.1f} h",
         ]
     )
+
+
+# RQ4's large catalogue: the re-projection after its pilot (D085, docs/RQ4-LARGE.md section 7).
+TIMING_SIZES = ("time-small", "time-large")
+EXTENSION_FIXED_HOURS = 2.3  # setup job, pilot and test reads
+USD_PER_GPU_HOUR = 0.9525  # 0.8969 USD per Pod hour x 1.062 Pod hours per GPU hour (D070)
+LISTED_PRICE = 0.89  # USD per hour, RTX 4090 Secure Cloud, read 2026-12-05
+VOLUME_USD = 2.10  # per month, 30 GB
+EXTENSION_CAP_USD = 93.73
+
+
+def epoch_time(row: dict) -> float:
+    """Seconds per epoch of a pilot timing run, as `load_pilot` counts them."""
+    checkpoint = float(row["checkpoint_s"]) / int(row["epochs"])
+    return float(row["epoch_train_s_median"]) + float(row["epoch_eval_s_median"]) + checkpoint
+
+
+def extension_projection(
+    pilot: list[dict], m2_pilot: list[dict], overview: list[dict], dataset: str, price: float
+) -> dict[str, tuple[float, float]]:
+    """Central and worst (GPU hours, USD) of RQ4's large catalogue from its pilot. Per arm,
+    the ratio of the pilot's epoch time to Video_Games' at the same timing size scales
+    Video_Games' GPU hours per tuning trial (10 trials) and per final run (5 seeds); central
+    takes the mean of the two sizes' ratios, worst the larger, 1.5 times the epochs and 10%
+    more. `price` is the RTX 4090 Secure Cloud price per hour read just before."""
+
+    def times(rows: list[dict], d: str) -> dict:
+        return {(r["arm"], r["tag"]): epoch_time(r) for r in rows
+                if r["dataset"] == d and r["tag"] in TIMING_SIZES
+                and r["status"] in ("trained", "tested")}  # fmt: skip
+
+    if price <= 0:
+        raise ValueError(f"the price read must be positive, got {price}")
+    toys, base = times(pilot, dataset), times(m2_pilot, "video-games")
+    key = ("video-games", "loo", "none")
+    base_rows = [r for r in overview if (r["dataset"], r["split"], r["shuffle"]) == key]
+    per_run = {(r["batch"], r["arm"]): float(r["gpu_hours"]) / int(r["runs"]) for r in base_rows}
+    for name, found, keys in (
+        (f"the pilot of {dataset}", toys, [(a, s) for a in EXTENSION_ARMS for s in TIMING_SIZES]),
+        ("the M2 pilot", base, [(a, s) for a in EXTENSION_ARMS for s in TIMING_SIZES]),
+        ("the overview", per_run, [(f"m3-{b}-video-games", a)
+                                   for b in ("tune", "final") for a in EXTENSION_ARMS]),
+    ):  # fmt: skip
+        if missing := [" ".join(k) for k in keys if k not in found]:
+            raise ValueError(f"{name} lacks finished runs: {', '.join(missing)}")
+    central = worst = 0.0
+    for arm in EXTENSION_ARMS:
+        ratios = [toys[arm, s] / base[arm, s] for s in TIMING_SIZES]
+        hours = (EXTENSION_TRIALS * per_run["m3-tune-video-games", arm]
+                 + len(EXTENSION_SEEDS) * per_run["m3-final-video-games", arm])  # fmt: skip
+        central += sum(ratios) / 2 * hours
+        worst += max(ratios) * hours
+    gpu = {
+        "central": central + EXTENSION_FIXED_HOURS,
+        "worst": (1.5 * worst + EXTENSION_FIXED_HOURS) * 1.1,
+    }
+    months = {"central": 1, "worst": 2}
+    usd_per_hour = USD_PER_GPU_HOUR * price / LISTED_PRICE
+    return {k: (h, h * usd_per_hour + VOLUME_USD * months[k]) for k, h in gpu.items()}
+
+
+def extension_report(
+    pilot_csv: Path, m2_pilot_csv: Path, overview_csv: Path, dataset: str, price: float
+) -> tuple[str, bool]:
+    """The re-projection as text, and whether its worst case stays within the cap."""
+    tables = []
+    for path in (pilot_csv, m2_pilot_csv, overview_csv):
+        with path.open(encoding="utf-8", newline="") as f:
+            tables.append(list(csv.DictReader(f)))
+    result = extension_projection(*tables, dataset, price)
+    lines = [f"{k}: {h:.1f} GPU hours, {usd:.2f} USD" for k, (h, usd) in result.items()]
+    within = result["worst"][1] <= EXTENSION_CAP_USD
+    lines.append(f"cap {EXTENSION_CAP_USD} USD: {'within' if within else 'EXCEEDED, stop'}")
+    return "\n".join(lines), within

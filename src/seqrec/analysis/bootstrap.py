@@ -20,6 +20,7 @@ import numpy as np
 
 from seqrec.analysis import families
 from seqrec.analysis.table import format_table
+from seqrec.data.registry import EXTENSION
 from seqrec.data.stats import write_csv
 from seqrec.runner.export import run_row
 
@@ -70,6 +71,8 @@ def read_runs(batch_dir: Path) -> dict[tuple[str, str], np.ndarray]:
     found = defaultdict(dict)
     for path in sorted(batch_dir.glob("*/config.json")):
         row = run_row(path.parent)
+        if row["dataset"] in EXTENSION:
+            raise ValueError(f"{row['run_id']}: RQ4's large catalogue has no F1 or F2 (D085)")
         if (row["phase"], row["split"], row["shuffle"], row["tag"]) != ("final", "loo", "none", ""):
             continue
         if row["status"] in ("trained", "unfinished", "test_failed"):

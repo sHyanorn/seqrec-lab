@@ -19,6 +19,7 @@ import json
 import random
 
 from seqrec.analysis.power import N_RANGE, NEURAL_ARMS
+from seqrec.data.registry import DATASETS, EXTENSION_ARMS, EXTENSION_SEEDS
 from seqrec.runner.config import FLOOR_ARMS, START_LIMIT, default_limits
 
 H2A_ARMS = ("sasrec-bce", "sasrec-ce", "sasrec-ss", "gsasrec")
@@ -75,6 +76,8 @@ def final_plan(
 ) -> str:
     """The text of the plan `batch` for `dataset` with `seeds` leave-one-out seeds, from the
     rows of tuning_best.csv that belong to `tuning_batch`."""
+    if DATASETS[dataset].extension:
+        return _extension_plan(best_rows, dataset, tuning_batch, seeds, batch)
     if seeds not in N_RANGE:
         raise ValueError(f"seeds must be {N_RANGE[0]} to {N_RANGE[-1]} (METHODS 7.5)")
     studies = {arm: _study(best_rows, dataset, tuning_batch, arm) for arm in NEURAL_ARMS}
@@ -105,3 +108,24 @@ def final_plan(
         for arm, split, shuffle, seed in group + rest + extra
     ]
     return head + "\n".join(entries)
+
+
+def _extension_plan(
+    best_rows: list[dict], dataset: str, tuning_batch: str, seeds: int, batch: str
+) -> str:
+    """RQ4's large catalogue (D085, docs/RQ4-LARGE.md 3.3): A1 to A4 with the fixed seeds 1 to
+    5 on leave-one-out, in the order of the time-to-target group above; no temporal split,
+    shuffle control, BERT4Rec or floor baseline."""
+    if seeds != len(EXTENSION_SEEDS):
+        raise ValueError(f"{dataset} has the fixed seeds 1 to {len(EXTENSION_SEEDS)} (D085)")
+    studies = {arm: _study(best_rows, dataset, tuning_batch, arm) for arm in EXTENSION_ARMS}
+    order = random.Random(f"{dataset}/h2a")
+    runs = [(arm, s) for s in EXTENSION_SEEDS for arm in order.sample(EXTENSION_ARMS, 4)]
+    head = (
+        f"# Final runs on {dataset}, RQ4's large catalogue (D085, docs/RQ4-LARGE.md), from\n"
+        f"# the studies of {tuning_batch} by `seqrec final-plan`: A1 to A4 with seeds 1 to 5\n"
+        "# on leave-one-out, seeds as rounds and the arms in a random order within each.\n"
+        f'batch = "{batch}"\nwarmup_s = 180\norder = "listed"\n\n'
+        f'[defaults]\ndataset = "{dataset}"\nsplit = "loo"\nphase = "final"\n\n'
+    )
+    return head + "\n".join(_entry(arm, "loo", "none", s, *studies[arm]) for arm, s in runs)

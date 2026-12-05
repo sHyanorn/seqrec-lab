@@ -38,6 +38,7 @@ from seqrec.analysis.power import (
     sigma_of,
 )
 from seqrec.analysis.table import format_table
+from seqrec.data.registry import EXTENSION
 from seqrec.data.stats import write_csv
 from seqrec.runner.export import STOPPED
 from seqrec.runner.final_plan import H2A_ARMS, H2A_SEEDS
@@ -426,8 +427,14 @@ def times_table(rows: list[dict], clock: float | None = None) -> list[dict]:
 def report(paths: Sequence[Path], out_dir: Path) -> str:
     """Analyze the final runs in exported batch files; write tests.csv, conclusions.csv,
     arms.csv and times.csv to `out_dir` and return the conclusions as text. Runs of other
-    phases in the files enter only the median SM clock that flags a run."""
+    phases in the files enter only the median SM clock that flags a run. Runs of RQ4's large
+    catalogue enter neither, so their files stop the analysis (D085)."""
     every = read_runs(paths)
+    if extension := sorted({r["dataset"] for r in every} & set(EXTENSION)):
+        raise ValueError(
+            f"runs of {', '.join(extension)}, RQ4's large catalogue, which enter no RQ1 or RQ2 "
+            "family and not the clock that flags a run (D085)"
+        )
     clocks = [float(r["sm_mhz_median"]) for r in every if r["sm_mhz_median"]]
     clock = statistics.median(clocks) if clocks else None
     rows = [r for r in every if r["phase"] == "final"]

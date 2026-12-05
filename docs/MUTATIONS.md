@@ -103,3 +103,32 @@ Added in M5, with the RQ4 code (D084), in `tests/test_rq4.py`. The first four te
 | Every user of a batch searched with the batch's largest k' | `test_each_user_is_searched_with_its_own_k_prime` | each user's k' recorded at every search point |
 | Single-query warm-up skipped | `test_latency_warms_up_untimed_and_times_each_search` | the count of searches made |
 | A pair without an interval counted as within the margin | `test_a_pair_without_an_interval_leaves_the_hypothesis_not_decided` | the reading "not decided" |
+
+Added with RQ4's large catalogue (D085); tests in `tests/test_extension.py` unless named:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| `seqrec data prepare` prepares Toys_and_Games by default | `test_the_extension_is_prepared_only_when_named` | the default list holds the core datasets only |
+| The temporal split built for Toys_and_Games | `test_the_extension_is_prepared_without_a_temporal_split` | its rows in `stats.csv` are `log` and `loo` |
+| A published Toys_and_Games size changed in `configs/published_stats.csv` | `test_the_extension_is_prepared_without_a_temporal_split` | the official 5-core table's values |
+| The run-configuration check removed | `test_a_run_outside_the_registration_is_refused` | temporal split, shuffle, BERT4Rec, Transition and the anchor phase each raise |
+| A plan listing MostPop on Toys_and_Games accepted | `test_a_plan_with_a_mostpop_run_is_refused_before_any_training_or_read` | the plan check of `run` and `test` |
+| The final plan of Toys_and_Games built by the M3 rule | `test_the_final_plan_is_a1_to_a4_with_seeds_1_to_5_in_seed_rounds` | 20 runs of A1 to A4, seeds 1 to 5 in rounds |
+| The final plan of Toys_and_Games accepting 6 or 10 seeds | `test_the_final_plan_has_five_fixed_seeds` | the fixed seeds |
+| The test read of Toys_and_Games asking for a seed record | `test_a_final_plan_with_seeds_1_to_5_is_read_without_a_seed_record` | 20 reads without a record |
+| The seed check of Toys_and_Games skipped | `test_a_final_plan_with_other_seeds_is_refused_before_any_read` | seeds 1 to 4 or 1 to 6 of one arm refused, no read |
+| `seqrec analyze` taking Toys_and_Games runs | `test_the_analysis_and_the_bootstrap_refuse_its_runs` | the refusal before any table is written |
+| `seqrec bootstrap` taking Toys_and_Games runs | `test_the_analysis_and_the_bootstrap_refuse_its_runs` | the refusal of its run directories |
+| The tuning plan with 20 trials | `test_the_tuning_and_pilot_plans_follow_the_registration`, `tests/test_plans.py::test_every_tuning_plan_has_the_registered_trial_budget` | 10 trials per study |
+| A pilot run with another size | `test_the_tuning_and_pilot_plans_follow_the_registration` | the M2 pilot's Video_Games timing runs |
+| A core dataset's rows missing from `results/data/stats.csv` | `tests/test_data.py::test_committed_data_files_are_in_registry_order` | every core dataset in registry order |
+| The setup task accepting any dataset name | `tests/test_batch_steps.py::test_the_setup_task_rejects_other_datasets` | names from `DATASETS` only |
+| Another task accepting the `datasets` input | `tests/test_batch_steps.py::test_only_the_setup_task_takes_datasets` | the check of the inputs |
+| `prepare` ignoring the named datasets | `tests/test_batch_steps.py::test_prepare_passes_the_named_datasets` | the command `seqrec data prepare` receives |
+| The re-projection without 1.5 times the epochs, or ignoring the price read | `test_the_pilot_re_projection_follows_the_registered_rule` | the values of `docs/RQ4-LARGE.md` section 7 |
+| The cap check of the re-projection removed | `test_the_re_projection_stops_above_the_cap_or_without_a_pilot_run` | exit status 1 above 93.73 USD |
+| The re-projection without its check of missing runs, or accepting a price of 0 | `test_the_re_projection_stops_above_the_cap_or_without_a_pilot_run` | the named missing run; a positive price |
+| A tuning plan with a study its dataset does not allow, loaded | `test_a_tuning_plan_with_another_arm_is_refused_when_loaded` | the check when the plan is loaded, before any warm-up |
+| The final plan of Toys_and_Games with seeds 0 to 4 | `test_the_extension_passes_plan_run_test_read_and_export_on_cpu` | the seed check before the test reads |
+| Toys_and_Games missing from `DATASETS` in `batch_steps.sh` | `tests/test_batch_steps.py::test_the_setup_task_accepts_registered_datasets` | the check of the inputs |
+| `prepare` going on after an unknown dataset | `tests/test_batch_steps.py::test_prepare_stops_before_seqrec_on_an_unknown_dataset` | no `seqrec` call |
