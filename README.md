@@ -24,6 +24,7 @@ flowchart LR
 
 Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); every row but the first is the leave-one-out analysis. Differences are in mean log NDCG@10, shown as relative differences with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is a 2% relative difference.
 
+<!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
 |---|---|---|---|
 | Final runs | 99 in the batch, 2.88 GPU hours; ten seeds per neural arm in leave-one-out | 65 in the batch, 28.50 GPU hours; six seeds per neural arm in leave-one-out | 59 in the batch, 50.56 GPU hours; five seeds per neural arm in leave-one-out |
@@ -35,6 +36,7 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); e
 | H2a: SASRec-CE reaches the target sooner than SASRec-BCE, SASRec-SS and gSASRec, on seeds 1 to 5 trained on one Pod | supported, resting on censored runs: 14 of the 15 runs of the other arms never reach the target | not supported | supported; the five SASRec-BCE runs never reach the target |
 | H2b: sampled softmax and gBCE are equivalent to full cross-entropy within the SESOI | not supported | not supported | not supported |
 | H2b: BCE with one negative is worse than full cross-entropy by more than the SESOI | supported | supported | supported |
+<!-- END generated:results-table -->
 
 - On MovieLens-1M, every RQ1 conclusion carries the note that its test targets were read for anchor checks, and every directional and equivalence comparison is labelled underpowered.
 - On MovieLens-1M the published gaps of SASRec-CE over BERT4Rec and of gSASRec over BERT4Rec are confirmed; the gap of BERT4Rec over SASRec-BCE is inconclusive: neither its directional nor its equivalence test is rejected.

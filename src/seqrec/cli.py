@@ -1,6 +1,7 @@
 """Command line: `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
-`seqrec bootstrap DIR`, `seqrec export` and `seqrec rq3 grid|run|analyze`."""
+`seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec export` and
+`seqrec rq3 grid|run|analyze`."""
 
 from __future__ import annotations
 
@@ -104,6 +105,14 @@ def main(argv=None) -> int:
     boot.add_argument("batch_dir", type=Path, help="a tested batch's runs, e.g. runs/<batch>")
     boot.add_argument("--out", type=Path, required=True, help="the table of intervals")
 
+    rep = sub.add_parser(
+        "report", help="rewrite the generated blocks of the README and REPORT and the figures"
+    )
+    rep.add_argument("--root", type=Path, default=Path("."), help="the repository")
+    rep.add_argument(
+        "--check", action="store_true", help="write nothing; fail if a block or data file differs"
+    )
+
     final = sub.add_parser("final-plan", help="write a dataset's final-run plan (METHODS 5.5)")
     final.add_argument("csv", type=Path, help="tuning_best.csv, e.g. results/runs/tuning_best.csv")
     final.add_argument("--tuning-batch", required=True, help="the batch of the dataset's studies")
@@ -195,6 +204,16 @@ def main(argv=None) -> int:
 
         print(bootstrap_report(args.batch_dir, args.out))
         return 0
+    if args.command == "report":
+        from seqrec.analysis.report import run as report_run
+
+        diffs = report_run(args.root, args.check)
+        for d in diffs:
+            print(d, file=sys.stderr)
+        if diffs:
+            print(f"[report] {len(diffs)} file(s) differ from the committed results; run "
+                  "`seqrec report`", file=sys.stderr)  # fmt: skip
+        return 1 if diffs else 0
     if args.command == "final-plan":
         import csv
 

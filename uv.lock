@@ -998,6 +998,7 @@ crosscheck = [
     { name = "ranx" },
 ]
 dev = [
+    { name = "matplotlib" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -1019,6 +1020,7 @@ provides-extras = ["cpu", "cu132"]
 compile = [{ name = "triton-windows", marker = "sys_platform == 'win32'", specifier = ">=3.9,<3.10" }]
 crosscheck = [{ name = "ranx", specifier = ">=0.3.21" }]
 dev = [
+    { name = "matplotlib", specifier = ">=3.11" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
 ]

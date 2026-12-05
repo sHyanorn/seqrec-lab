@@ -31,6 +31,8 @@ packages = ["src/seqrec"]
 
 [dependency-groups]
 dev = [
+    # Renders the report's figures from their committed data (D082).
+    "matplotlib>=3.11",
     "pytest>=8",
     "ruff>=0.8",
 ]
