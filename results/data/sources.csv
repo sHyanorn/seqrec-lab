@@ -3,3 +3,4 @@ ml-1m,https://files.grouplens.org/datasets/movielens/ml-1m.zip,ml-1m.zip,5917549
 ml-20m,https://files.grouplens.org/datasets/movielens/ml-20m.zip,ml-20m.zip,198702078,96f243c338a8665f6bcc89c53edf6ee39162a846940de6b7c8c48aeada765ff3
 steam,https://mcauleylab.ucsd.edu/public_datasets/data/steam/steam_reviews.json.gz,steam_reviews.json.gz,1329769950,2a2166b28961889276b167780ca9fa3361022f9ea6fefcf51d34957395266316
 video-games,https://mcauleylab.ucsd.edu/public_datasets/data/amazon_2023/benchmark/0core/rating_only/Video_Games.csv.gz,Video_Games.csv.gz,114798907,30692f9806e33a7b5d8b599b73d7ca33dbfefb0abdfc1578052a101f2e64b3cd
+toys-and-games,https://mcauleylab.ucsd.edu/public_datasets/data/amazon_2023/benchmark/0core/rating_only/Toys_and_Games.csv.gz,Toys_and_Games.csv.gz,386536494,170fc8a18797c6091cf1b07bb3d97c13c94bfa030cf76c430bb8cac0dfb47a9f
