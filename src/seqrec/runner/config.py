@@ -26,7 +26,7 @@ import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from seqrec.data.registry import DATASETS
+from seqrec.data.registry import DATASETS, EXTENSION_ARMS
 
 PHASES = ("tune", "final", "anchor")
 SHUFFLES = ("none", "train_eval")
@@ -74,6 +74,18 @@ class RunConfig:
             raise ValueError(f"shuffle must be one of {SHUFFLES}, got {self.shuffle!r}")
         if self.dataset not in DATASETS or self.split not in SPLITS:
             raise ValueError(f"unknown dataset {self.dataset!r} or split {self.split!r}")
+        # MostPop is allowed for the start rule's reference (D035), which the run builds from
+        # its training split; a plan that lists MostPop is refused (`seqrec.runner.batch`).
+        if DATASETS[self.dataset].extension and (
+            (self.split, self.shuffle) != ("loo", "none")
+            or self.arm not in (*EXTENSION_ARMS, "mostpop")
+            or self.phase not in ("tune", "final")
+        ):
+            raise ValueError(
+                f"{self.dataset} is RQ4's large catalogue (D085): tuning and final runs of "
+                f"{', '.join(EXTENSION_ARMS)} on leave-one-out without shuffling only; got "
+                f"{self.arm}, {self.split}, {self.shuffle}, {self.phase}"
+            )
         epochs, patience = default_limits(self.arm)
         if self.max_epochs is None:
             object.__setattr__(self, "max_epochs", epochs)

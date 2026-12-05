@@ -32,6 +32,7 @@ def steps(*args, cwd=REPO, env=None, path_prefix=None):
         "RUNPOD_",
         "CPU",
         "STOP_",
+        "SETUP_",
     )
     full = {k: v for k, v in os.environ.items() if not k.startswith(job)}
     full |= {"GITHUB_REF": "refs/heads/main", "TASK": "run", "HOURS": "22"} | (env or {})
@@ -147,6 +148,50 @@ def test_repeats_outside_1_to_20_are_rejected(repeats):
     result = steps("check-inputs", env=env)
     assert result.returncode == 1
     assert "repeats" in result.stderr
+
+
+# --- datasets of the setup task (RQ4's large catalogue is prepared only when named, D085) --
+
+
+@pytest.mark.parametrize("datasets", ["", " ", "toys-and-games", " ml-1m  toys-and-games "])
+def test_the_setup_task_accepts_registered_datasets(datasets):
+    result = steps("check-inputs", env={"TASK": "setup", "SETUP_DATASETS": datasets})
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("datasets", ["toys", "toys-and-games;id", "$(id)", "ml-1m,steam", "*"])
+def test_the_setup_task_rejects_other_datasets(datasets):
+    result = steps("check-inputs", env={"TASK": "setup", "SETUP_DATASETS": datasets})
+    assert result.returncode == 1
+    assert "datasets: unknown dataset" in result.stderr
+
+
+def test_only_the_setup_task_takes_datasets():
+    env = {"TASK": "run", "PLAN": "m2-anchor.toml", "SETUP_DATASETS": "ml-1m"}
+    result = steps("check-inputs", env=env)
+    assert result.returncode == 1
+    assert "only the setup task" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("datasets", "named"),
+    [("", ""), ("toys-and-games", " --datasets toys-and-games"),
+     ("ml-1m toys-and-games", " --datasets ml-1m toys-and-games")],
+)  # fmt: skip
+def test_prepare_passes_the_named_datasets(tmp_path, datasets, named):
+    fake(tmp_path / "bin", "uv", 'echo "uv $*"')
+    env = {"TASK": "setup", "SETUP_DATASETS": datasets, "SEQREC_HOME": "/v"}
+    result = steps("prepare", env=env, path_prefix=tmp_path / "bin")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"uv run --no-sync seqrec data prepare --data-dir /v/data{named}\n"
+
+
+def test_prepare_stops_before_seqrec_on_an_unknown_dataset(tmp_path):
+    fake(tmp_path / "bin", "uv", 'echo "uv $*"')
+    env = {"TASK": "setup", "SETUP_DATASETS": "toys", "SEQREC_HOME": "/v"}
+    result = steps("prepare", env=env, path_prefix=tmp_path / "bin")
+    assert result.returncode == 1
+    assert result.stdout == "" and "unknown dataset" in result.stderr
 
 
 SCHEDULES = sorted((REPO / "configs" / "profiles").glob("*.txt"))

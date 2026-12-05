@@ -12,6 +12,9 @@ class DatasetSpec:
     filename: str
     max_len: int  # model input length L (METHODS 2.7)
     sha256: str | None = None  # pinned; values match results/data/sources.csv
+    # RQ4's large catalogue (D085, docs/RQ4-LARGE.md): leave-one-out only, arms A1 to A4 with
+    # the fixed seeds 1 to 5, outside every RQ1 and RQ2 family; prepared only when named.
+    extension: bool = False
 
 
 DATASETS: dict[str, DatasetSpec] = {
@@ -46,5 +49,20 @@ DATASETS: dict[str, DatasetSpec] = {
             50,
             "30692f9806e33a7b5d8b599b73d7ca33dbfefb0abdfc1578052a101f2e64b3cd",
         ),
+        DatasetSpec(
+            "toys-and-games",
+            "https://mcauleylab.ucsd.edu/public_datasets/data/amazon_2023/benchmark/0core/"
+            "rating_only/Toys_and_Games.csv.gz",
+            "Toys_and_Games.csv.gz",
+            50,
+            None,  # the source states no checksum: recorded at the first download, pinned in D086
+            extension=True,
+        ),
     )
 }
+# Prepared by `seqrec data prepare` unless datasets are named.
+CORE_DATASETS = tuple(name for name, spec in DATASETS.items() if not spec.extension)
+EXTENSION = tuple(name for name, spec in DATASETS.items() if spec.extension)
+EXTENSION_ARMS = ("sasrec-bce", "sasrec-ce", "sasrec-ss", "gsasrec")  # A1 to A4 (D085)
+EXTENSION_SEEDS = (1, 2, 3, 4, 5)
+EXTENSION_TRIALS = 10

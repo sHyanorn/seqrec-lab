@@ -94,11 +94,14 @@ def test_a_final_plan_is_what_its_tuning_studies_generate(dataset, train):
 
 
 def test_every_tuning_plan_has_the_registered_trial_budget():
-    """METHODS 5.4: 20 trials per study, 10 on MovieLens-20M, as budget.TRIALS holds them.
-    The M2 batches were checks of the harness and the pilot (budget.PILOT_BATCH_PREFIX)."""
+    """METHODS 5.4: 20 trials per study, 10 on MovieLens-20M, as budget.TRIALS holds them;
+    10 on RQ4's large catalogue (D085). The M2 batches were checks of the harness and the
+    pilot (budget.PILOT_BATCH_PREFIX)."""
     from seqrec.analysis.budget import PILOT_BATCH_PREFIX, TRIALS
+    from seqrec.data.registry import EXTENSION, EXTENSION_TRIALS
 
     assert TRIALS == {"ml-1m": 20, "video-games": 20, "steam": 20, "ml-20m": 10}
+    registered = set(TRIALS.items()) | {(d, EXTENSION_TRIALS) for d in EXTENSION}
     checked = []
     for path in sorted(PLANS.glob("*.toml")):
         if "studies" not in read_plan(path):
@@ -106,7 +109,7 @@ def test_every_tuning_plan_has_the_registered_trial_budget():
         batch, _, studies = load_tuning_plan(path)
         if batch.startswith(PILOT_BATCH_PREFIX):
             continue
-        assert {(s.dataset, s.trials) for s in studies} <= set(TRIALS.items()), path.name
+        assert {(s.dataset, s.trials) for s in studies} <= registered, path.name
         checked.append(path.name)
     assert {"m3-tune-ml-1m.toml", "m3-tune-video-games.toml", "m3-tune-steam.toml"} <= set(checked)
 

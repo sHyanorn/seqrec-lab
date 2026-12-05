@@ -1,0 +1,20 @@
+# RQ4 on Toys_and_Games, tuning (D085, docs/RQ4-LARGE.md 3.2): one study per arm A1 to A4,
+# 10 trials each, training seed 0, the limits of METHODS 5.2 and the start limit of D035.
+batch = "rq4-tune-toys-and-games"
+warmup_s = 180
+
+[defaults]
+dataset = "toys-and-games"
+trials = 10
+
+[[studies]]
+arm = "sasrec-bce"
+
+[[studies]]
+arm = "sasrec-ce"
+
+[[studies]]
+arm = "sasrec-ss"
+
+[[studies]]
+arm = "gsasrec"

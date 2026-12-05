@@ -92,6 +92,7 @@ def load_tuning_plan(path: Path) -> tuple[str, float, list[Study]]:
     for s in studies:
         if s.arm not in SPACES:
             raise ValueError(f"no search space for arm {s.arm!r}")
+        s.config(0, {})  # a study its dataset does not allow (D085) fails here, before any trial
     names = [s.name for s in studies]
     if len(set(names)) != len(names):
         repeated = sorted({n for n in names if names.count(n) > 1})

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import torch
 
-from seqrec.data.registry import DATASETS
+from seqrec.data.registry import CORE_DATASETS, DATASETS, EXTENSION
 
 
 def main(argv=None) -> int:
@@ -21,7 +21,13 @@ def main(argv=None) -> int:
     data = sub.add_parser("data", help="download and preprocess datasets")
     data_sub = data.add_subparsers(dest="action", required=True)
     prep = data_sub.add_parser("prepare")
-    prep.add_argument("--datasets", nargs="+", choices=list(DATASETS), default=list(DATASETS))
+    prep.add_argument(
+        "--datasets",
+        nargs="+",
+        choices=list(DATASETS),
+        default=list(CORE_DATASETS),
+        help="default: every dataset but RQ4's large catalogue, which is prepared when named",
+    )
     prep.add_argument("--data-dir", type=Path, default=Path("data"))
     prep.add_argument("--results-dir", type=Path, default=Path("results/data"))
 
@@ -93,6 +99,21 @@ def main(argv=None) -> int:
     budget.add_argument("--overview", type=Path, help="default: overview.csv next to the first")
     budget.add_argument("--seeds", type=int, help="default: the METHODS 7.5 rule on the pilot")
 
+    ext = sub.add_parser(
+        "extension-budget", help="re-projection of RQ4's large catalogue from its pilot (D085)"
+    )
+    ext.add_argument("pilot", type=Path, help="the pilot's batch file")
+    ext.add_argument("--price", type=float, required=True, help="USD per hour, read just before")
+    ext.add_argument("--dataset", default=EXTENSION[0], choices=EXTENSION)
+    ext.add_argument(
+        "--m2-pilot", type=Path, default=Path("results/runs/m2-pilot.csv"),
+        help="the M2 pilot's batch file, with Video_Games' timing runs",
+    )  # fmt: skip
+    ext.add_argument(
+        "--overview", type=Path, default=Path("results/runs/overview.csv"),
+        help="the overview with Video_Games' M3 tuning and final batches",
+    )  # fmt: skip
+
     analyze = sub.add_parser("analyze", help="the registered tests on final runs (METHODS 7, 8)")
     analyze.add_argument(
         "csv", type=Path, nargs="+", help="exported batches of final runs, after their test reads"
@@ -117,7 +138,10 @@ def main(argv=None) -> int:
     final.add_argument("csv", type=Path, help="tuning_best.csv, e.g. results/runs/tuning_best.csv")
     final.add_argument("--tuning-batch", required=True, help="the batch of the dataset's studies")
     final.add_argument("--dataset", required=True, choices=list(DATASETS))
-    final.add_argument("--seeds", type=int, required=True, help="leave-one-out seeds, 5 to 10")
+    final.add_argument(
+        "--seeds", type=int, required=True,
+        help="leave-one-out seeds, 5 to 10; 5 for RQ4's large catalogue (D085)",
+    )  # fmt: skip
     final.add_argument("--out", type=Path, required=True, help="the plan file, named <batch>.toml")
 
     exp = sub.add_parser("export", help="aggregate finished runs into results/runs")
@@ -214,6 +238,14 @@ def main(argv=None) -> int:
             print(f"[report] {len(diffs)} file(s) differ from the committed results; run "
                   "`seqrec report`", file=sys.stderr)  # fmt: skip
         return 1 if diffs else 0
+    if args.command == "extension-budget":
+        from seqrec.analysis.budget import extension_report
+
+        text, within = extension_report(
+            args.pilot, args.m2_pilot, args.overview, args.dataset, args.price
+        )
+        print(text)
+        return 0 if within else 1
     if args.command == "final-plan":
         import csv
 
