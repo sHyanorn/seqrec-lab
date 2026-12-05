@@ -83,3 +83,19 @@ Added in S1, with the M3 reviews (D080):
 |---|---|---|
 | A final run whose test read did not complete left out of its arm in the bootstrap or the analysis | `tests/test_bootstrap.py::test_a_run_whose_read_did_not_complete_stops_the_bootstrap`, `tests/test_confirm.py::test_a_final_run_whose_read_did_not_complete_stops_the_analysis` | status `test_failed` stops both, as `trained` does |
 | Temporal-split runs taken into the bootstrap | `tests/test_bootstrap.py::test_the_report_reads_the_tested_leave_one_out_runs_of_a_batch` | the arm's run count: the temporal run has a seed the leave-one-out runs lack |
+
+Added in M5, with the RQ4 code (D084), in `tests/test_rq4.py`. The first four tests inject their fault themselves; each break below them was made once in a copy of the code and failed the test named, for the reason given:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| Another seed's checkpoint in a run directory, its hash made to match | `test_another_seeds_checkpoint_fails_the_ndcg_check` | validation NDCG@10 against `summary.json`, 1e-3 (on these synthetic runs the seeds differ by more) |
+| One flipped byte in `best.pt` | `test_a_flipped_byte_in_the_checkpoint_stops_the_run` | the checkpoint's hash, before it is loaded |
+| Other data: log, leave-one-out or training fingerprint | `test_other_data_fail_the_fingerprint_checks` | fingerprints against `stats.csv` and the manifest |
+| Test split opened while a run is loaded, verified or measured | `test_rq4_reads_no_test_data` | every opening but the invariant checks' made to fail |
+| Item ids shifted by one (faiss id taken as the item id) | `test_exhaustive_settings_return_the_exact_top_10` | exact top 10 at efSearch = N, nprobe = nlist and on the flat index |
+| History masking removed from the index lists | `test_the_flat_masked_path_gives_the_exact_validation_ndcg` | `IndexFlatIP`'s NDCG@10 against `evaluate`'s, 1e-4 |
+| Query taken at position −2 | `test_query_times_item_table_equals_scores` | query times item table against `scores()` |
+| A tie at rank 10 counted against the index | `test_a_tie_at_rank_10_counts_against_neither_index` | planted tie at ranks 10 and 11 |
+| IVF k-means seeded anew for each build | `test_a_second_build_gives_the_same_index` | two builds compared |
+| RQ4 given a test split | `test_rq4_refuses_any_split_but_validation` | the validation phase check |
+| Welch interval from the normal quantile | `test_welch_interval_matches_scipy` | scipy's Welch interval |

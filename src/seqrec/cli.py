@@ -1,7 +1,7 @@
 """Command line: `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
-`seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec export` and
-`seqrec rq3 grid|run|analyze`."""
+`seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec export`,
+`seqrec rq3 grid|run|analyze` and `seqrec rq4 verify|measure|latency`."""
 
 from __future__ import annotations
 
@@ -164,9 +164,36 @@ def main(argv=None) -> int:
         help="the result of family F3, the quality half of H3c",
     )  # fmt: skip
 
+    rq4 = sub.add_parser("rq4", help="approximate search on the final runs (METHODS 10, D084)")
+    rq4_sub = rq4.add_subparsers(dest="action", required=True)
+    for name, text in (
+        ("verify", "check that each run reproduces: checkpoint, data, validation NDCG@10"),
+        ("measure", "recall@10 and the NDCG change at every search point, per run"),
+    ):
+        cmd = rq4_sub.add_parser(name, help=text)
+        cmd.add_argument("run_dirs", type=Path, nargs="+", help="final run directories")
+        cmd.add_argument("--data-dir", type=Path, default=Path("data"))
+        cmd.add_argument("--stats", type=Path, default=Path("results/data/stats.csv"))
+        cmd.add_argument(
+            "--prepared-stats", type=Path, required=True,
+            help="stats.csv that `seqrec data prepare` wrote for the data in --data-dir",
+        )  # fmt: skip
+        cmd.add_argument("--out", type=Path, required=True, help="the CSV to write")
+        cmd.add_argument("--threads", type=int, default=2, help="torch and faiss threads")
+        if name == "measure":
+            cmd.add_argument(
+                "--save-dir", type=Path, help="write the indexes and latency queries here"
+            )
+    lat = rq4_sub.add_parser("latency", help="time the saved indexes at their primary points")
+    lat.add_argument("--save-dir", type=Path, required=True)
+    lat.add_argument("--out-dir", type=Path, required=True)
+    lat.add_argument("--rounds", type=int, default=3)
+
     args = parser.parse_args(argv)
     if args.command == "rq3":
         return _rq3(args)
+    if args.command == "rq4":
+        return _rq4(args)
     if args.command == "seeds" and args.write and (args.tag != "" or not args.seeds):
         parser.error("--write needs --tag '' and --seeds: the estimate after the first final seeds")
     if args.command == "data":
@@ -281,6 +308,28 @@ def _rq3(args) -> int:
     f3 = {"equivalent": True, "not-equivalent": False, "pending": None}[args.f3]
     print(analyze(args.sessions, args.out_dir, f3))
     return 0
+
+
+def _rq4(args) -> int:
+    if args.action == "latency":
+        from seqrec.rq4.latency import run_latency
+
+        run_latency(args.save_dir, args.out_dir, args.rounds)
+        return 0
+    import faiss
+
+    from seqrec.rq4.runs import measure_runs, verify_runs
+
+    torch.set_num_threads(args.threads)
+    faiss.omp_set_num_threads(args.threads)
+    common = (args.run_dirs, args.data_dir, args.stats, args.prepared_stats, args.out)
+    if args.action == "measure":
+        measure_runs(*common, save_dir=args.save_dir)
+        return 0
+    failed = verify_runs(*common)
+    for record in failed:
+        print(f"[rq4] {record['run_id']} does not reproduce: {record}", file=sys.stderr)
+    return 1 if failed else 0
 
 
 def _earlier_exports(cmd: argparse.ArgumentParser) -> None:

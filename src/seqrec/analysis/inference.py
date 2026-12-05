@@ -37,6 +37,15 @@ def welch(a: Sequence[float], b: Sequence[float]) -> Welch:
     return Welch(float(a.mean() - b.mean()), math.sqrt(va + vb), float(df))
 
 
+def welch_interval(
+    a: Sequence[float], b: Sequence[float], level: float = 0.95
+) -> tuple[float, float]:
+    """Interval for mu_a - mu_b: diff +/- t(1/2 + level/2, df) * se (RQ4, D084)."""
+    w = welch(a, b)
+    t = float(stats.t.ppf(0.5 + level / 2, w.df))
+    return w.diff - t * w.se, w.diff + t * w.se
+
+
 def p_two_sided(a: Sequence[float], b: Sequence[float]) -> float:
     """Directional test: H0 mu_a = mu_b."""
     w = welch(a, b)

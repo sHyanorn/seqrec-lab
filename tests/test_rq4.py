@@ -1,0 +1,380 @@
+"""RQ4 (METHODS 10, D084): reproduction, vectors, indexes, measures, latency harness and
+isolation, on synthetic data and small models trained on CPU."""
+
+import csv
+import hashlib
+import json
+import shutil
+from dataclasses import replace
+from pathlib import Path
+
+import faiss
+import numpy as np
+import pytest
+import torch
+from planted import planted_frame
+from scipy import stats
+
+from seqrec import models  # noqa: F401  registers the arms
+from seqrec.data import splits as split_types
+from seqrec.data.preprocess import build_log
+from seqrec.data.stats import log_stats, split_stats, write_csv
+from seqrec.data.store import build_splits, load_log, load_splits, log_path
+from seqrec.eval.ranking import evaluate
+from seqrec.rq4 import hypothesis, latency, runs, search
+from seqrec.runner import run as run_mod
+from seqrec.runner.config import RunConfig
+
+CPU = torch.device("cpu")
+QUIET = {"log": lambda _: None}
+PARAMS = {"dim": 32, "lr": 3e-3}
+
+
+def _cfg(seed, arm="sasrec-ce"):
+    return RunConfig(
+        "b", "ml-1m", "loo", arm, seed, "final", params=PARAMS, max_epochs=3, patience=3,
+        start_limit=0, max_len=30,
+    )  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def trained(tmp_path_factory):
+    """Three trained final runs on planted data, seed 1 tested once, and the statistics of
+    the data as `seqrec data prepare` writes them."""
+    root = tmp_path_factory.mktemp("rq4")
+    data = root / "data"
+    build_log(planted_frame(n_items=150, users=500, length=(20, 40))).save(log_path(data, "ml-1m"))
+    load_splits.cache_clear()
+    runs_dir = root / "runs"
+    cfgs = [_cfg(1), _cfg(2), _cfg(1, "gsasrec")]
+    for cfg in cfgs:
+        run_mod.execute(cfg, runs_dir, data, CPU, **QUIET)
+    run_mod.test_run(cfgs[0], runs_dir, data, CPU, **QUIET)
+    log = load_log(data, "ml-1m")
+    splits, _ = build_splits(log, "loo")
+    stats_csv = root / "stats.csv"
+    write_csv(
+        stats_csv,
+        [log_stats("ml-1m", log, {"rows_read": len(log), "rows_skipped": 0}),
+         split_stats("ml-1m", splits)],
+    )  # fmt: skip
+    load_splits.cache_clear()
+    yield {"data": data, "stats": stats_csv, "dirs": [runs_dir / "b" / c.run_id for c in cfgs]}
+    load_splits.cache_clear()
+
+
+def _copy(run_dir, tmp_path):
+    out = tmp_path / run_dir.name
+    shutil.copytree(run_dir, out)
+    return out
+
+
+def _verify(run_dir, ws, prepared=None):
+    committed = runs.fingerprints(ws["stats"])
+    return runs.verify(runs.load(run_dir, ws["data"]), committed, prepared or committed)
+
+
+# Reproduction (D084)
+
+
+def test_a_trained_run_reproduces(trained):
+    record = _verify(trained["dirs"][0], trained)
+    assert record["passed"] and record["difference"] == 0
+
+
+def test_a_flipped_byte_in_the_checkpoint_stops_the_run(trained, tmp_path):
+    run_dir = _copy(trained["dirs"][0], tmp_path)
+    best = bytearray((run_dir / "best.pt").read_bytes())
+    best[len(best) // 2] ^= 0x01
+    (run_dir / "best.pt").write_bytes(bytes(best))
+    with pytest.raises(runs.ReproductionError, match="best.pt should hash to"):
+        runs.load(run_dir, trained["data"])
+
+
+def test_another_seeds_checkpoint_fails_the_ndcg_check(trained, tmp_path):
+    """Seed 2's weights in seed 1's directory, with the hash made to match: only the
+    validation NDCG@10 can catch it. On these runs the seeds differ by more than 1e-3."""
+    one, two = trained["dirs"][:2]
+    summaries = [json.loads((d / "summary.json").read_text()) for d in (one, two)]
+    gap = abs(summaries[0]["validation"]["ndcg@10"] - summaries[1]["validation"]["ndcg@10"])
+    assert gap > runs.NDCG_TOLERANCE
+    run_dir = _copy(one, tmp_path)
+    shutil.copy(two / "best.pt", run_dir / "best.pt")
+    summary = summaries[0] | {"checkpoint_hash": summaries[1]["checkpoint_hash"]}
+    (run_dir / "summary.json").write_text(json.dumps(summary))
+    record = _verify(run_dir, trained)
+    assert not record["passed"] and abs(record["difference"]) > runs.NDCG_TOLERANCE
+
+
+def test_other_data_fail_the_fingerprint_checks(trained):
+    committed = runs.fingerprints(trained["stats"])
+    other = {key: "0" * 16 for key in committed}
+    run = runs.load(trained["dirs"][0], trained["data"])
+    record = runs.verify(run, committed, other)
+    assert not record["passed"] and not record["data"]
+    record = runs.verify(run, other, other)
+    assert not record["passed"] and not record["full_fingerprint"]
+    run = replace(run, train_fingerprint="0" * 16)
+    assert not runs.verify(run, committed, committed)["train_fingerprint"]
+
+
+def test_rq4_takes_leave_one_out_final_runs_of_the_four_arms_only(trained, tmp_path):
+    run_dir = _copy(trained["dirs"][0], tmp_path)
+    config = json.loads((run_dir / "config.json").read_text())
+    (run_dir / "config.json").write_text(json.dumps(config | {"phase": "anchor"}))
+    with pytest.raises(ValueError, match="leave-one-out final runs"):
+        runs.load(run_dir, trained["data"])
+
+
+# Vectors and the two run checks
+
+
+def test_query_times_item_table_equals_scores(trained):
+    run = runs.load(trained["dirs"][0], trained["data"])
+    items = search.item_vectors(run.model.net)
+    queries = search.query_vectors(run.model.net, run.validation, run.max_len)
+    assert items.shape == (run.validation.n_items, 32) and len(queries) == len(run.validation)
+    assert runs.check_scores(run, queries, items) <= runs.SCORE_TOLERANCE
+
+
+def test_the_flat_masked_path_gives_the_exact_validation_ndcg(trained):
+    run = runs.load(trained["dirs"][2], trained["data"])
+    exact = evaluate(run.model.score, run.validation, run.max_len, CPU).metrics["ndcg@10"]
+    rows = runs.measure_run(run, exact)
+    flat = next(r for r in rows if r["index"] == "flat")
+    assert flat["ndcg@10"] == pytest.approx(exact, abs=1e-12)
+    assert flat["recall@10"] == 1.0
+    assert {r["index"] for r in rows} == set(search.KINDS)
+    assert all(r["users"] == len(run.validation) for r in rows)
+
+
+# Indexes on synthetic vectors
+
+
+def _vectors(n=600, d=16, queries=200, seed=0):
+    rng = np.random.default_rng(seed)
+    centres = rng.standard_normal((20, d))
+    items = centres[rng.integers(0, 20, n)] + 0.3 * rng.standard_normal((n, d))
+    q = centres[rng.integers(0, 20, queries)] + 0.3 * rng.standard_normal((queries, d))
+    return items.astype(np.float32), q.astype(np.float32)
+
+
+def test_exhaustive_settings_return_the_exact_top_10():
+    items, q = _vectors()
+    exact = search.exact_scores(q, items)
+    top = exact.topk(10, dim=1).indices.numpy()  # columns are item ids
+    hnsw, ivf = search.build("hnsw", items), search.build("ivf", items)
+    for found in (
+        search.search(hnsw, "hnsw", len(items), q, 10),
+        search.search(ivf, "ivf", search.nlist_of(len(items)), q, 10),
+        search.search(search.build("flat", items), "flat", 0, q, 10),
+    ):
+        assert np.array_equal(found, top)
+        assert search.recall_at_10(found, exact).min() == 1.0
+
+
+def test_a_tie_at_rank_10_counts_against_neither_index():
+    items, q = _vectors(n=100, queries=1)
+    exact = search.exact_scores(q, items)
+    order = exact[0].argsort(descending=True).numpy()  # item ids, best first
+    items[order[10] - 1] = items[order[9] - 1]  # items at ranks 10 and 11 tie
+    exact = search.exact_scores(q, items)
+    assert exact[0, order[9]] == exact[0, order[10]]
+    first, second = order[:10].copy(), np.r_[order[:9], order[10]]
+    for found in (first, second):
+        assert search.recall_at_10(found[None], exact)[0] == 1.0
+    assert search.recall_at_10(np.r_[order[:9], order[11]][None], exact)[0] == 0.9
+
+
+def test_an_empty_place_counts_as_a_miss():
+    items, q = _vectors(n=100, queries=1)
+    exact = search.exact_scores(q, items)
+    found = exact.topk(10, dim=1).indices.numpy()
+    found[0, -1] = 0
+    assert search.recall_at_10(found, exact)[0] == 0.9
+
+
+def test_a_second_build_gives_the_same_index():
+    items, q = _vectors(n=2000)
+    for kind, param in (("hnsw", 16), ("ivf", 4)):
+        one = search.search(search.build(kind, items), kind, param, q, 10)
+        two = search.search(search.build(kind, items), kind, param, q, 10)
+        assert np.array_equal(one, two)
+
+
+def test_a_larger_k_does_not_widen_the_hnsw_search():
+    """D084: the first 10 results at efSearch 16 are the same for k = 10 and k = 200."""
+    items, q = _vectors(n=5000, d=32, queries=300)
+    index = search.build("hnsw", items)
+    ten = search.search(index, "hnsw", 16, q, 10)
+    wide = search.search(index, "hnsw", 16, q, 200)
+    assert np.array_equal(ten, wide[:, :10])
+    assert (wide == 0).any()  # the search reached fewer than 200 items: empty places
+    assert search.recall_at_10(ten, search.exact_scores(q, items)).mean() < 1  # approximate
+
+
+def test_the_search_points_of_d084():
+    assert [search.nlist_of(n) for n in (3416, 11961, 25612)] == [58, 109, 160]
+    assert [search.primary_nprobe(n) for n in (3416, 11961, 25612)] == [6, 11, 16]
+    ivf = {n: [p for k, p in search.search_points(n) if k == "ivf"] for n in (3416, 11961, 25612)}
+    assert ivf == {
+        3416: [1, 2, 4, 6, 8, 16, 32],
+        11961: [1, 2, 4, 8, 11, 16, 32, 64],
+        25612: [1, 2, 4, 8, 16, 32, 64],
+    }
+    assert [p for k, p in search.search_points(3416) if k == "hnsw"] == [16, 32, 64, 128, 256]
+    assert search.primary_point("hnsw", 3416) == 16
+
+
+def test_masked_ndcg_drops_history_and_counts_ties_against_the_target():
+    scores = torch.tensor([[float("-inf"), 5.0, 4.0, 4.0, 3.0, 2.0]])
+    history = torch.tensor([[False, True, False, False, False, False]])
+    # target 3 ties with item 2; item 1 is history and dropped; place 0 is empty
+    ndcg, short = search.masked_ndcg(np.array([[1, 2, 3, 0]]), scores, history, np.array([3]))
+    assert ndcg[0] == pytest.approx(1 / np.log2(3)) and short[0]
+    ndcg, _ = search.masked_ndcg(np.array([[1, 2, 4]]), scores, history, np.array([3]))
+    assert ndcg[0] == 0  # target not returned
+
+
+# Isolation (METHODS 11.6, D084)
+
+
+def test_rq4_refuses_any_split_but_validation(trained):
+    splits, _ = load_splits(trained["data"], "ml-1m", "loo")
+    test = splits.test.unseal("read")  # test code only; src/seqrec/rq4 never unseals
+    run = runs.load(trained["dirs"][0], trained["data"])
+    with pytest.raises(ValueError, match="validation split only"):
+        search.query_vectors(run.model.net, test, run.max_len)
+    items = search.item_vectors(run.model.net)
+    with pytest.raises(ValueError, match="validation split only"):
+        search.measure({}, np.zeros((len(test), 32), np.float32), items, test)
+
+
+def test_rq4_reads_no_test_data(trained, monkeypatch):
+    """Load, verify and measure with every opening of the test split but the invariant
+    checks' made to fail."""
+    load_splits(trained["data"], "ml-1m", "loo")  # built, and checked, before the patch
+    unseal = split_types.TestHandle.unseal
+
+    def checks_only(self, purpose):
+        if purpose != "check":
+            raise AssertionError(f"test split opened for {purpose!r}")
+        return unseal(self, purpose)
+
+    monkeypatch.setattr(split_types.TestHandle, "unseal", checks_only)
+    run = runs.load(trained["dirs"][0], trained["data"])
+    record = runs.verify(run, *[runs.fingerprints(trained["stats"])] * 2)
+    runs.measure_run(run, record["validation_ndcg@10"])
+
+
+def _tree(run_dir: Path) -> dict:
+    return {
+        p.name: (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+        for p in sorted(run_dir.iterdir())
+    }
+
+
+def test_rq4_leaves_a_tested_run_directory_unchanged(trained, tmp_path):
+    run_dir = trained["dirs"][0]
+    assert (run_dir / "test_access.jsonl").exists()
+    before = _tree(run_dir)
+    out = tmp_path / "runs.csv"
+    runs.measure_runs([run_dir], trained["data"], trained["stats"], trained["stats"], out, **QUIET)
+    assert _tree(run_dir) == before
+
+
+# Commands and files
+
+
+def test_measure_resumes_after_the_runs_already_written(trained, tmp_path, monkeypatch):
+    out = tmp_path / "runs.csv"
+    args = (trained["data"], trained["stats"], trained["stats"], out)
+    runs.measure_runs(trained["dirs"][:1], *args, **QUIET)
+    first = out.read_text()
+
+    def must_not_run(*a, **k):
+        raise AssertionError("measured again")
+
+    monkeypatch.setattr(runs, "measure_run", must_not_run)
+    runs.measure_runs(trained["dirs"][:1], *args, **QUIET)
+    assert out.read_text() == first
+    with out.open() as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == len(search.search_points(int(rows[0]["items"])))
+
+
+def test_a_run_that_does_not_reproduce_stops_measure(trained, tmp_path):
+    run_dir = _copy(trained["dirs"][0], tmp_path)
+    summary = json.loads((run_dir / "summary.json").read_text())
+    summary["validation"]["ndcg@10"] += 0.01
+    (run_dir / "summary.json").write_text(json.dumps(summary))
+    out = tmp_path / "runs.csv"
+    with pytest.raises(runs.ReproductionError, match="does not reproduce"):
+        runs.measure_runs([run_dir], trained["data"], trained["stats"], trained["stats"], out)
+    assert not out.exists()
+
+
+def test_verify_writes_every_run_and_reports_the_failures(trained, tmp_path):
+    bad = _copy(trained["dirs"][1], tmp_path)
+    (bad / "best.pt").write_bytes(b"x" + (bad / "best.pt").read_bytes()[1:])
+    out = tmp_path / "verify.csv"
+    failed = runs.verify_runs(
+        [trained["dirs"][0], bad], trained["data"], trained["stats"], trained["stats"], out
+    )
+    assert [r["run_id"] for r in failed] == [bad.name]
+    with out.open() as f:
+        assert [r["passed"] for r in csv.DictReader(f)] == ["True", "False"]
+
+
+def test_the_latency_harness_writes_rounds_summary_and_machine(trained, tmp_path, monkeypatch):
+    def few_users(n):
+        return latency.latency_users(n, single=30, batch=8, batches=4)
+
+    monkeypatch.setattr(runs, "latency_users", few_users)
+    monkeypatch.setattr(latency, "WARMUP", 5)
+    saved = tmp_path / "saved"
+    runs.measure_runs(trained["dirs"][:2], trained["data"], trained["stats"], trained["stats"],
+                      tmp_path / "runs.csv", save_dir=saved, **QUIET)  # fmt: skip
+    summary = latency.run_latency(saved, tmp_path / "out", rounds=2, **QUIET)
+    assert len(summary) == 2 * len(search.KINDS)
+    assert all(r["rounds"] == 2 and r["single_median_spread"] >= 0 for r in summary)
+    with (tmp_path / "out" / "latency_rounds.csv").open() as f:
+        assert len(list(csv.DictReader(f))) == 2 * 2 * len(search.KINDS)
+    record = json.loads((tmp_path / "out" / "latency_machine.json").read_text())
+    assert record["faiss"] == faiss.__version__ and record["single_threads"] == 1
+
+
+def test_latency_users_are_fixed_and_distinct_within_each_group():
+    single, batches = latency.latency_users(6040)
+    again = latency.latency_users(6040)
+    assert np.array_equal(single, again[0]) and np.array_equal(batches, again[1])
+    assert len(set(single)) == 2000 and batches.shape == (101, 256)
+    assert all(len(set(b)) == 256 for b in batches)
+
+
+def test_the_rq4_files_are_not_taken_for_exports_of_another_machine(tmp_path):
+    from seqrec.runner.export import earlier_exports
+
+    (tmp_path / "results" / "rq4").mkdir(parents=True)
+    assert earlier_exports(tmp_path / "results") == [tmp_path / "results" / "laptop"]
+
+
+# Hypothesis (D084)
+
+
+def test_welch_interval_matches_scipy():
+    rng = np.random.default_rng(3)
+    for n_a, n_b in ((10, 10), (5, 6), (6, 10)):
+        a, b = rng.normal(0.9, 0.01, n_a), rng.normal(0.88, 0.02, n_b)
+        ours = hypothesis.welch_interval(a, b)
+        theirs = stats.ttest_ind(a, b, equal_var=False).confidence_interval(0.95)
+        assert ours == pytest.approx((theirs.low, theirs.high), rel=1e-10)
+
+
+def test_the_hypothesis_needs_one_pair_beyond_the_margin():
+    near = {"a": [0.90, 0.91, 0.90], "b": [0.91, 0.90, 0.91], "c": [0.90, 0.90, 0.91]}
+    assert len(hypothesis.pairs(near)) == 3 and not hypothesis.supported(near)
+    far = near | {"d": [0.85, 0.851, 0.849]}
+    assert len(hypothesis.pairs(far)) == 6 and hypothesis.supported(far)
+    flat = {"a": [1.0, 1.0], "b": [1.0, 1.0]}
+    assert hypothesis.pairs(flat)[0]["low"] is None and not hypothesis.supported(flat)

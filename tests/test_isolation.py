@@ -44,3 +44,15 @@ def test_only_approved_code_reads_the_full_sequences():
         if uses:
             found[rel] = uses
     assert found == FULL_USES
+
+
+def test_the_scans_cover_the_rq4_code():
+    """RQ4 reads validation data only (D084): its modules are scanned above, and none of them
+    opens the test split or reads the full sequences."""
+    rq4 = sorted((SRC / "rq4").glob("*.py"))
+    assert {p.name for p in rq4} >= {"runs.py", "search.py", "latency.py"}
+    assert set(rq4) <= set(SRC.rglob("*.py"))
+    for path in rq4:
+        text = path.read_text(encoding="utf-8")
+        assert ".unseal(" not in text, path.name
+        assert not re.search(r"\.full\b(?!\s*\()", text), path.name

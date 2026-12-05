@@ -31,6 +31,8 @@ packages = ["src/seqrec"]
 
 [dependency-groups]
 dev = [
+    # Approximate nearest-neighbour indexes of RQ4 on CPU, pinned: results depend on it (D084).
+    "faiss-cpu==1.16.1",
     # Renders the report's figures from their committed data (D082).
     "matplotlib>=3.11",
     "pytest>=8",
