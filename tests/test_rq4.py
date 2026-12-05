@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import shutil
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def _copy(run_dir, tmp_path):
 
 def _verify(run_dir, ws, prepared=None):
     committed = runs.fingerprints(ws["stats"])
-    return runs.verify(runs.load(run_dir, ws["data"]), committed, prepared or committed)
+    return runs.verify(runs.load(run_dir, ws["data"]), committed, prepared or committed)[0]
 
 
 # Reproduction (D084)
@@ -110,12 +111,29 @@ def test_other_data_fail_the_fingerprint_checks(trained):
     committed = runs.fingerprints(trained["stats"])
     other = {key: "0" * 16 for key in committed}
     run = runs.load(trained["dirs"][0], trained["data"])
-    record = runs.verify(run, committed, other)
+    record, _ = runs.verify(run, committed, other)
     assert not record["passed"] and not record["data"]
-    record = runs.verify(run, other, other)
+    record, _ = runs.verify(run, other, other)
     assert not record["passed"] and not record["full_fingerprint"]
-    run = replace(run, train_fingerprint="0" * 16)
-    assert not runs.verify(run, committed, committed)["train_fingerprint"]
+    record, _ = runs.verify(replace(run, log_fingerprint="0" * 16), committed, committed)
+    assert not record["passed"] and not record["data"]
+    record, _ = runs.verify(replace(run, train_fingerprint="0" * 16), committed, committed)
+    assert not record["passed"] and not record["train_fingerprint"]
+
+
+def test_a_checkpoint_saved_from_the_gpu_loads_on_the_cpu(trained, tmp_path, monkeypatch):
+    """The Pods saved best.pt from CUDA tensors; torch records the device with each tensor."""
+    run_dir = _copy(trained["dirs"][0], tmp_path)
+    weights = torch.load(run_dir / "best.pt", weights_only=True)
+    with monkeypatch.context() as m:
+        m.setattr(torch.serialization, "location_tag", lambda storage: "cuda:0")
+        torch.save(weights, run_dir / "best.pt")
+    with pytest.raises(RuntimeError, match="CUDA"):  # what loading without a device does
+        torch.load(run_dir / "best.pt", weights_only=True)
+    summary = json.loads((run_dir / "summary.json").read_text())
+    digest = hashlib.sha256((run_dir / "best.pt").read_bytes()).hexdigest()[:16]
+    (run_dir / "summary.json").write_text(json.dumps(summary | {"checkpoint_hash": digest}))
+    assert _verify(run_dir, trained)["passed"]
 
 
 def test_rq4_takes_leave_one_out_final_runs_of_the_four_arms_only(trained, tmp_path):
@@ -132,15 +150,17 @@ def test_rq4_takes_leave_one_out_final_runs_of_the_four_arms_only(trained, tmp_p
 def test_query_times_item_table_equals_scores(trained):
     run = runs.load(trained["dirs"][0], trained["data"])
     items = search.item_vectors(run.model.net)
-    queries = search.query_vectors(run.model.net, run.validation, run.max_len)
+    queries, result = search.validation_queries(run.model.net, run.validation, run.max_len)
     assert items.shape == (run.validation.n_items, 32) and len(queries) == len(run.validation)
     assert runs.check_scores(run, queries, items) <= runs.SCORE_TOLERANCE
+    assert result.metrics == evaluate(run.model.score, run.validation, run.max_len).metrics
 
 
 def test_the_flat_masked_path_gives_the_exact_validation_ndcg(trained):
     run = runs.load(trained["dirs"][2], trained["data"])
-    exact = evaluate(run.model.score, run.validation, run.max_len, CPU).metrics["ndcg@10"]
-    rows = runs.measure_run(run, exact)
+    queries, result = search.validation_queries(run.model.net, run.validation, run.max_len)
+    exact = result.metrics["ndcg@10"]
+    rows = runs.measure_run(run, queries, exact)
     flat = next(r for r in rows if r["index"] == "flat")
     assert flat["ndcg@10"] == pytest.approx(exact, abs=1e-12)
     assert flat["recall@10"] == 1.0
@@ -244,7 +264,7 @@ def test_rq4_refuses_any_split_but_validation(trained):
     test = splits.test.unseal("read")  # test code only; src/seqrec/rq4 never unseals
     run = runs.load(trained["dirs"][0], trained["data"])
     with pytest.raises(ValueError, match="validation split only"):
-        search.query_vectors(run.model.net, test, run.max_len)
+        search.validation_queries(run.model.net, test, run.max_len)
     items = search.item_vectors(run.model.net)
     with pytest.raises(ValueError, match="validation split only"):
         search.measure({}, np.zeros((len(test), 32), np.float32), items, test)
@@ -263,8 +283,8 @@ def test_rq4_reads_no_test_data(trained, monkeypatch):
 
     monkeypatch.setattr(split_types.TestHandle, "unseal", checks_only)
     run = runs.load(trained["dirs"][0], trained["data"])
-    record = runs.verify(run, *[runs.fingerprints(trained["stats"])] * 2)
-    runs.measure_run(run, record["validation_ndcg@10"])
+    record, queries = runs.verify(run, *[runs.fingerprints(trained["stats"])] * 2)
+    runs.measure_run(run, queries, record["validation_ndcg@10"])
 
 
 def _tree(run_dir: Path) -> dict:
@@ -314,16 +334,23 @@ def test_a_run_that_does_not_reproduce_stops_measure(trained, tmp_path):
     assert not out.exists()
 
 
-def test_verify_writes_every_run_and_reports_the_failures(trained, tmp_path):
+def test_verify_writes_every_run_reports_the_failures_and_resumes(trained, tmp_path, monkeypatch):
     bad = _copy(trained["dirs"][1], tmp_path)
     (bad / "best.pt").write_bytes(b"x" + (bad / "best.pt").read_bytes()[1:])
     out = tmp_path / "verify.csv"
-    failed = runs.verify_runs(
-        [trained["dirs"][0], bad], trained["data"], trained["stats"], trained["stats"], out
-    )
+    args = (trained["data"], trained["stats"], trained["stats"], out)
+    failed = runs.verify_runs([trained["dirs"][0], bad], *args)
     assert [r["run_id"] for r in failed] == [bad.name]
     with out.open() as f:
         assert [r["passed"] for r in csv.DictReader(f)] == ["True", "False"]
+    first = out.read_text()
+
+    def must_not_run(*a, **k):
+        raise AssertionError("verified again")
+
+    monkeypatch.setattr(runs, "verify", must_not_run)
+    assert [r["run_id"] for r in runs.verify_runs([trained["dirs"][0], bad], *args)] == [bad.name]
+    assert out.read_text() == first
 
 
 def test_the_latency_harness_writes_rounds_summary_and_machine(trained, tmp_path, monkeypatch):
@@ -342,6 +369,53 @@ def test_the_latency_harness_writes_rounds_summary_and_machine(trained, tmp_path
         assert len(list(csv.DictReader(f))) == 2 * 2 * len(search.KINDS)
     record = json.loads((tmp_path / "out" / "latency_machine.json").read_text())
     assert record["faiss"] == faiss.__version__ and record["single_threads"] == 1
+
+
+class SlowIndex:
+    """Records each search and takes at least 1 ms over it."""
+
+    def __init__(self):
+        self.calls = []
+
+    def search(self, queries, k, params=None):
+        self.calls.append(len(queries))
+        time.sleep(0.001)
+        return None, np.zeros((len(queries), k), dtype=np.int64)
+
+
+def test_latency_warms_up_untimed_and_times_each_search():
+    rng = np.random.default_rng(0)
+    index = SlowIndex()
+    single = latency.time_single(index, "flat", 0, rng.random((30, 4), np.float32), warmup=5)
+    assert len(single) == 30 and index.calls == [1] * 35 and single.min() >= 1e6
+    index = SlowIndex()
+    batches = latency.time_batches(index, "flat", 0, rng.random((5, 8, 4), np.float32))
+    assert len(batches) == 4 and index.calls == [8] * 5 and batches.min() >= 1e6
+
+
+def test_each_user_is_searched_with_its_own_k_prime(trained, monkeypatch):
+    """k' = min(N, 10 + h), h the user's whole validation input (D084)."""
+    run = runs.load(trained["dirs"][0], trained["data"])
+    queries, _ = search.validation_queries(run.model.net, run.validation, run.max_len)
+    user_of = {q.tobytes(): u for u, q in enumerate(queries)}
+    assert len(user_of) == len(queries)
+    calls = []
+    real = search.search
+
+    def recording(index, kind, param, q, k):
+        calls.append((kind, param, k, [user_of[row.tobytes()] for row in q]))
+        return real(index, kind, param, q, k)
+
+    monkeypatch.setattr(search, "search", recording)
+    items = search.item_vectors(run.model.net)
+    search.measure({k: search.build(k, items) for k in search.KINDS}, queries, items,
+                   run.validation, batch_size=64)  # fmt: skip
+    k_prime = np.minimum(run.validation.n_items, 10 + run.validation.inputs.lengths())
+    assert (k_prime > 10).all()  # masked searches are told apart from the top-10 ones by k
+    for point in search.search_points(run.validation.n_items):
+        masked = [(k, u) for kind, param, k, u in calls if (kind, param) == point and k > 10]
+        assert sorted(u for _, users in masked for u in users) == list(range(len(queries)))
+        assert all(k_prime[u] == k for k, users in masked for u in users)
 
 
 def test_latency_users_are_fixed_and_distinct_within_each_group():
@@ -371,10 +445,30 @@ def test_welch_interval_matches_scipy():
         assert ours == pytest.approx((theirs.low, theirs.high), rel=1e-10)
 
 
-def test_the_hypothesis_needs_one_pair_beyond_the_margin():
-    near = {"a": [0.90, 0.91, 0.90], "b": [0.91, 0.90, 0.91], "c": [0.90, 0.90, 0.91]}
-    assert len(hypothesis.pairs(near)) == 3 and not hypothesis.supported(near)
-    far = near | {"d": [0.85, 0.851, 0.849]}
-    assert len(hypothesis.pairs(far)) == 6 and hypothesis.supported(far)
-    flat = {"a": [1.0, 1.0], "b": [1.0, 1.0]}
-    assert hypothesis.pairs(flat)[0]["low"] is None and not hypothesis.supported(flat)
+def _recall(*means):
+    return dict(zip(hypothesis.ARMS, ([m, m + 0.001, m - 0.001] for m in means), strict=True))
+
+
+def test_the_three_readings_of_the_hypothesis():
+    near = _recall(0.900, 0.901, 0.902, 0.903)
+    assert len(hypothesis.pairs(near)) == 6
+    assert hypothesis.reading(hypothesis.pairs(near)) == hypothesis.DOES_NOT_HOLD
+    far = _recall(0.900, 0.901, 0.902, 0.850)
+    assert hypothesis.reading(hypothesis.pairs(far)) == hypothesis.HOLDS
+    wide = _recall(0.900, 0.901, 0.902, 0.903) | {"gsasrec": [0.80, 0.90, 1.00]}
+    assert hypothesis.reading(hypothesis.pairs(wide)) == hypothesis.NOT_DECIDED
+
+
+def test_a_pair_without_an_interval_leaves_the_hypothesis_not_decided():
+    one_run = _recall(0.900, 0.901, 0.902, 0.903) | {"gsasrec": [0.9]}
+    pairs = hypothesis.pairs(one_run)
+    assert sum(p["low"] is None for p in pairs) == 3
+    assert hypothesis.reading(pairs) == hypothesis.NOT_DECIDED
+    no_variance = _recall(0.900, 0.901, 0.902, 0.903) | {
+        "sasrec-ss": [0.901, 0.901], "gsasrec": [0.901, 0.901],
+    }  # fmt: skip
+    assert hypothesis.reading(hypothesis.pairs(no_variance)) == hypothesis.NOT_DECIDED
+    missing = {a: v for a, v in _recall(0.9, 0.9, 0.9, 0.8).items() if a != "gsasrec"}
+    assert hypothesis.reading(hypothesis.pairs(missing)) == hypothesis.NOT_DECIDED
+    beyond = one_run | {"sasrec-bce": [0.80, 0.801, 0.799]}
+    assert hypothesis.reading(hypothesis.pairs(beyond)) == hypothesis.HOLDS

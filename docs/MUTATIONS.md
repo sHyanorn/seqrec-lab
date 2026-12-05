@@ -99,3 +99,7 @@ Added in M5, with the RQ4 code (D084), in `tests/test_rq4.py`. The first four te
 | IVF k-means seeded anew for each build | `test_a_second_build_gives_the_same_index` | two builds compared |
 | RQ4 given a test split | `test_rq4_refuses_any_split_but_validation` | the validation phase check |
 | Welch interval from the normal quantile | `test_welch_interval_matches_scipy` | scipy's Welch interval |
+| Checkpoint loaded without mapping it to the CPU | `test_a_checkpoint_saved_from_the_gpu_loads_on_the_cpu` | a checkpoint whose tensors are tagged as CUDA tensors, as the Pods saved them |
+| Every user of a batch searched with the batch's largest k' | `test_each_user_is_searched_with_its_own_k_prime` | each user's k' recorded at every search point |
+| Single-query warm-up skipped | `test_latency_warms_up_untimed_and_times_each_search` | the count of searches made |
+| A pair without an interval counted as within the margin | `test_a_pair_without_an_interval_leaves_the_hypothesis_not_decided` | the reading "not decided" |

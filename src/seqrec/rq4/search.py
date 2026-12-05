@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from seqrec.data.splits import EvalSplit
-from seqrec.eval.ranking import DeviceSplit, eval_autocast, model_inputs
+from seqrec.eval.ranking import EvalResult, eval_autocast, evaluate
 
 CPU = torch.device("cpu")
 K = 10
@@ -49,20 +49,23 @@ def item_vectors(net: torch.nn.Module) -> np.ndarray:
     return np.ascontiguousarray(net.output_table()[1:].detach().cpu().numpy(), dtype=np.float32)
 
 
-@torch.no_grad()
-def query_vectors(
-    net: torch.nn.Module, split: EvalSplit, max_len: int, batch_size: int = 1024
-) -> np.ndarray:
-    """The last-position hidden state of each validation input, as `scores()` computes it."""
+def validation_queries(
+    net: torch.nn.Module, split: EvalSplit, max_len: int
+) -> tuple[np.ndarray, EvalResult]:
+    """Each validation user's query vector, and `evaluate`'s result, from one forward pass: the
+    scorer given to `evaluate` computes what `scores()` computes (the last-position hidden
+    state times the item table) and keeps the hidden state."""
     require_validation(split)
     net.eval()
-    ds = DeviceSplit.of(split, CPU)
-    out = []
-    for a in range(0, len(split), batch_size):
-        b = min(a + batch_size, len(split))
-        with eval_autocast(CPU):
-            out.append(net(model_inputs(ds, a, b, max_len))[:, -1].numpy())
-    return np.ascontiguousarray(np.concatenate(out), dtype=np.float32)
+    kept = []
+
+    def scorer(inputs: torch.Tensor) -> torch.Tensor:
+        h = net(inputs)[:, -1]
+        kept.append(h)
+        return h @ net.output_table().T
+
+    result = evaluate(scorer, split, max_len, CPU)
+    return np.ascontiguousarray(torch.cat(kept).numpy(), dtype=np.float32), result
 
 
 def nlist_of(n_items: int) -> int:

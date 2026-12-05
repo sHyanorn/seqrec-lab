@@ -3,7 +3,8 @@
 A run directory needs config.json, manifest.json, summary.json and best.pt, the files copied
 from the archive; nothing in it is written. The test split is replaced by the stand-in that
 raises on any access, and the full sequences are not read: their fingerprint comes from the
-dataset statistics.
+dataset statistics. Output CSVs are replaced whole after every run, so a stopped command
+resumes with the runs not yet written.
 """
 
 from __future__ import annotations
@@ -12,7 +13,10 @@ import csv
 import hashlib
 import io
 import json
+import os
+from collections import Counter
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 
 import faiss
@@ -21,8 +25,8 @@ import torch
 
 from seqrec.data.splits import EvalSplit, SealedOff
 from seqrec.data.stats import write_csv
-from seqrec.data.store import load_splits
-from seqrec.eval.ranking import DeviceSplit, eval_autocast, evaluate, model_inputs
+from seqrec.data.store import load_log, load_splits
+from seqrec.eval.ranking import DeviceSplit, eval_autocast, model_inputs
 from seqrec.rq4.latency import latency_users
 from seqrec.rq4.search import (
     CPU,
@@ -31,7 +35,8 @@ from seqrec.rq4.search import (
     exact_scores,
     item_vectors,
     measure,
-    query_vectors,
+    search_points,
+    validation_queries,
 )
 from seqrec.runner.config import RunConfig
 from seqrec.runner.run import ARMS, max_len_of
@@ -55,6 +60,7 @@ class Run:
     checkpoint_hash: str  # of the bytes the model was loaded from
     model: object
     train_fingerprint: str
+    log_fingerprint: str  # of the log the splits were built from
     validation: EvalSplit
 
     @property
@@ -64,6 +70,11 @@ class Run:
 
 def _json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def _log_fingerprint(data_dir: Path, dataset: str) -> str:
+    return load_log(data_dir, dataset).fingerprint()
 
 
 def load(run_dir: Path, data_dir: Path) -> Run:
@@ -87,7 +98,9 @@ def load(run_dir: Path, data_dir: Path) -> Run:
     splits, _ = load_splits(data_dir, cfg.dataset, cfg.split)
     splits = replace(splits, test=SealedOff())
     model = ARMS[cfg.arm](cfg, splits.train, CPU)
-    model.load_state_dict(torch.load(io.BytesIO(checkpoint), weights_only=True))
+    # The Pods saved the weights from the GPU; here they load onto the CPU.
+    weights = torch.load(io.BytesIO(checkpoint), map_location="cpu", weights_only=True)
+    model.load_state_dict(weights)
     return Run(
         cfg,
         summary,
@@ -95,6 +108,7 @@ def load(run_dir: Path, data_dir: Path) -> Run:
         digest,
         model,
         splits.train.fingerprint,
+        _log_fingerprint(data_dir, cfg.dataset),
         splits.validation,
     )
 
@@ -104,11 +118,12 @@ def fingerprints(stats_csv: Path) -> dict[tuple[str, str], str]:
         return {(r["dataset"], r["split"]): r["fingerprint"] for r in csv.DictReader(f)}
 
 
-def verify(run: Run, committed: dict, prepared: dict) -> dict:
-    """The reproduction record of D084, after `load` has checked the checkpoint's hash;
-    `passed` is False when any check fails."""
+def verify(run: Run, committed: dict, prepared: dict) -> tuple[dict, np.ndarray]:
+    """The reproduction record of D084, after `load` has checked the checkpoint's hash, and
+    the validation users' query vectors from the same forward pass. `passed` is False when
+    any check fails."""
     ds = run.cfg.dataset
-    result = evaluate(run.model.score, run.validation, run.max_len, CPU)
+    queries, result = validation_queries(run.model.net, run.validation, run.max_len)
     stored = run.summary["validation"]
     record = {
         "run_id": run.cfg.run_id,
@@ -116,7 +131,8 @@ def verify(run: Run, committed: dict, prepared: dict) -> dict:
         "arm": run.cfg.arm,
         "seed": run.cfg.seed,
         "checkpoint_hash": run.checkpoint_hash,
-        "data": all(
+        "data": committed.get((ds, "log")) == run.log_fingerprint
+        and all(
             committed.get((ds, s)) is not None and prepared.get((ds, s)) == committed[ds, s]
             for s in ("log", "loo")
         ),
@@ -131,12 +147,13 @@ def verify(run: Run, committed: dict, prepared: dict) -> dict:
     record["passed"] = all(record[c] for c in checks) and abs(record["difference"]) <= (
         NDCG_TOLERANCE
     )
-    return record
+    return record, queries
 
 
 def check_scores(run: Run, queries: np.ndarray, items: np.ndarray) -> float:
-    """Largest difference, over the first users, between query times item table and
-    `scores()`, relative to the largest absolute score; raises above SCORE_TOLERANCE."""
+    """Largest difference, over the first SCORE_CHECK_USERS users, between query times item
+    table and the model's own `scores()`, relative to the largest absolute score; raises
+    above SCORE_TOLERANCE."""
     ds = DeviceSplit.of(run.validation, CPU)
     b = min(SCORE_CHECK_USERS, len(run.validation))
     with eval_autocast(CPU):
@@ -151,12 +168,12 @@ def check_scores(run: Run, queries: np.ndarray, items: np.ndarray) -> float:
     return gap
 
 
-def measure_run(run: Run, exact_ndcg: float, save_dir: Path | None = None) -> list[dict]:
+def measure_run(
+    run: Run, queries: np.ndarray, exact_ndcg: float, save_dir: Path | None = None
+) -> list[dict]:
     """Rows of `runs.csv` for one reproduced run; with `save_dir`, also its indexes and the
     query vectors of the latency users."""
-    net = run.model.net
-    items = item_vectors(net)
-    queries = query_vectors(net, run.validation, run.max_len)
+    items = item_vectors(run.model.net)
     gap = check_scores(run, queries, items)
     indexes = {kind: build(kind, items) for kind in KINDS}
     rows = measure(indexes, queries, items, run.validation)
@@ -198,18 +215,36 @@ def _rows(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def _replace_csv(path: Path, rows: list[dict]) -> None:
+    """Write the whole file beside it, then put it in place: a stop leaves the old or the new."""
+    tmp = path.with_name(path.name + ".tmp")
+    write_csv(tmp, rows)
+    os.replace(tmp, path)
+
+
+def _run_id(run_dir: Path) -> str:
+    return RunConfig(**_json(run_dir / "config.json")).run_id
+
+
 def verify_runs(
     run_dirs: list[Path], data_dir: Path, committed_stats: Path, prepared_stats: Path, out: Path
 ) -> list[dict]:
+    """Verify each run not yet in `out`, writing `out` after every run; returns the records of
+    `out` that did not pass."""
     committed, prepared = fingerprints(committed_stats), fingerprints(prepared_stats)
-    records = []
+    records = _rows(out)
+    done = {r["run_id"] for r in records}
     for run_dir in run_dirs:
+        run_id = _run_id(run_dir)
+        if run_id in done:
+            continue
         try:
-            records.append(verify(load(run_dir, data_dir), committed, prepared))
+            record, _ = verify(load(run_dir, data_dir), committed, prepared)
         except ReproductionError as e:
-            records.append({"run_id": run_dir.name, "passed": False, "error": str(e)})
-    write_csv(out, records)
-    return [r for r in records if not r["passed"]]
+            record = {"run_id": run_id, "passed": False, "error": str(e)}
+        records.append(record)
+        _replace_csv(out, records)
+    return [r for r in records if str(r["passed"]) != "True"]
 
 
 def measure_runs(
@@ -225,14 +260,18 @@ def measure_runs(
     resumes. A run that does not reproduce stops the command before it is measured."""
     committed, prepared = fingerprints(committed_stats), fingerprints(prepared_stats)
     rows = _rows(out)
-    done = {r["run_id"] for r in rows}
+    done = Counter(r["run_id"] for r in rows)
+    items = {r["run_id"]: int(r["items"]) for r in rows}
+    for run_id, n in done.items():  # a run counts as done only with a row for every point
+        if n != len(search_points(items[run_id])):
+            raise ValueError(f"{out} holds {n} rows of {run_id}, expected one per search point")
     for run_dir in run_dirs:
-        if RunConfig(**_json(run_dir / "config.json")).run_id in done:
+        if _run_id(run_dir) in done:
             continue
         run = load(run_dir, data_dir)
-        record = verify(run, committed, prepared)
+        record, queries = verify(run, committed, prepared)
         if not record["passed"]:
             raise ReproductionError(f"{run.cfg.run_id} does not reproduce: {record}")
-        rows += measure_run(run, record["validation_ndcg@10"], save_dir)
-        write_csv(out, rows)
+        rows += measure_run(run, queries, record["validation_ndcg@10"], save_dir)
+        _replace_csv(out, rows)
         log(f"[rq4] {run.cfg.run_id}: measured")
