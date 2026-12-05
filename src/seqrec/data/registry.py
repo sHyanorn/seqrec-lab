@@ -55,7 +55,8 @@ DATASETS: dict[str, DatasetSpec] = {
             "rating_only/Toys_and_Games.csv.gz",
             "Toys_and_Games.csv.gz",
             50,
-            None,  # the source states no checksum: recorded at the first download, pinned in D086
+            # The source states no checksum: recorded at the first download, pinned in D086.
+            "170fc8a18797c6091cf1b07bb3d97c13c94bfa030cf76c430bb8cac0dfb47a9f",
             extension=True,
         ),
     )
