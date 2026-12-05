@@ -29,4 +29,3 @@ steam,sasrec-bce,SASRec,0.0506,0.05846674892782376,context,[5],arXiv 2309.07602v
 steam,sasrec-ce,SASRec+ (our),0.0641,0.07393531856508487,context,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,13044,none (full softmax),not stated
 steam,sasrec-ss,SASRec+ 3000 (our),0.0652,0.07257856191166376,context,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,13044,3000,not stated
 ml-1m,sasrec-ss,SASRec (2023),0.1603,0.18342747372686657,context,HSTU,arXiv 2402.17152v3,Table 4,not stated,not stated,not stated,128,not stated
-ml-1m,sasrec-ss,SASRec+SS,0.168,0.18342747372686657,context,eSASRec,arXiv 2508.06450v1,Table 5,not stated,not stated,not stated,not stated,not stated

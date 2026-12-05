@@ -5,8 +5,9 @@ A generated block is every line between `<!-- BEGIN generated:<name> -->` and
 `<!-- END generated:<name> -->`. `seqrec report` rewrites each block, and each figure's data file
 in results/report/, from the committed CSVs, then renders each figure as SVG from its data
 file. `seqrec report --check` writes nothing, prints a diff for every block or data file that
-differs and exits with status 1 (the --check of cog, cogapp 3.6.1, MIT). CI runs the check;
-it compares the figure data byte for byte and renders the figures without comparing them.
+differs and exits with status 1 (modelled on cog's --check, cogapp 3.6.1, MIT). CI runs the
+check; it compares the figure data as text, line endings normalised, and renders the figures
+without comparing them.
 """
 
 from __future__ import annotations
@@ -222,7 +223,9 @@ def blocks(r: Results) -> dict[str, Callable[[], str]]:
 
 
 def figure_data(r: Results) -> dict[str, list[dict]]:
-    """Per figure, the rows it is drawn from."""
+    """Per figure, the rows it is drawn from. Values are copied as the committed files print
+    them, so the data do not depend on the platform's math library; the figures take the
+    exponential."""
     differences = []
     for t in r.tests:
         if t["variant"] == "primary" and t["family"] in ("F1", "F2"):
@@ -231,9 +234,8 @@ def figure_data(r: Results) -> dict[str, list[dict]]:
                 continue  # gSASRec against SASRec-CE is in both families
             differences.append({
                 "dataset": t["dataset"], "a": t["a"], "b": t["b"], "family": t["family"],
-                "relative": math.expm1(float(t["estimate"])),
-                "relative_low": math.expm1(float(t["low"])),
-                "relative_high": math.expm1(float(t["high"])), "status": t["status"],
+                "estimate": t["estimate"], "low": t["low"], "high": t["high"],
+                "status": t["status"],
             })  # fmt: skip
     targets = {t["dataset"]: float(t["target_ndcg@10"]) for t in r.times}
     curves, seeds = [], []
@@ -242,7 +244,7 @@ def figure_data(r: Results) -> dict[str, list[dict]]:
             if (x["split"], x["shuffle"], x["tag"], x["status"]) != ("loo", "none", "", "tested"):
                 continue
             seeds.append({"dataset": d, "arm": x["arm"], "seed": int(x["seed"]),
-                          "test_ndcg@10": float(x["test_ndcg@10"])})  # fmt: skip
+                          "test_ndcg@10": x["test_ndcg@10"]})  # fmt: skip
             if x["arm"] in H2A_ARMS and int(x["seed"]) in H2A_SEEDS:
                 for train_s, ndcg in json.loads(x["validation_records"]):
                     curves.append({"dataset": d, "arm": x["arm"], "seed": int(x["seed"]),
@@ -345,8 +347,7 @@ def render(data_dir: Path, out_dir: Path) -> list[Path]:
             if not found:
                 continue
             x = found[0]
-            mid, lo, hi = (100 * float(x[k]) for k in ("relative", "relative_low",
-                                                        "relative_high"))  # fmt: skip
+            mid, lo, hi = (100 * math.expm1(float(x[k])) for k in ("estimate", "low", "high"))
             ax.errorbar(mid, y, xerr=[[mid - lo], [hi - mid]], fmt="o", color="black",
                         markersize=3, capsize=2)  # fmt: skip
         ax.axvspan(-100 * SESOI, 100 * SESOI, color="0.85")

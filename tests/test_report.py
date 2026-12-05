@@ -51,7 +51,7 @@ def test_a_changed_figure_value_fails_the_check(copy, capsys):
     data = copy / "results" / "report" / "differences.csv"
     lines = data.read_text(encoding="utf-8").splitlines(keepends=True)
     cells = lines[1].split(",")
-    cells[4] = repr(float(cells[4]) + 1e-12)  # relative
+    cells[4] = repr(float(cells[4]) + 1e-12)  # estimate
     data.write_text("".join([lines[0], ",".join(cells), *lines[2:]]), encoding="utf-8")
     assert cli_main(["report", "--check", "--root", str(copy)]) == 1
     assert "results/report/differences.csv (generated)" in capsys.readouterr().err
@@ -131,3 +131,11 @@ def test_the_published_table_has_a_line_per_row():
     text = report.published_table(report.Results(REPO))
     assert text.count("\n") == 2 + len(report.read(PUBLISHED))
     assert "| Steam | BERT4Rec | BERT4Rec | 0.0746 | 0.0718 | context |" in text
+
+
+def test_every_block_renders_from_the_committed_results():
+    """Blocks no committed document uses yet are still built from the committed files, so a
+    change to those files cannot break them unseen."""
+    for name, generate in report.blocks(report.Results(REPO)).items():
+        text = generate()
+        assert text.startswith("|") and text.count("\n") >= 3, name
