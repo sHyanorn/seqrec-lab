@@ -105,10 +105,12 @@ def batch_of_tested_runs(root):
 
 def test_the_report_reads_the_tested_leave_one_out_runs_of_a_batch(tmp_path):
     """Every F1 and F2 difference of the dataset gets a row. A failed run and the runs on the
-    temporal split or with shuffled order stay out."""
+    temporal split or with shuffled order stay out. The temporal run has a seed of its own:
+    with seed 1, a bootstrap that let it in would overwrite it with the leave-one-out run of
+    seed 1, which sorts after it, and this test would not notice."""
     batch = batch_of_tested_runs(tmp_path)
     write_run(batch, A2, 3, [], state="failed")
-    write_run(batch, A2, 1, [5, 5, 5], split="gts")
+    write_run(batch, A2, 4, [5, 5, 5], split="gts")
     write_run(batch, A2, 1, [5, 5, 5], shuffle="train_eval")
     out = tmp_path / "bootstrap.csv"
     assert cli_main(["bootstrap", str(batch), "--out", str(out)]) == 0
