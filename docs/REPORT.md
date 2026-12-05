@@ -88,7 +88,7 @@ Every registered hypothesis and published gap, per dataset:
 | G3 | confirmed | not registered | reversed |
 <!-- END generated:conclusions -->
 
-"Not registered": METHODS 7.4 registers H1a and the BERT4Rec shuffle control on the two MovieLens datasets only, and METHODS 7.3 gives a published sign for a gap only where its sources report one. H1b holds on Video_Games and Steam. On MovieLens-1M its test of BERT4Rec against SASRec-BCE is not rejected; that comparison has a power of 0.005 at the SESOI, so this does not show the absence of a difference.
+"Not registered": METHODS 7.4 registers H1a and the BERT4Rec shuffle control on the two MovieLens datasets only, and METHODS 7.3 gives a published sign for a gap only where its sources report one. H1b holds on Video_Games and Steam. On MovieLens-1M its minimum-effect test of BERT4Rec against SASRec-BCE is not rejected (p = 0.0158 against a Holm threshold of 0.0125). METHODS 7.5 gives no power function for that test; the directional test of the same pair has a power of 0.005 at the SESOI, so the non-rejection does not show the absence of a difference.
 
 The tests of each dataset follow (families: F1 directional, F1-NI non-inferiority, F1-ME minimum effect, F5 equivalence of published gaps, F2 equivalence of objectives, F4 shuffled order; C1 marks an arm trained and evaluated on shuffled order).
 
