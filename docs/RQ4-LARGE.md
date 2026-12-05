@@ -63,7 +63,7 @@ For HNSW and for IVF-Flat, each at its primary point of section 4 (efSearch 16; 
 - **Holds** for that index when at least one pair's interval lies wholly above 0.02 or wholly below −0.02 (lower end > 0.02, or upper end < −0.02).
 - **Does not hold** when all 6 pairs have an interval and each lies within [−0.02, 0.02] (lower end ≥ −0.02 and upper end ≤ 0.02).
 - **Not decided** otherwise: no interval lies wholly beyond ±0.02, and at least one pair has no interval or an interval that reaches past −0.02 or 0.02.
-- "Holds" is D084's "supported". D084 does not split the other cases; here they are "does not hold" and "not decided".
+- D084 defines the same three readings, "holds", "does not hold" and "not decided", with the same conditions, for the three studied datasets.
 - No multiplicity correction across the 12 intervals; all of it is exploratory (METHODS 10). The readings on this catalogue are reported beside those of the studied datasets and are not pooled with them.
 
 ## 6. What else is reported, and what does not count
