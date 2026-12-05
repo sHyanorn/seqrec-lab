@@ -86,3 +86,48 @@ def test_the_figures_render_from_their_data(tmp_path):
         text = path.read_text(encoding="utf-8")
         assert text.lstrip().startswith("<?xml") and "<dc:date>" not in text
 
+
+PUBLISHED = REPO / "results" / "data" / "published_quality.csv"
+OWN_ITEMS = {"ml-1m": 3416, "steam": 11961}
+
+
+def test_ours_is_the_committed_arm_mean():
+    """D082: `ours` is the arm's unrounded mean test NDCG@10 on leave-one-out with the order
+    kept, as `arms.csv` holds it."""
+    arms = {(a["dataset"], a["arm"]): a["test_ndcg@10_mean"]
+            for a in report.read(REPO / "results" / "analysis" / "arms.csv")
+            if (a["split"], a["shuffle"]) == ("loo", "none")}  # fmt: skip
+    rows = report.read(PUBLISHED)
+    assert rows
+    for p in rows:
+        assert p["ours"] == arms[p["dataset"], p["arm"]], (p["source"], p["model"])
+
+
+def test_each_published_row_follows_the_inclusion_rule():
+    """D082: the columns, the pinned versions and the role of every row."""
+    versions = {"[3]": "arXiv 2207.07483v1", "[4]": "arXiv 2308.07192v1",
+                "[5]": "arXiv 2309.07602v1", "HSTU": "arXiv 2402.17152v3",
+                "eSASRec": "arXiv 2508.06450v1"}  # fmt: skip
+    rows = report.read(PUBLISHED)
+    assert list(rows[0]) == [
+        "dataset", "arm", "model", "published", "ours", "role", "source", "version", "table",
+        "split", "history_masking", "items", "training_negatives", "seeds",
+    ]  # fmt: skip
+    keys = [(p["source"], p["dataset"], p["model"]) for p in rows]
+    assert len(keys) == len(set(keys))
+    for p in rows:
+        assert p["dataset"] in OWN_ITEMS and p["arm"] in report.ARM_NAMES, p
+        assert p["version"] == versions[p["source"]] and 0 < float(p["published"]) < 1, p
+        comparable = (
+            p["source"] not in ("HSTU", "eSASRec")
+            and p["split"] == "leave-one-out"
+            and p["items"] != "not stated"
+            and abs(int(p["items"]) / OWN_ITEMS[p["dataset"]] - 1) <= 0.01
+        )
+        assert p["role"] == ("comparable" if comparable else "context"), p
+
+
+def test_the_published_table_has_a_line_per_row():
+    text = report.published_table(report.Results(REPO))
+    assert text.count("\n") == 2 + len(report.read(PUBLISHED))
+    assert "| Steam | BERT4Rec | BERT4Rec | 0.0746 | 0.0718 | context |" in text

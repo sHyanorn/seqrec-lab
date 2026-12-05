@@ -1,0 +1,32 @@
+dataset,arm,model,published,ours,role,source,version,table,split,history_masking,items,training_negatives,seeds
+ml-1m,sasrec-bce,SASRec,0.1078,0.14248225895184038,comparable,[3],arXiv 2207.07483v1,Table 5a,leave-one-out,not stated,3416,not stated,not stated
+ml-1m,bert4rec,Original,0.0806,0.16108086590894694,comparable,[3],arXiv 2207.07483v1,Table 5a,leave-one-out,not stated,3416,not stated,not stated
+ml-1m,bert4rec,RecBole,0.0546,0.16108086590894694,comparable,[3],arXiv 2207.07483v1,Table 5a,leave-one-out,not stated,3416,not stated,not stated
+ml-1m,bert4rec,BERT4Rec-VAE,0.1314,0.16108086590894694,comparable,[3],arXiv 2207.07483v1,Table 5a,leave-one-out,not stated,3416,not stated,not stated
+ml-1m,bert4rec,Ours,0.1392,0.16108086590894694,comparable,[3],arXiv 2207.07483v1,Table 5a,leave-one-out,not stated,3416,not stated,not stated
+ml-1m,bert4rec,Ours (longer seq),0.1516,0.16108086590894694,comparable,[3],arXiv 2207.07483v1,Table 5a,leave-one-out,not stated,3416,not stated,not stated
+steam,sasrec-bce,SASRec,0.0482,0.05846674892782376,context,[3],arXiv 2207.07483v1,Table 5b,leave-one-out,not stated,13044,not stated,not stated
+steam,bert4rec,Original,0.0375,0.0718496050803374,context,[3],arXiv 2207.07483v1,Table 5b,leave-one-out,not stated,13044,not stated,not stated
+steam,bert4rec,RecBole,0.0377,0.0718496050803374,context,[3],arXiv 2207.07483v1,Table 5b,leave-one-out,not stated,13044,not stated,not stated
+steam,bert4rec,BERT4Rec-VAE,0.0526,0.0718496050803374,context,[3],arXiv 2207.07483v1,Table 5b,leave-one-out,not stated,13044,not stated,not stated
+steam,bert4rec,Ours,0.0734,0.0718496050803374,context,[3],arXiv 2207.07483v1,Table 5b,leave-one-out,not stated,13044,not stated,not stated
+ml-1m,mostpop,Popularity,0.017,0.018029715114141833,comparable,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,3416,N/A,not stated
+ml-1m,bert4rec,BERT4Rec,0.161,0.16108086590894694,comparable,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,3416,none (full softmax),not stated
+ml-1m,sasrec-ce,SASRec-Softmax,0.169,0.19132803314937413,comparable,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,3416,none (full softmax),not stated
+ml-1m,sasrec-bce,SASRec,0.131,0.14248225895184038,comparable,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,3416,1,not stated
+ml-1m,gsasrec,gSASRec,0.176,0.18355073949222422,comparable,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,3416,256,not stated
+steam,mostpop,Popularity,0.0268,0.026474971818119766,context,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,13044,N/A,not stated
+steam,bert4rec,BERT4Rec,0.0746,0.0718496050803374,context,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,13044,none (full softmax),not stated
+steam,sasrec-ce,SASRec-Softmax,0.0721,0.07393531856508487,context,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,13044,none (full softmax),not stated
+steam,sasrec-bce,SASRec,0.0581,0.05846674892782376,context,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,13044,1,not stated
+steam,gsasrec,gSASRec,0.0735,0.07296032290549131,context,[4],arXiv 2308.07192v1,Table 3,leave-one-out,not stated,13044,128,not stated
+ml-1m,bert4rec,BERT4Rec,0.1537,0.16108086590894694,comparable,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,3416,none (full softmax),not stated
+ml-1m,sasrec-bce,SASRec,0.1341,0.14248225895184038,comparable,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,3416,1,not stated
+ml-1m,sasrec-ce,SASRec+ (our),0.1821,0.19132803314937413,comparable,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,3416,none (full softmax),not stated
+ml-1m,sasrec-ss,SASRec+ 3000 (our),0.1857,0.18342747372686657,comparable,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,3416,3000,not stated
+steam,bert4rec,BERT4Rec,0.0662,0.0718496050803374,context,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,13044,none (full softmax),not stated
+steam,sasrec-bce,SASRec,0.0506,0.05846674892782376,context,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,13044,1,not stated
+steam,sasrec-ce,SASRec+ (our),0.0641,0.07393531856508487,context,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,13044,none (full softmax),not stated
+steam,sasrec-ss,SASRec+ 3000 (our),0.0652,0.07257856191166376,context,[5],arXiv 2309.07602v1,Table 2,leave-one-out,not stated,13044,3000,not stated
+ml-1m,sasrec-ss,SASRec (2023),0.1603,0.18342747372686657,context,HSTU,arXiv 2402.17152v3,Table 4,not stated,not stated,not stated,128,not stated
+ml-1m,sasrec-ss,SASRec+SS,0.168,0.18342747372686657,context,eSASRec,arXiv 2508.06450v1,Table 5,not stated,not stated,not stated,not stated,not stated

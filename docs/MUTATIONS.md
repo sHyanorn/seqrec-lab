@@ -65,3 +65,14 @@ Added in M4, with the timing and decision rules of RQ3 (`tests/test_rq3_mutation
 | A difference equal to the noise reported as a difference | `test_a_difference_equal_to_the_noise_reported` | `check_noise_and_reading` |
 | Clock limit of 10% instead of 5% | `test_clock_limit_of_ten_percent` | `check_exclusion_rule` |
 | Power brake events ignored | `test_power_brake_events_ignored` | `check_exclusion_rule` |
+
+Added in S1, with the checks of the committed results and the report (D081, D082). Each break was made once in a copy; `tests/test_report.py` keeps the edited block and the changed figure value as tests:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| A cell of `results/runs/overview.csv` changed | `tests/test_committed_results.py::test_the_run_summaries_follow_from_the_batch_files` | summaries rewritten from the batch files, byte for byte |
+| A bootstrap estimate shifted by 1e-6 | `tests/test_committed_results.py::test_each_bootstrap_table_agrees_with_the_tests_and_the_runs` | estimate against `tests.csv` within 1e-9 |
+| A number edited inside a generated block | `tests/test_report.py::test_an_edited_number_in_a_block_fails_the_check` | `seqrec report --check` |
+| A figure data value changed | `tests/test_report.py::test_a_changed_figure_value_fails_the_check` | `seqrec report --check` |
+| An "ours" cell of `published_quality.csv` changed | `tests/test_report.py::test_ours_is_the_committed_arm_mean` | `arms.csv`, unrounded |
+| A published row marked comparable with another catalogue size | `tests/test_report.py::test_each_published_row_follows_the_inclusion_rule` | the role rule of D082 |
