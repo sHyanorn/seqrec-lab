@@ -84,7 +84,7 @@ Before M3 tuning starts
 - [x] Two-level bootstrap of METHODS 7.6 per dataset, computed on the volume: code done (D056); MovieLens-1M done (`results/analysis/bootstrap-m3-final-ml-1m.csv`, D054); Video_Games done (`results/analysis/bootstrap-m3-final-video-games.csv`, D063); Steam done (`results/analysis/bootstrap-m3-final-steam.csv`, D069); MovieLens-20M dropped (D070)
 - [x] Leave-one-out rows compared with the source log (D060)
 - [x] Seed count checked against the committed estimate before a final test read (D064)
-- [ ] Silent-error review and whole-diff review
+- [x] Silent-error review and whole-diff review (D080)
 - [ ] RQ4 go or no-go (D015)
 
 ## M4 RQ3 efficiency (10 h / 15 h / 1 h)
@@ -105,6 +105,6 @@ Before M3 tuning starts
 ## M6 Analysis and report (12 h / 0 h / 0)
 
 - [ ] Statistical analysis exactly as in METHODS 7 to 10; deviations listed
-- [ ] Figures and tables
-- [ ] `docs/REPORT.md` and README
+- [ ] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082)
+- [ ] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082)
 - [ ] Final whole-repository review

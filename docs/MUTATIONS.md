@@ -76,3 +76,10 @@ Added in S1, with the checks of the committed results and the report (D081, D082
 | A figure data value changed | `tests/test_report.py::test_a_changed_figure_value_fails_the_check` | `seqrec report --check` |
 | An "ours" cell of `published_quality.csv` changed | `tests/test_report.py::test_ours_is_the_committed_arm_mean` | `arms.csv`, unrounded |
 | A published row marked comparable with another catalogue size | `tests/test_report.py::test_each_published_row_follows_the_inclusion_rule` | the role rule of D082 |
+
+Added in S1, with the M3 reviews (D080):
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| A final run whose test read did not complete left out of its arm in the bootstrap or the analysis | `tests/test_bootstrap.py::test_a_run_whose_read_did_not_complete_stops_the_bootstrap`, `tests/test_confirm.py::test_a_final_run_whose_read_did_not_complete_stops_the_analysis` | status `test_failed` stops both, as `trained` does |
+| Temporal-split runs taken into the bootstrap | `tests/test_bootstrap.py::test_the_report_reads_the_tested_leave_one_out_runs_of_a_batch` | the arm's run count: the temporal run has a seed the leave-one-out runs lack |

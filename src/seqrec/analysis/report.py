@@ -36,6 +36,7 @@ ARM_NAMES = {
 }  # fmt: skip
 NUMBER_WORDS = {5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
 NEURAL = (families.A1, families.A2, families.A3, families.A4, families.A5)
+FLOORS = ("mostpop", "transition")
 QUALITY_FAMILIES = ("F1", "F1-NI", "F1-ME", "F5", "F2", "F4")
 BLOCK = re.compile(
     r"^<!-- BEGIN generated:(?P<name>[a-z0-9-]+) -->\n(?P<body>.*?)"
@@ -90,6 +91,7 @@ class Results:
         self.conclusions = {(c["question"], c["dataset"]): c["result"]
                             for c in read(analysis / "conclusions.csv")}  # fmt: skip
         self.times = read(analysis / "times.csv")
+        self.arms = read(analysis / "arms.csv")
         self.overview = read(root / "results" / "runs" / "overview.csv")
         self.batches = {d: read(root / "results" / "runs" / f"m3-final-{d}.csv") for d in STUDIED}
         self.published = root / "results" / "data" / "published_quality.csv"
@@ -210,15 +212,81 @@ def published_table(r: Results) -> str:
     return table(header, rows)
 
 
+def arms_table(r: Results) -> str:
+    """Test NDCG@10 per arm on leave-one-out with the order kept: mean over seeds, with the
+    standard deviation in brackets when an arm has more than one run."""
+
+    def cell(a: str, d: str) -> str:
+        (x,) = [x for x in r.arms if (x["dataset"], x["split"], x["shuffle"], x["arm"])
+                == (d, "loo", "none", a)]  # fmt: skip
+        mean = f"{float(x['test_ndcg@10_mean']):.4f}"
+        sd = x["test_ndcg@10_sd"]
+        return f"{mean} ({float(sd):.4f})" if sd else mean
+
+    rows = [[ARM_NAMES[a], *(cell(a, d) for d in STUDIED)] for a in (*NEURAL, *FLOORS)]
+    return table(["Arm", *(DATASET_NAMES[d] for d in STUDIED)], rows)
+
+
+def seconds(value: str) -> str:
+    return "censored" if math.isinf(float(value)) else f"{float(value):.1f}"
+
+
+def times_table(r: Results) -> str:
+    """H2a's tests (family F6, primary): runs reaching the target and median times."""
+    targets = {t["dataset"]: float(t["target_ndcg@10"]) for t in r.times}
+
+    def reached(d: str, a: str) -> str:
+        mine = [t for t in r.times if (t["dataset"], t["arm"]) == (d, a)]
+        hits = sum(not math.isinf(float(t["time_to_target_s"])) for t in mine)
+        return f"{hits} of {len(mine)}"
+
+    rows = [
+        [f"{DATASET_NAMES[t['dataset']]} ({targets[t['dataset']]:.4f})", arm(t["a"]), arm(t["b"]),
+         f"{reached(t['dataset'], t['a'])}, {reached(t['dataset'], t['b'])}",
+         seconds(t["median_a"]), seconds(t["median_b"]), p_value(t["p"]), t["status"]]
+        for d in STUDIED
+        for t in r.tests if (t["variant"], t["family"], t["dataset"]) == ("primary", "F6", d)
+    ]  # fmt: skip
+    header = ["Dataset (target)", "A", "B", "Runs reaching the target, A and B",
+              "Median A (s)", "Median B (s)", "p", "Status"]  # fmt: skip
+    return table(header, rows)
+
+
+def robustness_table(r: Results, dataset: str) -> str:
+    """Each F1 and F2 comparison of the primary analysis beside its temporal-split and HR@10
+    repeats and its bootstrap interval (METHODS 7.6)."""
+    path = r.root / "results" / "analysis" / f"bootstrap-m3-final-{dataset}.csv"
+    boot = {(b["family"], b["a"], b["b"]): b for b in read(path)}
+
+    def cell(variant: str, t: dict) -> str:
+        x = r.test(variant, t["family"], dataset, t["a"], t["b"])
+        return f"{relative(x['estimate'])}, {x['status']}"
+
+    rows = []
+    for t in r.tests:
+        if (t["variant"], t["dataset"]) != ("primary", dataset) or t["family"] not in ("F1", "F2"):
+            continue
+        b = boot[t["family"], t["a"], t["b"]]
+        rows.append([t["family"], arm(t["a"]), arm(t["b"]), cell("primary", t),
+                     cell("temporal split", t), cell("HR@10", t),
+                     f"{relative(b['low'])} to {relative(b['high'])}"])  # fmt: skip
+    header = ["Family", "A", "B", "Primary", "Temporal split", "HR@10",
+              "Bootstrap, 95% interval"]  # fmt: skip
+    return table(header, rows)
+
+
 def blocks(r: Results) -> dict[str, Callable[[], str]]:
     out = {
         "results-table": lambda: results_table(r),
         "conclusions": lambda: conclusions_table(r),
         "runs": lambda: runs_table(r),
         "published": lambda: published_table(r),
+        "arms": lambda: arms_table(r),
+        "times": lambda: times_table(r),
     }
     for d in STUDIED:
         out[f"tests-{d}"] = lambda d=d: tests_table(r, d)
+        out[f"robustness-{d}"] = lambda d=d: robustness_table(r, d)
     return out
 
 
@@ -379,7 +447,7 @@ def render(data_dir: Path, out_dir: Path) -> list[Path]:
 
     rows = read(data_dir / "ndcg_per_seed.csv")
     fig, axes = plt.subplots(1, len(STUDIED), figsize=(10, 3.2))
-    order = [*NEURAL, "mostpop", "transition"]
+    order = [*NEURAL, *FLOORS]
     for ax, d in zip(axes, STUDIED, strict=True):
         mine = [x for x in rows if x["dataset"] == d]
         arms = [a for a in order if any(x["arm"] == a for x in mine)]

@@ -22,7 +22,7 @@ flowchart LR
 
 ## Results
 
-Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); every row but the first is the leave-one-out analysis. Differences are in mean log NDCG@10, shown as relative differences with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is a 2% relative difference.
+Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); the [report](docs/REPORT.md) adds figures, the published values and the limits. Every row but the first is the leave-one-out analysis. Differences are in mean log NDCG@10, shown as relative differences with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is a 2% relative difference.
 
 <!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
@@ -46,7 +46,7 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); e
 
 ## How it works
 
-M3, the RQ1 and RQ2 runs and their confirmatory analysis, is done except its silent-error and whole-diff reviews and the RQ4 go or no-go. For M4, RQ3 efficiency, the harness code and its decisions D071 to D079 are committed, and its timing sessions and the strict-fp32 quality runs of H3c are still to run ([tasks](docs/TASKS.md)). The [methods](docs/METHODS.md) were registered at commit 569676f, before any model code; section 9.4 was added in 50f0df7, and deviations are recorded in the [decisions](docs/DECISIONS.md). The arms are `sasrec-bce`, `sasrec-ce`, `sasrec-ss`, `gsasrec` and `bert4rec`, with `mostpop` and `transition` as floor baselines, tuned with equal budgets and evaluated by full ranking. Test data are read only by `seqrec test`, through a logged reader: once per final run, and, before M3, twice for each of four arms on MovieLens-1M for the anchor checks of METHODS 11.5 (D032, D048). `export` recounts the reads, lists any count that breaks the protocol (METHODS 11.6) and then exits with status 1.
+M3, the RQ1 and RQ2 runs and their confirmatory analysis, is done except the RQ4 go or no-go. For M4, RQ3 efficiency, the harness code and its decisions D071 to D079 are committed, and its timing sessions and the strict-fp32 quality runs of H3c are still to run ([tasks](docs/TASKS.md)). The [methods](docs/METHODS.md) were registered at commit 569676f, before any model code; section 9.4 was added in 50f0df7, and deviations are recorded in the [decisions](docs/DECISIONS.md). The arms are `sasrec-bce`, `sasrec-ce`, `sasrec-ss`, `gsasrec` and `bert4rec`, with `mostpop` and `transition` as floor baselines, tuned with equal budgets and evaluated by full ranking. Test data are read only by `seqrec test`, through a logged reader: once per final run, and, before M3, twice for each of four arms on MovieLens-1M for the anchor checks of METHODS 11.5 (D032, D048). `export` recounts the reads, lists any count that breaks the protocol (METHODS 11.6) and then exits with status 1.
 
 GPU runs happen on a rented machine through the manual `batch` workflow (D045, D046, D047). `scripts/cloud/` holds the machine's setup and `configs/cloud/pod.json` the request a batch's machine is created from. Exports are in `results/runs/`; those of the laptop used up to the M2 pilot are in `results/laptop/`. The [specification](docs/SPEC.md) and [tasks](docs/TASKS.md) give the scope and progress.
 
@@ -81,6 +81,7 @@ uv run seqrec budget results/runs/m2-pilot.csv   # GPU-hour projection (D034)
 
 - MovieLens-20M was dropped for cost before any tuning trial or final run on it (D070): RQ1 and RQ2 rest on three datasets, and H1a on MovieLens-1M alone.
 - Before the final runs, the anchor reads of METHODS 11.5 read the MovieLens-1M test targets twice for each of SASRec-CE, SASRec-BCE, BERT4Rec and gSASRec (D032).
+- On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated; the Steam reversals of the gaps against BERT4Rec depend on this one arm ([report](docs/REPORT.md#8-limits)).
 - Resampling seeds with replacement, with five to ten seeds per arm, understates the variation between runs (D056).
 - On small configurations, time to target mostly measures launch overhead (D048).
 - Peak memory and step time of plain against chunked cross-entropy are not reported yet.
