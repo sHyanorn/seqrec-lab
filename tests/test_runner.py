@@ -1643,6 +1643,25 @@ def test_the_cli_counts_the_laptop_exports_unless_told_otherwise(tmp_path):
     assert reads and set(reads.values()) == {1}
 
 
+def test_the_rq3_files_are_not_taken_for_exports_of_another_machine(tmp_path):
+    """The rq3 task pushes results/rq3/<session>/<pod>/ and `seqrec rq3 analyze` writes
+    results/rq3/analysis. Neither holds batch files: read as earlier exports, they would stop
+    every later run, tune, test and export job, and CI, for holding no exported run."""
+    import shutil
+    from pathlib import Path
+
+    from seqrec.runner.export import earlier_exports, read_batch_files, read_earlier_exports
+
+    laptop = tmp_path / "results" / "laptop"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "results/laptop", laptop)
+    for sub in ("h3/pod1", "analysis"):
+        (tmp_path / "results" / "rq3" / sub).mkdir(parents=True)
+        (tmp_path / "results" / "rq3" / sub / "x.csv").write_text("x\n1\n", encoding="utf-8")
+    found = earlier_exports(tmp_path / "results")
+    assert found == [laptop]
+    assert read_earlier_exports(found) == read_batch_files(laptop)
+
+
 def test_export_before_any_run_exists_writes_nothing_and_reports_nothing(tmp_path):
     """The workflow exports before a plan starts, on a new volume too."""
     out = tmp_path / "results"
