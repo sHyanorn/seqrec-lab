@@ -217,13 +217,17 @@ def analyze(
     five seeds; `clock` is the median SM clock that flags a run (`flagged`); `validation`
     holds, per dataset and arm, the values that estimate pooled, and gives each comparison
     with a power function its supplementary power (D055). A run that is trained and not
-    tested yet stops the analysis: it comes after the test reads. Runs that failed, or
-    diverged without a checkpoint (D031), stay out of the quality groups, which take tested
-    runs only; the time-to-target group is chosen by arm, seed and split, not by status. The
-    timing repeat is not run, and has no rows, for a dataset where every run of an arm is
-    flagged (D068); MovieLens-20M has no rows, and its final runs stop the analysis (D070).
-    Their comparisons count in Holm with p = 1, so every family keeps its registered size."""
-    waiting = [r for r in rows if not r["tag"] and r["status"] in ("trained", "unfinished")]
+    tested yet stops the analysis: it comes after the test reads. So does a run whose test
+    read did not complete: it cannot be read again, and D031 decides it by hand. Runs that
+    failed, or diverged without a checkpoint (D031), stay out of the quality groups, which
+    take tested runs only; the time-to-target group is chosen by arm, seed and split, not by
+    status. The timing repeat is not run, and has no rows, for a dataset where every run of
+    an arm is flagged (D068); MovieLens-20M has no rows, and its final runs stop the analysis
+    (D070). Their comparisons count in Holm with p = 1, so every family keeps its registered
+    size."""
+    waiting = [
+        r for r in rows if not r["tag"] and r["status"] in ("trained", "unfinished", "test_failed")
+    ]
     if waiting:
         raise ValueError(f"{waiting[0]['run_id']} is {waiting[0]['status']}, not tested")
     present = {r["dataset"] for r in rows}

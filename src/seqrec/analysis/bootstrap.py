@@ -65,13 +65,14 @@ def read_runs(batch_dir: Path) -> dict[tuple[str, str], np.ndarray]:
     """Per dataset and arm, each user's NDCG@10 in the tested final runs of a batch on
     leave-one-out with the order kept, one row per run in seed order. Every run of a dataset
     lists its test users in the order of the split (D051). As in the analysis, a run that is
-    trained and not tested yet stops the bootstrap, and runs that failed stay out."""
+    trained and not tested yet, or whose test read did not complete (D031), stops the
+    bootstrap, and runs that failed stay out."""
     found = defaultdict(dict)
     for path in sorted(batch_dir.glob("*/config.json")):
         row = run_row(path.parent)
         if (row["phase"], row["split"], row["shuffle"], row["tag"]) != ("final", "loo", "none", ""):
             continue
-        if row["status"] in ("trained", "unfinished"):
+        if row["status"] in ("trained", "unfinished", "test_failed"):
             raise ValueError(f"{row['run_id']} is {row['status']}, not tested")
         if row["status"] == "tested":
             with np.load(path.parent / "test_ranks.npz") as ranks:

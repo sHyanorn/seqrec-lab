@@ -338,6 +338,15 @@ def test_a_final_run_that_was_not_tested_yet_stops_the_analysis():
     assert (o.n_a, o.n_b) == (5, 4)
 
 
+def test_a_final_run_whose_read_did_not_complete_stops_the_analysis():
+    """Its read is recorded and cannot be made again; the case is decided by hand (D031),
+    not by leaving the run out of its arm."""
+    rows = final_rows()
+    rows[22]["status"] = "test_failed"  # BERT4Rec, leave-one-out, seed 3
+    with pytest.raises(ValueError, match="bert4rec-ml-1m-loo-s3 is test_failed"):
+        confirm.analyze(rows, {"ml-1m": SIGMA})
+
+
 def test_a_group_spread_over_two_pods_is_not_compared():
     rows = final_rows()
     rows[7]["pod"] = "pod2"  # one SASRec-CE run

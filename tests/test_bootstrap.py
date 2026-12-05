@@ -138,6 +138,20 @@ def test_a_trained_run_waiting_for_its_read_stops_the_bootstrap(tmp_path):
     assert not (tmp_path / "bootstrap.csv").exists()
 
 
+def test_a_run_whose_read_did_not_complete_stops_the_bootstrap(tmp_path):
+    """Its read is recorded and cannot be made again; the case is decided by hand (D031), and
+    the export of the batch stops on it. Left out here, the arm would lose a seed unseen."""
+    batch = batch_of_tested_runs(tmp_path)
+    write_run(batch, A5, 3, [], state="trained")
+    run_id = f"{A5}-ml-1m-loo-s3"
+    (batch / run_id / "test_access.jsonl").write_text(
+        f'{{"run_id": "{run_id}", "phase": "final"}}\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match=f"{run_id} is test_failed, not tested"):
+        bootstrap.report(batch, tmp_path / "bootstrap.csv", resamples=10)
+    assert not (tmp_path / "bootstrap.csv").exists()
+
+
 def test_a_batch_without_tested_runs_writes_nothing(tmp_path):
     for batch in (tmp_path / "missing", tmp_path / "runs"):
         (tmp_path / "runs").mkdir(exist_ok=True)
