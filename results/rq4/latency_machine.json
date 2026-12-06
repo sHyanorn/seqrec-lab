@@ -1,0 +1,12 @@
+{
+ "cpu": "Intel(R) Core(TM) Ultra 7 256V",
+ "cpus": 8,
+ "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+ "faiss": "1.16.1",
+ "faiss_compile_options": "OPTIMIZE DD AVX2 ",
+ "numpy": "2.5.4",
+ "single_threads": 1,
+ "batch_threads": 4,
+ "started_utc": "2026-12-06T12:50:02Z",
+ "finished_utc": "2026-12-06T12:59:51Z"
+}
