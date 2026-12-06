@@ -22,7 +22,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from seqrec.analysis import families
-from seqrec.analysis.rq4 import TABLES as RQ4_TABLES
 from seqrec.data.stats import _check_aggregate as check_aggregate
 from seqrec.runner.final_plan import H2A_ARMS, H2A_SEEDS
 
@@ -40,6 +39,7 @@ NEURAL = (families.A1, families.A2, families.A3, families.A4, families.A5)
 FLOORS = ("mostpop", "transition")
 QUALITY_FAMILIES = ("F1", "F1-NI", "F1-ME", "F5", "F2", "F4")
 RQ4_ARMS = (families.A1, families.A2, families.A3, families.A4)
+RQ4_TABLES = ("checks", "points", "intervals", "readings", "latency_summary")  # rq4.TABLES
 INDEX_NAMES = {"flat": "IndexFlatIP", "hnsw": "HNSW", "ivf": "IVF-Flat"}
 PARAM_NAMES = {"hnsw": "efSearch", "ivf": "nprobe"}
 BLOCK = re.compile(
@@ -102,8 +102,11 @@ class Results:
         rq4 = root / "results" / "rq4"
         self.rq4 = {name: read(rq4 / f"{name}.csv") for name in RQ4_TABLES}
         self.rq4_machine = json.loads((rq4 / "latency_machine.json").read_text(encoding="utf-8"))
-        self.rq4_post_hoc = [x for path in sorted((rq4 / "post-hoc").glob("*.json"))
-                             for x in json.loads(path.read_text(encoding="utf-8"))]  # fmt: skip
+        post_hoc = rq4 / "post-hoc"
+        self.rq4_diag, self.rq4_indep = (
+            [x for name in names for x in json.loads((post_hoc / name).read_text(encoding="utf-8"))]
+            for names in (("diag.json", "diag2.json"), ("indep1.json", "indep2.json"))
+        )
 
     def test(self, variant: str, family: str, dataset: str, a: str, b: str) -> dict:
         found = [t for t in self.tests if (t["variant"], t["family"], t["dataset"], t["a"], t["b"])
@@ -413,9 +416,12 @@ def listing(names: list[str]) -> str:
 def rq4_checks(r: Results) -> str:
     """The checks of D084 over the runs that count, and the runs left out."""
     checks = in_order(r.rq4["checks"])
-    left = [x["left_out"] for x in r.rq4["readings"] if x["left_out"]]
-    validation = listing([f"{small(c['largest_validation_difference'])} on "
-                          f"{DATASET_NAMES[c['dataset']]}" for c in checks])  # fmt: skip
+    left = sorted({run for x in r.rq4["readings"] for run in x["left_out"].split()})
+
+    def validation(c: dict) -> str:
+        v = small(c["largest_validation_difference"])
+        return f"{'' if v == '0' else 'at most '}{v} on {DATASET_NAMES[c['dataset']]}"
+
     flat = max(float(c["largest_flat_ndcg_difference"]) for c in checks)
     recall = min(float(c["flat_recall@10_min"]) for c in checks)
     gap = max(float(c["largest_score_gap"]) for c in checks)
@@ -423,17 +429,23 @@ def rq4_checks(r: Results) -> str:
     out = (
         f"{n} runs count. Each checkpoint hashes to its training record, the data and split "
         "fingerprints match, and validation NDCG@10 recomputed on CPU differs from the record by "
-        f"at most {validation} (`results/rq4/reproduction.csv`). On every run IndexFlatIP's "
-        f"NDCG@10 lies within {small(str(flat))} of the exact value and its recall@10 is at least "
-        f"{recall:.6f}; the query vectors give the model's own scores within {small(str(gap))} "
-        "of the largest score."
+        f"{listing([validation(c) for c in checks])} (`results/rq4/reproduction.csv`). On every "
+        f"run IndexFlatIP's NDCG@10 lies within {small(str(flat))} of the exact value and its "
+        f"recall@10 is at least {recall:.6f}. On the first 1,024 validation users of every run "
+        f"(D084), the query vectors give the model's own scores within {small(str(gap))} of the "
+        "largest absolute score, as a share of it."
     )
-    left_out = " ".join(sorted(set(" ".join(left).split())))
-    return out + (f" Left out: {left_out}." if left_out else " No run is left out.") + "\n"
+    return out + (f" Left out: {' '.join(left)}." if left else " No run is left out.") + "\n"
+
+
+def primary_param(r: Results, kind: str) -> int:
+    """The primary efSearch, or for IVF-Flat the one nprobe if all datasets share it."""
+    (param,) = {int(x["param"]) for x in r.rq4["readings"] if x["index"] == kind}
+    return param
 
 
 def rq4_summary(r: Results) -> str:
-    """RQ4's results in brief, as the README and the report open them."""
+    """RQ4's results in brief, as the report opens them."""
     at = [p for p in r.rq4["points"] if p["primary"] == "True"]
 
     def recall(kind: str) -> str:
@@ -471,11 +483,33 @@ def rq4_summary(r: Results) -> str:
     n = sum(int(c["runs"]) for c in r.rq4["checks"])
     return (
         f"On the item vectors of the {n} leave-one-out final runs of the four SASRec-backbone "
-        f"arms, HNSW at efSearch 16 finds {recall('hnsw')} of the exact top 10 (recall@10, arm "
-        f"means), and IVF-Flat at its primary nprobe {recall('ivf')}. Validation NDCG@10 "
-        f"changes by {delta('hnsw')} with HNSW and {delta('ivf')} with IVF-Flat. The "
-        f"exploratory hypothesis that recall@10 differs across objectives by more than 0.02 "
-        f"{readings}."
+        f"arms, HNSW at efSearch {primary_param(r, 'hnsw')} finds {recall('hnsw')} of the exact "
+        f"top 10 (recall@10, arm means), and IVF-Flat at its primary nprobe {recall('ivf')}. "
+        f"Validation NDCG@10 changes by {delta('hnsw')} with HNSW and {delta('ivf')} with "
+        "IVF-Flat. The exploratory hypothesis that recall@10 differs across objectives by more "
+        f"than 0.02 {readings}, each reading on its own."
+    )
+
+
+def rq4_readme(r: Results) -> str:
+    """RQ4's registered findings in brief, for the README."""
+
+    def recall(kind: str) -> str:
+        values = [float(p["recall@10_mean"]) for p in r.rq4["points"]
+                  if p["primary"] == "True" and p["index"] == kind]  # fmt: skip
+        return f"{min(values):.3f} to {max(values):.3f}"
+
+    readings = [x["reading"] for x in r.rq4["readings"]]
+    holds = readings.count("holds")
+    count = "all" if holds == len(readings) else f"{holds} of the"
+    n = sum(int(c["runs"]) for c in r.rq4["checks"])
+    return (
+        f"**RQ4, exploratory** (D083, D084). On the item vectors of the {n} leave-one-out final "
+        "runs of the SASRec-backbone arms, mean recall@10 at the primary points is "
+        f"{recall('hnsw')} with HNSW and {recall('ivf')} with IVF-Flat. The hypothesis that it "
+        f"differs across objectives by more than 0.02 holds in {count} "
+        f"{NUMBER_WORDS[len(readings)]} readings, one per dataset and index, between tuned "
+        "configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)).\n"
     )
 
 
@@ -488,83 +522,83 @@ def split_run(run_id: str) -> tuple[str, str]:
     raise ValueError(f"{run_id}: not a run of an RQ4 arm")
 
 
-class PostHoc:
-    """The post hoc check of gSASRec's HNSW recall (results/rq4/post-hoc/README.md)."""
+def span(values: list[float], fmt: str) -> str:
+    lo, hi = f"{min(values):{fmt}}", f"{max(values):{fmt}}"
+    return lo if lo == hi else f"{lo} to {hi}"
 
-    def __init__(self, r: Results):
-        rows = r.rq4_post_hoc
-        self.gsasrec = {split_run(x["run"])[1]: x for x in rows
-                        if split_run(x["run"])[0] == families.A4}  # fmt: skip
-        self.datasets = [d for d in STUDIED if d in self.gsasrec]
-        self.others = [x for x in rows if split_run(x["run"])[0] != families.A4]
 
-    def per_dataset(self, value: Callable[[dict], float], fmt: str) -> str:
-        return listing([f"{value(self.gsasrec[d]):{fmt}} on {DATASET_NAMES[d]}"
-                        for d in self.datasets])  # fmt: skip
-
-    def others_span(self, value: Callable[[dict], float], fmt: str) -> str:
-        values = [value(x) for x in self.others]
-        return f"{min(values):{fmt}} to {max(values):{fmt}}"
-
-    def reduced(self, x: dict) -> float:
-        return x["hnsw_l2_augmented_post_hoc"]["16"]["mean"]
+POST_HOC_FOCUS = ("video-games", "steam")  # where gSASRec's HNSW recall was asked about
+POST_HOC_IVF = "steam"  # where its IVF-Flat recall was asked about
 
 
 def rq4_post_hoc(r: Results) -> str:
-    """One paragraph, marked post hoc, from the files of results/rq4/post-hoc."""
-    p = PostHoc(r)
-    rows = r.rq4_post_hoc
-    (queries,) = {x["queries"] for x in rows}
-    seeds = sorted({x["run"].rsplit("-s", 1)[1] for x in rows})
-    efs = sorted({int(ef) for x in rows for ef in x["hnsw_ip"]})
-    same = min(x["hnsw_ip"][str(ef)]["rows_identical_to_saved"] for x in rows for ef in efs)
-    same_text = "every one" if same == 1 else f"{100 * same:.1f}%"
-    checked = {split_run(x["run"]) for x in rows}
-    scope = []
-    for d in STUDIED:
-        arms = [ARM_NAMES[a] for a in RQ4_ARMS if (a, d) in checked]
-        if arms:
-            which = "all four arms" if len(arms) == len(RQ4_ARMS) else listing(arms)
-            scope.append(f"{which} on {DATASET_NAMES[d]}")
-    ratio = "norm_of_mean_item_over_mean_norm"
+    """One paragraph, marked post hoc, from the files of results/rq4/post-hoc (README there)."""
+    indep, diag = r.rq4_indep, r.rq4_diag
+    a4, ef = families.A4, primary_param(r, "hnsw")
+    nprobe = {x["dataset"]: int(x["param"]) for x in r.rq4["readings"] if x["index"] == "ivf"}
+    seeds: dict[tuple[str, str], list[int]] = {}
+    for x in indep:
+        seeds.setdefault((x["arm"], x["dataset"]), []).append(int(x["run"].rsplit("-s", 1)[1]))
+    if set(seeds) != {(a, d) for a in RQ4_ARMS for d in STUDIED}:
+        raise ValueError("the independent check should cover every arm on every dataset")
+    common = sorted(set.intersection(*map(set, seeds.values())))
+    scope = f"seed {listing([str(s) for s in common])} of each arm on each dataset" + "".join(
+        f" and seeds {min(s)} to {max(s)} of {ARM_NAMES[a]} on {DATASET_NAMES[d]}"
+        for (a, d), s in seeds.items() if sorted(s) != common
+    )  # fmt: skip
+    (queries,) = {x["queries"] for x in [*indep, *diag]}
+    if not all(x["ckpt_equals_saved_flat"] and not x["ckpt_shifted_equals_saved_flat"]
+               for x in indep):  # fmt: skip
+        raise ValueError("a checkpoint's item table differs from its saved IndexFlatIP")
+    same_keys = [k for k in indep[0] if k.endswith("_same_rows")]
+    efs = [k.removeprefix("hnsw").removesuffix("_same_rows") for k in same_keys
+           if k.startswith("hnsw")]  # fmt: skip
+    same = min(x[k] for x in indep for k in x if k.endswith("_same_rows"))
+    same_text = "every query" if same == 1 else f"{100 * same:.1f}% of the queries"
 
-    def cosine(x: dict) -> float:
-        return x["cos_query_mean_item_dir"]["mean"]
+    def gsasrec(key: Callable[[dict], float], fmt: str) -> str:
+        def one(d: str) -> str:
+            values = [key(x) for x in indep if (x["arm"], x["dataset"]) == (a4, d)]
+            return f"{span(values, fmt)} on {DATASET_NAMES[d]}"
 
-    def top10(x: dict) -> float:
-        return x["ip_graph"]["in_degree_top10_mean"]
+        return listing([one(d) for d in POST_HOC_FOCUS])
 
+    def others(key: Callable[[dict], float], fmt: str, datasets=POST_HOC_FOCUS) -> str:
+        return span([key(x) for x in indep if x["arm"] != a4 and x["dataset"] in datasets], fmt)
+
+    graph = {split_run(x["run"]): x["ip_graph"] for x in diag}
+    degree = [f"{graph[a4, d]['in_degree_top10_mean']:.1f} on {DATASET_NAMES[d]}"
+              for d in POST_HOC_FOCUS]  # fmt: skip
+    degree[0] = degree[0].replace(" on ", " in-links in the HNSW graph on ", 1)
+    degree_all = listing([f"{graph[a4, d]['in_degree_all_mean']:.1f}" for d in POST_HOC_FOCUS])
+    p = nprobe[POST_HOC_IVF]
+
+    def ivf(x: dict) -> float:
+        return x[f"ivf{p}_l2_reduction"]
+
+    ivf_g = span([ivf(x) for x in indep if (x["arm"], x["dataset"]) == (a4, POST_HOC_IVF)], ".3f")
     return (
-        f"**Post hoc check of gSASRec's HNSW recall.** Not registered: seed {listing(seeds)} of "
-        f"{' and of '.join(scope)}, {queries:,} validation query vectors of the latency measure "
-        "each (`results/rq4/post-hoc/`). "
-        f"Rebuilt as D084 builds it, each HNSW index returns the saved index's 10 items for "
-        f"{same_text} of these queries at efSearch {listing([str(e) for e in efs])}, so no build "
-        "or search error lies behind the low values. gSASRec's item vectors share a large common "
-        f"component: the norm of their mean is {p.per_dataset(lambda x: x[ratio], '.2f')} of "
-        f"the mean item norm, against {p.others_span(lambda x: x[ratio], '.2f')} for the other "
-        f"arms, and the queries point away from it (mean cosine {p.per_dataset(cosine, '.2f')}, "
-        f"against {p.others_span(cosine, '.2f')}). The items of gSASRec's exact top 10 have few "
-        f"in-links in the HNSW graph: {p.per_dataset(top10, '.1f')} on average, against "
-        f"{p.per_dataset(lambda x: x['ip_graph']['in_degree_all_mean'], '.1f')} over all items "
-        f"and {p.others_span(top10, '.1f')} for the other arms' top 10. After the standard "
-        "reduction of inner-product search to nearest-neighbour search, one added coordinate "
-        f"giving every item the same norm, HNSW at efSearch 16 finds "
-        f"{p.per_dataset(p.reduced, '.3f')} of gSASRec's exact top 10, against "
-        f"{p.others_span(p.reduced, '.3f')} for the other arms. This check does not explain "
-        "gSASRec's lower IVF-Flat recall on Steam.\n"
-    )
-
-
-def rq4_readme(r: Results) -> str:
-    p = PostHoc(r)
-    return (
-        f"**RQ4** (D083, D084). {rq4_summary(r)} A post hoc check found no build or search error "
-        "behind gSASRec's low HNSW recall; with item norms equalised by one added coordinate, "
-        f"HNSW finds {p.per_dataset(p.reduced, '.3f')} of its exact top 10. "
-        "The large-catalogue part on Toys_and_Games is "
-        "registered (D085) and has not run; details in the "
-        "[report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors).\n"
+        "Made after the results above were seen, this check decides nothing. It covers "
+        f"{scope}, with the {queries:,} validation query vectors of the latency measure per run "
+        f"(`results/rq4/post-hoc/`). On all {len(indep)} checkpoints, rows 1 to N of the output "
+        "table equal the vectors of the saved IndexFlatIP bit for bit, and HNSW and IVF-Flat "
+        f"indexes rebuilt from them as D084 builds them return the saved indexes' 10 items for "
+        f"{same_text} at efSearch {listing(efs)} and at the primary nprobe. With the items added "
+        f"in shuffled order, HNSW at efSearch {ef} still finds "
+        f"{gsasrec(lambda x: x[f'hnsw{ef}_permuted'], '.3f')} of gSASRec's exact top 10. On "
+        f"{listing([DATASET_NAMES[d] for d in POST_HOC_FOCUS])}, gSASRec's item vectors share a "
+        "large common component: the norm of their mean is "
+        f"{gsasrec(lambda x: x['mean_dir_ratio'], '.2f')} of the mean item norm, against "
+        f"{others(lambda x: x['mean_dir_ratio'], '.2f')} for the other arms, and the queries "
+        f"point away from it (mean cosine {gsasrec(lambda x: x['cos_q_mean'], '.2f')}, against "
+        f"{others(lambda x: x['cos_q_mean'], '.2f')} for the other arms). For seed 1, an item of "
+        f"gSASRec's exact top 10 has on average {listing(degree)}, against {degree_all} for all "
+        "items. After the standard reduction of inner-product search to nearest-neighbour "
+        "search, which adds one coordinate so that every item has the same norm, HNSW at "
+        f"efSearch {ef} finds {gsasrec(lambda x: x[f'hnsw{ef}_l2_reduction'], '.3f')} of "
+        f"gSASRec's exact top 10, against {others(lambda x: x[f'hnsw{ef}_l2_reduction'], '.3f')} "
+        f"for the other arms, and IVF-Flat at nprobe {p} on {DATASET_NAMES[POST_HOC_IVF]} finds "
+        f"{ivf_g}, against {others(ivf, '.3f', (POST_HOC_IVF,))}.\n"
     )
 
 

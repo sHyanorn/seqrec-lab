@@ -38,14 +38,13 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); t
 | H2b: BCE with one negative is worse than full cross-entropy by more than the SESOI | supported | supported | supported |
 <!-- END generated:results-table -->
 
-- On MovieLens-1M, every RQ1 conclusion carries the note that its test targets were read for anchor checks, and every directional and equivalence comparison is labelled underpowered.
-- On MovieLens-1M the published gaps of SASRec-CE over BERT4Rec and of gSASRec over BERT4Rec are confirmed; the gap of BERT4Rec over SASRec-BCE is inconclusive: neither its directional nor its equivalence test is rejected.
-- On Steam the published gap of BERT4Rec over SASRec-BCE is confirmed. The published gaps of gSASRec and of SASRec-CE against BERT4Rec are reversed: both are above BERT4Rec, where the published sign has BERT4Rec ahead.
+- On MovieLens-1M the published gap of BERT4Rec over SASRec-BCE is inconclusive: neither its directional nor its equivalence test is rejected.
+- On Steam the published gap of BERT4Rec over SASRec-BCE is confirmed.
 - H2a is decided on one kind of host, a Ryzen 9 7950X with 14 CPUs.
 - Holm's correction keeps the registered family sizes, and the tests of the dropped MovieLens-20M count as not rejected (D070). This decides H1b and the gap of BERT4Rec over SASRec-BCE on MovieLens-1M.
 
 <!-- BEGIN generated:rq4-readme -->
-**RQ4** (D083, D084). On the item vectors of the 84 leave-one-out final runs of the four SASRec-backbone arms, HNSW at efSearch 16 finds 0.039 (gSASRec on Steam) to 0.980 (SASRec-CE on MovieLens-1M) of the exact top 10 (recall@10, arm means), and IVF-Flat at its primary nprobe 0.731 (gSASRec on Steam) to 0.979 (SASRec-SS on Video_Games). Validation NDCG@10 changes by -0.0650 to -0.0001 with HNSW and -0.0330 to +0.0001 with IVF-Flat. The exploratory hypothesis that recall@10 differs across objectives by more than 0.02 holds for HNSW and IVF-Flat on all three datasets. A post hoc check found no build or search error behind gSASRec's low HNSW recall; with item norms equalised by one added coordinate, HNSW finds 0.937 on Video_Games and 0.934 on Steam of its exact top 10. The large-catalogue part on Toys_and_Games is registered (D085) and has not run; details in the [report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors).
+**RQ4, exploratory** (D083, D084). On the item vectors of the 84 leave-one-out final runs of the SASRec-backbone arms, mean recall@10 at the primary points is 0.039 to 0.980 with HNSW and 0.731 to 0.979 with IVF-Flat. The hypothesis that it differs across objectives by more than 0.02 holds in all six readings, one per dataset and index, between tuned configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)).
 <!-- END generated:rq4-readme -->
 
 ## How it works

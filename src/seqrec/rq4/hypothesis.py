@@ -28,14 +28,26 @@ def pairs(recall: Mapping[str, Sequence[float]], arms: Sequence[str] = ARMS) -> 
     return out
 
 
+def position(low: float | None, high: float | None, margin: float = MARGIN) -> str:
+    """Where one pair's interval lies against +-margin, unrounded: above (low > margin),
+    below (high < -margin), within (both ends in [-margin, margin]), crosses, or no interval."""
+    if low is None:
+        return "no interval"
+    if low > margin:
+        return "above"
+    if high < -margin:
+        return "below"
+    if low >= -margin and high <= margin:
+        return "within"
+    return "crosses"
+
+
 def reading(intervals: list[dict], margin: float = MARGIN) -> str:
     """Holds when an interval lies wholly beyond +-margin; does not hold when every pair has
-    an interval within [-margin, margin]; not decided otherwise. Values are not rounded."""
-    have = [p for p in intervals if p["low"] is not None]
-    if any(p["low"] > margin or p["high"] < -margin for p in have):
+    an interval within [-margin, margin]; not decided otherwise."""
+    where = {position(p["low"], p["high"], margin) for p in intervals}
+    if where & {"above", "below"}:
         return HOLDS
-    if len(have) == len(intervals) and all(
-        p["low"] >= -margin and p["high"] <= margin for p in have
-    ):
+    if where == {"within"}:
         return DOES_NOT_HOLD
     return NOT_DECIDED

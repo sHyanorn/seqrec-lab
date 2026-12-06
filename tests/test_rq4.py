@@ -258,6 +258,7 @@ def test_a_larger_k_does_not_widen_the_hnsw_search():
 
 def test_the_search_points_of_d084():
     assert [search.nlist_of(n) for n in (3416, 11961, 25612)] == [58, 109, 160]
+    assert (search.nlist_of(162035), search.primary_nprobe(162035)) == (403, 40)  # D086
     assert [search.primary_nprobe(n) for n in (3416, 11961, 25612)] == [6, 11, 16]
     ivf = {n: [p for k, p in search.search_points(n) if k == "ivf"] for n in (3416, 11961, 25612)}
     assert ivf == {

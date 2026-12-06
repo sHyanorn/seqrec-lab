@@ -16,7 +16,7 @@ import numpy as np
 
 from seqrec.analysis.families import STUDIED
 from seqrec.data.stats import write_csv
-from seqrec.rq4.hypothesis import ARMS, MARGIN, pairs, reading
+from seqrec.rq4.hypothesis import ARMS, pairs, position, reading
 from seqrec.rq4.latency import MEASURES
 from seqrec.rq4.runs import FLAT_TOLERANCE, SCORE_TOLERANCE
 from seqrec.rq4.search import KINDS, primary_point, search_points
@@ -47,6 +47,11 @@ def counted(rows: list[dict], reproduction: list[dict], expected: dict) -> tuple
     passed = {r["run_id"] for r in reproduction if r["passed"] == "True"}
     by_run: dict[str, list[dict]] = {}
     for r in rows:
+        if (r["primary"] == "True") != (
+            int(r["param"]) == primary_point(r["index"], int(r["items"]))
+        ):
+            raise ValueError(f"runs.csv marks {r['run_id']} {r['index']} {r['param']} primary "
+                             f"{r['primary']}, against the primary points of D084")  # fmt: skip
         by_run.setdefault(r["run_id"], []).append(r)
     unknown = set(by_run) - set(expected)
     if unknown:
@@ -124,26 +129,14 @@ def points(rows: list[dict], good: set) -> list[dict]:
     return out
 
 
-def position(low: float | None, high: float | None, margin: float = MARGIN) -> str:
-    """Where a pair's interval lies against +-margin, unrounded, as the readings use it."""
-    if low is None:
-        return "no interval"
-    if low > margin:
-        return "above"
-    if high < -margin:
-        return "below"
-    if low >= -margin and high <= margin:
-        return "within"
-    return "crosses"
-
-
 def hypothesis(rows: list[dict], good: set, left_out: dict[str, list]) -> tuple[list, list]:
     """The intervals of the 6 pairs and the reading, per dataset and index at its primary
     point (D084); `left_out` names each dataset's runs that do not count."""
     intervals, readings = [], []
     for d in STUDIED:
         for kind in ("hnsw", "ivf"):
-            mine = [r for r in rows if (r["dataset"], r["index"], r["primary"]) == (d, kind, "True")
+            mine = [r for r in rows if (r["dataset"], r["index"]) == (d, kind)
+                    and int(r["param"]) == primary_point(kind, int(r["items"]))
                     and r["run_id"] in good]  # fmt: skip
             (param,) = {int(r["param"]) for r in mine}
             recall = {a: [float(r["recall@10"]) for r in mine if r["arm"] == a] for a in ARMS}

@@ -294,11 +294,11 @@ Each F1 and F2 comparison beside its temporal-split and HR@10 repeats and its bo
 RQ4 asks whether approximate nearest-neighbour search finds the exact top 10 equally well on the item vectors that each objective trains (METHODS 10). Its first part (D083) reuses the leave-one-out final runs of SASRec-BCE, SASRec-CE, SASRec-SS and gSASRec on the three studied datasets, without new training and on CPU, under the protocol of D084, committed before any checkpoint was opened. The item vectors are the rows of each run's output table; a user's query is the hidden state at the last position of the validation input, the vector the model scores items with. Each run gets three faiss 1.16.1 indexes with inner product: exact search (IndexFlatIP), HNSW (M 32, efConstruction 40) and IVF-Flat (nlist = round(√N): 58 on MovieLens-1M, 160 on Video_Games, 109 on Steam). recall@10 is the share of an index's top 10 whose exact score reaches the tenth highest exact score, without history masking. ΔNDCG@10 is the index's validation NDCG@10, history masked as in METHODS 6, minus the exact value. The primary points are efSearch 16 and nprobe = round(nlist / 10): 6, 16 and 11. Only validation queries and targets are used; the test split is not opened. All of RQ4 is exploratory and enters no family or conclusion of RQ1 or RQ2.
 
 <!-- BEGIN generated:rq4-summary -->
-On the item vectors of the 84 leave-one-out final runs of the four SASRec-backbone arms, HNSW at efSearch 16 finds 0.039 (gSASRec on Steam) to 0.980 (SASRec-CE on MovieLens-1M) of the exact top 10 (recall@10, arm means), and IVF-Flat at its primary nprobe 0.731 (gSASRec on Steam) to 0.979 (SASRec-SS on Video_Games). Validation NDCG@10 changes by -0.0650 to -0.0001 with HNSW and -0.0330 to +0.0001 with IVF-Flat. The exploratory hypothesis that recall@10 differs across objectives by more than 0.02 holds for HNSW and IVF-Flat on all three datasets.
+On the item vectors of the 84 leave-one-out final runs of the four SASRec-backbone arms, HNSW at efSearch 16 finds 0.039 (gSASRec on Steam) to 0.980 (SASRec-CE on MovieLens-1M) of the exact top 10 (recall@10, arm means), and IVF-Flat at its primary nprobe 0.731 (gSASRec on Steam) to 0.979 (SASRec-SS on Video_Games). Validation NDCG@10 changes by -0.0650 to -0.0001 with HNSW and -0.0330 to +0.0001 with IVF-Flat. The exploratory hypothesis that recall@10 differs across objectives by more than 0.02 holds for HNSW and IVF-Flat on all three datasets, each reading on its own.
 <!-- END generated:rq4-summary -->
 
 <!-- BEGIN generated:rq4-checks -->
-84 runs count. Each checkpoint hashes to its training record, the data and split fingerprints match, and validation NDCG@10 recomputed on CPU differs from the record by at most 0 on MovieLens-1M, 3.1e-06 on Video_Games and 2.5e-07 on Steam (`results/rq4/reproduction.csv`). On every run IndexFlatIP's NDCG@10 lies within 3.1e-06 of the exact value and its recall@10 is at least 0.999983; the query vectors give the model's own scores within 6.9e-07 of the largest score. No run is left out.
+84 runs count. Each checkpoint hashes to its training record, the data and split fingerprints match, and validation NDCG@10 recomputed on CPU differs from the record by 0 on MovieLens-1M, at most 3.1e-06 on Video_Games and at most 2.5e-07 on Steam (`results/rq4/reproduction.csv`). On every run IndexFlatIP's NDCG@10 lies within 3.1e-06 of the exact value and its recall@10 is at least 0.999983. On the first 1,024 validation users of every run (D084), the query vectors give the model's own scores within 6.9e-07 of the largest absolute score, as a share of it. No run is left out.
 <!-- END generated:rq4-checks -->
 
 ### Recall@10 and ΔNDCG@10 at the primary points
@@ -378,10 +378,6 @@ At fixed index parameters, recall@10 differs across training objectives by more 
 | Steam | IVF-Flat | SASRec-SS | gSASRec | 5, 5 | +0.2094 (+0.1926 to +0.2261) | above |
 <!-- END generated:rq4-intervals -->
 
-<!-- BEGIN generated:rq4-post-hoc -->
-**Post hoc check of gSASRec's HNSW recall.** Not registered: seed 1 of SASRec-CE and gSASRec on Video_Games and of all four arms on Steam, 27,856 validation query vectors of the latency measure each (`results/rq4/post-hoc/`). Rebuilt as D084 builds it, each HNSW index returns the saved index's 10 items for every one of these queries at efSearch 16, 64 and 256, so no build or search error lies behind the low values. gSASRec's item vectors share a large common component: the norm of their mean is 0.82 on Video_Games and 0.75 on Steam of the mean item norm, against 0.41 to 0.51 for the other arms, and the queries point away from it (mean cosine -0.51 on Video_Games and -0.51 on Steam, against -0.40 to -0.30). The items of gSASRec's exact top 10 have few in-links in the HNSW graph: 10.8 on Video_Games and 7.3 on Steam on average, against 40.5 on Video_Games and 40.7 on Steam over all items and 39.4 to 55.3 for the other arms' top 10. After the standard reduction of inner-product search to nearest-neighbour search, one added coordinate giving every item the same norm, HNSW at efSearch 16 finds 0.937 on Video_Games and 0.934 on Steam of gSASRec's exact top 10, against 0.924 to 0.961 for the other arms. This check does not explain gSASRec's lower IVF-Flat recall on Steam.
-<!-- END generated:rq4-post-hoc -->
-
 ### Every search point
 
 Recall@10 and ΔNDCG@10 at each point of the grid of D084, as the lowest and highest of the four arm means. A short list holds fewer than 10 items once the history is dropped.
@@ -430,7 +426,7 @@ Recall@10 and ΔNDCG@10 at each point of the grid of D084, as the lowest and hig
 
 ### Latency
 
-Descriptive (D084), measured in one exclusive slot on the laptop. Only faiss's search call is timed, on query vectors computed beforehand, for the unmasked top 10 at the primary points. Single queries: 2,000 fixed users per dataset, the first 200 untimed, then each of the 2,000 timed alone. Batches: 100 timed batches of 256 users. Each run's value is the median over three rounds. The table gives the median over the dataset's runs, the lowest and highest run in brackets, and the largest spread, (max − min) / median over rounds, of any run and measure.
+Descriptive (D084), measured in one exclusive slot on the laptop. Only faiss's search call is timed, on query vectors computed beforehand, for the unmasked top 10 at the primary points. Single queries: 2,000 fixed users per dataset, the first 200 untimed, then each of the 2,000 timed alone. Batches: one untimed batch, then 100 timed batches of 256 users. Each run's value is the median over three rounds. The table gives the median over the dataset's runs, the lowest and highest run in brackets, and the largest spread, (max − min) / median over rounds, of any run and measure.
 
 <!-- BEGIN generated:rq4-machine -->
 Machine: Intel(R) Core(TM) Ultra 7 256V, 8 CPUs, under WSL2; faiss 1.16.1 (OPTIMIZE DD AVX2), numpy 2.5.4; single queries on 1 thread, batches on 4 threads; measured from 2026-12-06T12:50:02Z to 2026-12-06T12:59:51Z.
@@ -449,6 +445,12 @@ Machine: Intel(R) Core(TM) Ultra 7 256V, 8 CPUs, under WSL2; faiss 1.16.1 (OPTIM
 | Steam | HNSW | efSearch 16 | 64 to 256 | 20 | 20.5 (11.0 to 27.3) | 33.0 (22.7 to 47.3) | 1.18 (0.70 to 1.73) | 73% |
 | Steam | IVF-Flat | nprobe 11 | 64 to 256 | 20 | 24.5 (14.4 to 28.9) | 35.1 (18.3 to 45.1) | 1.57 (0.91 to 2.06) | 94% |
 <!-- END generated:rq4-latency -->
+
+### Post hoc check of gSASRec's recall
+
+<!-- BEGIN generated:rq4-post-hoc -->
+Made after the results above were seen, this check decides nothing. It covers seed 1 of each arm on each dataset and seeds 1 to 5 of gSASRec on Steam, with the 27,856 validation query vectors of the latency measure per run (`results/rq4/post-hoc/`). On all 16 checkpoints, rows 1 to N of the output table equal the vectors of the saved IndexFlatIP bit for bit, and HNSW and IVF-Flat indexes rebuilt from them as D084 builds them return the saved indexes' 10 items for every query at efSearch 16, 64 and 256 and at the primary nprobe. With the items added in shuffled order, HNSW at efSearch 16 still finds 0.295 on Video_Games and 0.055 to 0.097 on Steam of gSASRec's exact top 10. On Video_Games and Steam, gSASRec's item vectors share a large common component: the norm of their mean is 0.82 on Video_Games and 0.72 to 0.75 on Steam of the mean item norm, against 0.33 to 0.51 for the other arms, and the queries point away from it (mean cosine -0.51 on Video_Games and -0.51 to -0.46 on Steam, against -0.48 to -0.28 for the other arms). For seed 1, an item of gSASRec's exact top 10 has on average 10.8 in-links in the HNSW graph on Video_Games and 7.3 on Steam, against 40.5 and 40.7 for all items. After the standard reduction of inner-product search to nearest-neighbour search, which adds one coordinate so that every item has the same norm, HNSW at efSearch 16 finds 0.937 on Video_Games and 0.906 to 0.934 on Steam of gSASRec's exact top 10, against 0.862 to 0.961 for the other arms, and IVF-Flat at nprobe 11 on Steam finds 0.981 to 0.985, against 0.982 to 0.985.
+<!-- END generated:rq4-post-hoc -->
 
 ## 9. Limits
 

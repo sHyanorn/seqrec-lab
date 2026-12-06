@@ -138,6 +138,15 @@ Added with RQ4's large catalogue (D085); tests in `tests/test_extension.py` unle
 | `rq4 analyze` without the check of the query vectors against `scores()` | `tests/test_rq4_analysis.py::test_a_run_that_fails_a_check_is_left_out_and_named` | the arm's run count and the run named as left out |
 | `rq4 analyze` counting a run with a search point missing | `tests/test_rq4_analysis.py::test_a_run_that_fails_a_check_is_left_out_and_named` | the arm's run count and the run named as left out |
 | RQ4 standard deviations with ddof 0 | `tests/test_rq4_analysis.py::test_the_rq4_tables_follow_from_the_committed_measures` | the committed tables, byte for byte |
-| An interval whose lower end equals +0.02 taken as wholly beyond | `tests/test_rq4_analysis.py::test_where_an_interval_lies_against_the_margin` | the position at the boundary |
+| An interval whose lower end equals +0.02 taken as wholly beyond, in `hypothesis.position`, from which `reading` follows | `tests/test_rq4_analysis.py::test_an_interval_that_touches_the_margin_decides_nothing` | the reading at the boundary |
 | Shuffled-order runs among the runs RQ4 expects | `tests/test_rq4_analysis.py::test_every_run_of_d084_counts` | 84 runs, none left out |
 | The RQ4 summary giving IVF-Flat's recall for HNSW | `tests/test_report.py::test_the_committed_blocks_and_figure_data_follow_from_the_committed_results` | `seqrec report --check` |
+| RQ4 arm means taken as medians | `tests/test_rq4_analysis.py::test_the_aggregation_and_the_readings_on_known_values` | the hand-computed mean |
+| The RQ4 hypothesis computed on the NDCG change | `tests/test_rq4_analysis.py::test_the_aggregation_and_the_readings_on_known_values` | the known readings |
+| An RQ4 pair's difference taken as b minus a | `tests/test_rq4_analysis.py::test_the_aggregation_and_the_readings_on_known_values` | the sign of the hand-computed difference |
+| Only each arm's first run aggregated | `tests/test_rq4_analysis.py::test_the_aggregation_and_the_readings_on_known_values` | the hand-computed mean |
+| Latency over rounds as a mean (`latency.summarize`) | `tests/test_rq4_analysis.py::test_the_latency_summaries_over_rounds_and_over_runs` | the median of three rounds |
+| Latency over runs as a mean (`latency_summary.csv`) | `tests/test_rq4_analysis.py::test_the_latency_summaries_over_rounds_and_over_runs` | the median of three runs |
+| nlist rounded down | `tests/test_rq4.py::test_the_search_points_of_d084` | 403 lists for 162,035 items |
+| A primary flag in runs.csv against D084 left unchecked | `tests/test_rq4_analysis.py::test_a_primary_flag_against_d084_stops_the_analysis` | the ValueError |
+| Left-out runs not named in the report | `tests/test_rq4_analysis.py::test_the_rq4_text_follows_other_readings_and_left_out_runs` | the named run |

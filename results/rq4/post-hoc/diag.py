@@ -1,4 +1,4 @@
-"""sr-diag: why gSASRec's HNSW recall@10 is low (read only from the saved RQ4 indexes).
+"""Why gSASRec's HNSW recall@10 is low (read only from the saved RQ4 indexes).
 
 Per run: item vectors from the saved IndexFlatIP, query vectors from the saved latency users
 (2,000 single + 101 x 256 batch rows, uniform draws over validation users). Exact scores =
