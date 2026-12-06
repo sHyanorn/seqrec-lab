@@ -25,7 +25,7 @@ A difference compares two arms' means over runs of log NDCG@10 on leave-one-out 
 
 ## 1. Question and position
 
-BERT4Rec [2] was reported to beat SASRec [1]. Later work traced most of that gap to SASRec's original objective, BCE with one sampled negative, and to training length: [3] reproduces BERT4Rec's quality only with much longer training, [4] attributes the gap to overconfidence under negative sampling, and [5] finds SASRec with full cross-entropy ahead of BERT4Rec on most datasets, Steam excepted. These studies mostly report single runs with unequal or unstated tuning budgets (SPEC 2). The direction of RQ1 and the ordering of RQ2 were therefore largely known; what this study adds is the size of each effect with run-to-run uncertainty, under equal tuning and the registered tests.
+BERT4Rec [2] was reported to beat SASRec [1]. Later work traced most of that gap to SASRec's original objective, BCE with one sampled negative, and to training length: with the original code, [3] reproduces BERT4Rec's reported quality only after training up to 30 times longer than its default configuration, and its own implementation reproduces it on 3 of 4 datasets with up to 95% less training time; [4] attributes the gap to overconfidence under negative sampling, and [5] finds SASRec with full cross-entropy ahead of BERT4Rec on most datasets, Steam excepted. These studies tune with unequal or unstated budgets and do not state how many training runs stand behind a reported Transformer result (SPEC 2). The direction of RQ1 and the ordering of RQ2 were therefore largely known; what this study adds is the size of each effect with run-to-run uncertainty, under equal tuning and the registered tests.
 
 ## 2. Methods and registration
 
