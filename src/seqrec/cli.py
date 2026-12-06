@@ -1,7 +1,7 @@
 """Command line: `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
 `seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec export`,
-`seqrec rq3 grid|run|analyze` and `seqrec rq4 verify|measure|latency`."""
+`seqrec rq3 grid|run|analyze` and `seqrec rq4 verify|measure|latency|analyze`."""
 
 from __future__ import annotations
 
@@ -212,6 +212,10 @@ def main(argv=None) -> int:
     lat.add_argument("--save-dir", type=Path, required=True)
     lat.add_argument("--out-dir", type=Path, required=True)
     lat.add_argument("--rounds", type=int, default=3)
+    rq4_an = rq4_sub.add_parser("analyze", help="the hypothesis and the tables of results/rq4")
+    rq4_an.add_argument("--rq4-dir", type=Path, default=Path("results/rq4"))
+    rq4_an.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
+    rq4_an.add_argument("--out-dir", type=Path, default=Path("results/rq4"))
 
     args = parser.parse_args(argv)
     if args.command == "rq3":
@@ -343,6 +347,11 @@ def _rq3(args) -> int:
 
 
 def _rq4(args) -> int:
+    if args.action == "analyze":
+        from seqrec.analysis.rq4 import analyze
+
+        print(analyze(args.rq4_dir, args.runs_dir, args.out_dir))
+        return 0
     if args.action == "latency":
         from seqrec.rq4.latency import run_latency
 

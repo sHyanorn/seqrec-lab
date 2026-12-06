@@ -1,0 +1,7 @@
+dataset,index,param,reading,runs,left_out
+ml-1m,hnsw,16,holds,10 10 10 10,
+ml-1m,ivf,6,holds,10 10 10 10,
+steam,hnsw,16,holds,5 5 5 5,
+steam,ivf,11,holds,5 5 5 5,
+video-games,hnsw,16,holds,6 6 6 6,
+video-games,ivf,16,holds,6 6 6 6,
