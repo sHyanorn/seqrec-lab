@@ -667,7 +667,13 @@ def figure_data(r: Results) -> dict[str, list[dict]]:
                                    "target_ndcg@10": targets[d]})  # fmt: skip
     seeds.sort(key=lambda s: (STUDIED.index(s["dataset"]), s["arm"], s["seed"]))
     curves.sort(key=lambda c: (STUDIED.index(c["dataset"]), c["arm"], c["seed"], c["train_s"]))
-    return {"differences": differences, "validation_curves": curves, "ndcg_per_seed": seeds}
+    recall = [{k: p[k] for k in ("dataset", "index", "param", "primary", "arm", "dim", "runs",
+                                 "recall@10_mean", "recall@10_sd")}
+              for p in r.rq4["points"] if p["index"] != "flat"]  # fmt: skip
+    recall.sort(key=lambda p: (STUDIED.index(p["dataset"]), p["index"],
+                               RQ4_ARMS.index(p["arm"]), int(p["param"])))  # fmt: skip
+    return {"differences": differences, "validation_curves": curves, "ndcg_per_seed": seeds,
+            "rq4_recall": recall}  # fmt: skip
 
 
 def csv_text(rows: list[dict], name: str) -> str:
@@ -814,4 +820,32 @@ def render(data_dir: Path, out_dir: Path, fmt: str = "svg") -> list[Path]:
         ax.set_title(DATASET_NAMES[d])
     axes[0].set_ylabel("test NDCG@10, one point per seed")
     save(fig, "ndcg_per_seed")
+
+    rows = read(data_dir / "rq4_recall.csv")
+    kinds = ("hnsw", "ivf")
+    fig, axes = plt.subplots(len(kinds), len(STUDIED), figsize=(10, 5.6), sharey=True)
+    colours = dict(zip(RQ4_ARMS, ("C0", "C1", "C2", "C3"), strict=True))
+    for row, kind in zip(axes, kinds, strict=True):
+        for ax, d in zip(row, STUDIED, strict=True):
+            mine = [x for x in rows if (x["dataset"], x["index"]) == (d, kind)]
+            for a in RQ4_ARMS:
+                points = [x for x in mine if x["arm"] == a]
+                ax.plot([int(x["param"]) for x in points],
+                        [float(x["recall@10_mean"]) for x in points], "o-", color=colours[a],
+                        markersize=3, linewidth=0.8,
+                        label=f"{ARM_NAMES[a]} (d {points[0]['dim']})")  # fmt: skip
+            (primary,) = {int(x["param"]) for x in mine if x["primary"] == "True"}
+            ax.axvline(primary, color="black", linestyle=":", linewidth=0.7)
+            ax.set_xscale("log", base=2)
+            ticks = sorted({v for v in (int(x["param"]) for x in mine) if v & (v - 1) == 0})
+            ax.set_xticks(ticks, [str(t) for t in ticks])
+            ax.minorticks_off()
+            ax.set_ylim(0, 1.02)
+            ax.set_xlabel(PARAM_NAMES[kind])
+            ax.set_title(f"{DATASET_NAMES[d]}, {INDEX_NAMES[kind]}")
+        row[0].set_ylabel("recall@10, mean over runs")
+    for ax in axes[-1]:  # IVF-Flat nears 1 at its largest nprobe, which leaves the corner free
+        ax.legend(frameon=False, fontsize=7, loc="lower right")
+    fig.tight_layout()
+    save(fig, "rq4_recall")
     return written

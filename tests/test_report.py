@@ -80,11 +80,26 @@ def test_a_block_without_its_end_or_without_a_generator_is_an_error():
 def test_the_figures_render_from_their_data(tmp_path):
     written = report.render(REPO / "results" / "report", tmp_path)
     assert sorted(p.name for p in written) == [
-        "differences.svg", "ndcg_per_seed.svg", "validation_curves.svg",
+        "differences.svg", "ndcg_per_seed.svg", "rq4_recall.svg", "validation_curves.svg",
     ]  # fmt: skip
     for path in written:
         text = path.read_text(encoding="utf-8")
         assert text.lstrip().startswith("<?xml") and "<dc:date>" not in text
+
+
+def test_the_recall_figure_draws_every_search_point_of_every_arm():
+    """F3 of the paper: recall@10 against efSearch and nprobe, one line per arm, from the arm
+    means of results/rq4/points.csv as printed, the exact search left out."""
+    data = report.figure_data(report.Results(REPO))["rq4_recall"]
+    points = report.read(REPO / "results" / "rq4" / "points.csv")
+    searched = {(p["dataset"], p["index"], p["param"], p["arm"]): p["recall@10_mean"]
+                for p in points if p["index"] != "flat"}  # fmt: skip
+    drawn = {(x["dataset"], x["index"], x["param"], x["arm"]): x["recall@10_mean"] for x in data}
+    assert len(data) == len(drawn) == len(searched) and drawn == searched
+    assert {x["arm"] for x in data} == set(report.RQ4_ARMS)
+    assert {(x["dataset"], x["index"]) for x in data if x["primary"] == "True"} == {
+        (d, k) for d in report.STUDIED for k in ("hnsw", "ivf")
+    }
 
 
 def test_the_figures_command_draws_the_same_figures_as_pdf(tmp_path):
