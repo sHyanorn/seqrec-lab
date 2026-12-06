@@ -20,6 +20,8 @@ flowchart LR
     data --> tune --> final --> test --> stats
 ```
 
+Write-up: [Paper, PDF, not peer-reviewed](paper/training-objectives.pdf) ([details](paper/README.md)).
+
 ## Results
 
 Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); the [report](docs/REPORT.md) adds figures, the published values and the limits. Every row but the first is the leave-one-out analysis. Differences are in mean log NDCG@10, shown as relative differences with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is a 2% relative difference.
