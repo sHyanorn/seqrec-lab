@@ -75,7 +75,10 @@ explicit = true
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["tests/reference"]  # vendored third-party code, kept verbatim
+extend-exclude = [
+    "tests/reference",  # vendored third-party code, kept verbatim
+    "results/rq4/post-hoc",  # the post hoc check as it was run
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

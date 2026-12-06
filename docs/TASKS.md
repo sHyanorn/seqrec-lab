@@ -85,7 +85,7 @@ Before M3 tuning starts
 - [x] Leave-one-out rows compared with the source log (D060)
 - [x] Seed count checked against the committed estimate before a final test read (D064)
 - [x] Silent-error review and whole-diff review (D080)
-- [ ] RQ4 go or no-go (D015)
+- [x] RQ4 go or no-go (D015): RQ4 runs in two parts (D083)
 
 ## M4 RQ3 efficiency (10 h / 15 h / 1 h)
 
@@ -97,14 +97,16 @@ Before M3 tuning starts
 
 ## M5 RQ4 retrieval, conditional (8 h / 15 h / 15 min)
 
-- [ ] Embedding export from final runs
-- [ ] faiss exact, HNSW and IVF indices with parameters fixed in advance
-- [ ] Recall@10 against exact search, NDCG@10 change, latency
+- [x] Embedding export from final runs: item and query vectors from the checkpoints of the 84 leave-one-out final runs of A1 to A4, each reproducing its training record (D084, `results/rq4/reproduction.csv`)
+- [x] faiss exact, HNSW and IVF indices with parameters fixed in advance (D084)
+- [x] Recall@10 against exact search, NDCG@10 change, latency (`results/rq4/`, `seqrec rq4 analyze`, REPORT section 8)
 - [ ] Silent-error review and whole-diff review
+- [x] Large-catalogue part registered on Toys_and_Games (D085), its statistics checked (D086)
+- [ ] Large-catalogue part: training and RQ4 on Toys_and_Games (not run)
 
 ## M6 Analysis and report (12 h / 0 h / 0)
 
 - [ ] Statistical analysis exactly as in METHODS 7 to 10; deviations listed
-- [ ] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082)
-- [ ] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082)
+- [ ] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082); RQ4's first part done (REPORT section 8)
+- [ ] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082); RQ4's first part done
 - [ ] Final whole-repository review

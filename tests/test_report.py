@@ -22,7 +22,7 @@ def copy(tmp_path):
         if (REPO / name).exists():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / name, tmp_path / name)
-    for name in ("analysis", "runs", "data", "report"):
+    for name in ("analysis", "runs", "data", "report", "rq4"):
         shutil.copytree(REPO / "results" / name, tmp_path / "results" / name)
     return tmp_path
 
@@ -136,6 +136,10 @@ def test_the_published_table_has_a_line_per_row():
 def test_every_block_renders_from_the_committed_results():
     """Blocks no committed document uses yet are still built from the committed files, so a
     change to those files cannot break them unseen."""
+    prose = {"rq4-readme", "rq4-summary", "rq4-checks", "rq4-machine", "rq4-post-hoc"}
     for name, generate in report.blocks(report.Results(REPO)).items():
         text = generate()
-        assert text.startswith("|") and text.count("\n") >= 3, name
+        if name in prose:
+            assert text.endswith(".\n") and text.count("\n") == 1, name
+        else:
+            assert text.startswith("|") and text.count("\n") >= 3, name

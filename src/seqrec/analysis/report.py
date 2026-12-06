@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from seqrec.analysis import families
+from seqrec.analysis.rq4 import TABLES as RQ4_TABLES
 from seqrec.data.stats import _check_aggregate as check_aggregate
 from seqrec.runner.final_plan import H2A_ARMS, H2A_SEEDS
 
@@ -38,6 +39,9 @@ NUMBER_WORDS = {5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten
 NEURAL = (families.A1, families.A2, families.A3, families.A4, families.A5)
 FLOORS = ("mostpop", "transition")
 QUALITY_FAMILIES = ("F1", "F1-NI", "F1-ME", "F5", "F2", "F4")
+RQ4_ARMS = (families.A1, families.A2, families.A3, families.A4)
+INDEX_NAMES = {"flat": "IndexFlatIP", "hnsw": "HNSW", "ivf": "IVF-Flat"}
+PARAM_NAMES = {"hnsw": "efSearch", "ivf": "nprobe"}
 BLOCK = re.compile(
     r"^<!-- BEGIN generated:(?P<name>[a-z0-9-]+) -->\n(?P<body>.*?)"
     r"^<!-- END generated:(?P=name) -->$",
@@ -95,6 +99,11 @@ class Results:
         self.overview = read(root / "results" / "runs" / "overview.csv")
         self.batches = {d: read(root / "results" / "runs" / f"m3-final-{d}.csv") for d in STUDIED}
         self.published = root / "results" / "data" / "published_quality.csv"
+        rq4 = root / "results" / "rq4"
+        self.rq4 = {name: read(rq4 / f"{name}.csv") for name in RQ4_TABLES}
+        self.rq4_machine = json.loads((rq4 / "latency_machine.json").read_text(encoding="utf-8"))
+        self.rq4_post_hoc = [x for path in sorted((rq4 / "post-hoc").glob("*.json"))
+                             for x in json.loads(path.read_text(encoding="utf-8"))]  # fmt: skip
 
     def test(self, variant: str, family: str, dataset: str, a: str, b: str) -> dict:
         found = [t for t in self.tests if (t["variant"], t["family"], t["dataset"], t["a"], t["b"])
@@ -275,6 +284,300 @@ def robustness_table(r: Results, dataset: str) -> str:
     return table(header, rows)
 
 
+def in_order(rows: list[dict]) -> list[dict]:
+    """Rows in the order of the report's columns, MovieLens-1M, Video_Games, Steam; the RQ4
+    tables follow `families.STUDIED`."""
+    return sorted(rows, key=lambda x: STUDIED.index(x["dataset"]))
+
+
+def signed(value: float) -> str:
+    """Four decimals with a sign; a value that rounds to zero is +0.0000, never -0.0000."""
+    return f"{round(value, 4) + 0.0:+.4f}"
+
+
+def mean_sd(mean: str, sd: str, with_sign: bool = False) -> str:
+    text = signed(float(mean)) if with_sign else f"{float(mean):.4f}"
+    return f"{text} ({float(sd):.4f})" if sd else text
+
+
+def rq4_primary_table(r: Results) -> str:
+    """Per dataset and arm at the primary points: recall@10 and the NDCG change, mean over
+    runs with the standard deviation in brackets, and the exact validation NDCG@10."""
+    at = {(p["dataset"], p["index"], p["arm"]): p for p in r.rq4["points"]
+          if p["primary"] == "True"}  # fmt: skip
+    rows = []
+    for d in STUDIED:
+        for a in RQ4_ARMS:
+            hnsw, ivf = at[d, "hnsw", a], at[d, "ivf", a]
+            rows.append([
+                DATASET_NAMES[d], ARM_NAMES[a], hnsw["dim"], hnsw["runs"],
+                mean_sd(hnsw["recall@10_mean"], hnsw["recall@10_sd"]),
+                mean_sd(ivf["recall@10_mean"], ivf["recall@10_sd"]),
+                mean_sd(hnsw["delta_ndcg@10_mean"], hnsw["delta_ndcg@10_sd"], with_sign=True),
+                mean_sd(ivf["delta_ndcg@10_mean"], ivf["delta_ndcg@10_sd"], with_sign=True),
+                f"{float(hnsw['exact_ndcg@10_mean']):.4f}",
+            ])  # fmt: skip
+    header = ["Dataset", "Arm", "d", "Runs", "Recall@10, HNSW", "Recall@10, IVF-Flat",
+              "ΔNDCG@10, HNSW", "ΔNDCG@10, IVF-Flat", "Exact validation NDCG@10"]  # fmt: skip
+    return table(header, rows)
+
+
+def rq4_readings_table(r: Results) -> str:
+    """The reading of the hypothesis per dataset and index, with how its six intervals lie."""
+    rows = []
+    for x in in_order(r.rq4["readings"]):
+        mine = [i for i in r.rq4["intervals"]
+                if (i["dataset"], i["index"]) == (x["dataset"], x["index"])]  # fmt: skip
+        count = {k: sum(i["position"] == k for i in mine)
+                 for k in ("above", "below", "within", "crosses", "no interval")}  # fmt: skip
+        rows.append([
+            DATASET_NAMES[x["dataset"]], INDEX_NAMES[x["index"]],
+            f"{PARAM_NAMES[x['index']]} {x['param']}", x["runs"].replace(" ", ", "),
+            str(count["above"] + count["below"]), str(count["within"]), str(count["crosses"]),
+            str(count["no interval"]), x["reading"], x["left_out"] or "none",
+        ])  # fmt: skip
+    header = ["Dataset", "Index", "Point", "Runs per arm", "Beyond ±0.02", "Within ±0.02",
+              "Crossing ±0.02", "No interval", "Reading", "Runs left out"]  # fmt: skip
+    return table(header, rows)
+
+
+def rq4_intervals_table(r: Results) -> str:
+    """Each pair's difference in mean recall@10 with its Welch 95% interval."""
+    rows = []
+    for i in in_order(r.rq4["intervals"]):
+        diff = (f"{signed(float(i['difference']))} ({signed(float(i['low']))} to "
+                f"{signed(float(i['high']))})" if i["low"] else "no interval")  # fmt: skip
+        rows.append([DATASET_NAMES[i["dataset"]], INDEX_NAMES[i["index"]], ARM_NAMES[i["arm_a"]],
+                     ARM_NAMES[i["arm_b"]], f"{i['n_a']}, {i['n_b']}", diff,
+                     i["position"]])  # fmt: skip
+    header = ["Dataset", "Index", "A", "B", "n", "A − B, recall@10 (95% interval)",
+              "Against ±0.02"]  # fmt: skip
+    return table(header, rows)
+
+
+def rq4_grid_table(r: Results) -> str:
+    """At every search point of HNSW and IVF-Flat: the lowest and highest arm mean of recall@10
+    and of the NDCG change, and the largest share of short lists in any run."""
+    groups: dict[tuple, list[dict]] = {}
+    for p in in_order(r.rq4["points"]):
+        if p["index"] != "flat":
+            groups.setdefault((p["dataset"], p["index"], int(p["param"])), []).append(p)
+    rows = []
+    for (d, kind, param), mine in groups.items():
+        recall = [float(p["recall@10_mean"]) for p in mine]
+        delta = [float(p["delta_ndcg@10_mean"]) for p in mine]
+        primary = " (primary)" if mine[0]["primary"] == "True" else ""
+        rows.append([
+            DATASET_NAMES[d], INDEX_NAMES[kind], f"{PARAM_NAMES[kind]} {param}{primary}",
+            f"{min(recall):.4f} to {max(recall):.4f}",
+            f"{signed(min(delta))} to {signed(max(delta))}",
+            f"{max(float(p['short_list_share_max']) for p in mine):.4f}",
+        ])  # fmt: skip
+    header = ["Dataset", "Index", "Point", "Recall@10, arm means", "ΔNDCG@10, arm means",
+              "Short lists, largest share"]  # fmt: skip
+    return table(header, rows)
+
+
+def rq4_latency_table(r: Results) -> str:
+    """Latency per dataset and index at its primary point: the median over the runs, with the
+    lowest and highest run in brackets, and the largest spread over rounds."""
+
+    def cell(x: dict, m: str, digits: int) -> str:
+        med, lo, hi = (float(x[f"{m}_{k}"]) for k in ("median", "min", "max"))
+        return f"{med:.{digits}f} ({lo:.{digits}f} to {hi:.{digits}f})"
+
+    rows = []
+    for x in in_order(r.rq4["latency_summary"]):
+        point = f"{PARAM_NAMES[x['index']]} {x['param']}" if x["index"] != "flat" else "exact"
+        dims = x["dim_min"] if x["dim_min"] == x["dim_max"] else f"{x['dim_min']} to {x['dim_max']}"
+        rows.append([
+            DATASET_NAMES[x["dataset"]], INDEX_NAMES[x["index"]], point, dims, x["runs"],
+            cell(x, "single_median_us", 1), cell(x, "single_p95_us", 1),
+            cell(x, "batch_median_ms", 2), f"{100 * float(x['largest_spread']):.0f}%",
+        ])  # fmt: skip
+    header = ["Dataset", "Index", "Point", "d", "Runs", "Single query, median (µs)",
+              "Single query, 95th percentile (µs)", "Batch of 256, median (ms)",
+              "Largest spread"]  # fmt: skip
+    return table(header, rows)
+
+
+def small(value: str) -> str:
+    v = float(value)
+    return "0" if v == 0 else f"{v:.1e}"
+
+
+def listing(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def rq4_checks(r: Results) -> str:
+    """The checks of D084 over the runs that count, and the runs left out."""
+    checks = in_order(r.rq4["checks"])
+    left = [x["left_out"] for x in r.rq4["readings"] if x["left_out"]]
+    validation = listing([f"{small(c['largest_validation_difference'])} on "
+                          f"{DATASET_NAMES[c['dataset']]}" for c in checks])  # fmt: skip
+    flat = max(float(c["largest_flat_ndcg_difference"]) for c in checks)
+    recall = min(float(c["flat_recall@10_min"]) for c in checks)
+    gap = max(float(c["largest_score_gap"]) for c in checks)
+    n = sum(int(c["runs"]) for c in checks)
+    out = (
+        f"{n} runs count. Each checkpoint hashes to its training record, the data and split "
+        "fingerprints match, and validation NDCG@10 recomputed on CPU differs from the record by "
+        f"at most {validation} (`results/rq4/reproduction.csv`). On every run IndexFlatIP's "
+        f"NDCG@10 lies within {small(str(flat))} of the exact value and its recall@10 is at least "
+        f"{recall:.6f}; the query vectors give the model's own scores within {small(str(gap))} "
+        "of the largest score."
+    )
+    left_out = " ".join(sorted(set(" ".join(left).split())))
+    return out + (f" Left out: {left_out}." if left_out else " No run is left out.") + "\n"
+
+
+def rq4_summary(r: Results) -> str:
+    """RQ4's results in brief, as the README and the report open them."""
+    at = [p for p in r.rq4["points"] if p["primary"] == "True"]
+
+    def recall(kind: str) -> str:
+        """The lowest and highest arm mean, each with its arm and dataset."""
+        mine = sorted(
+            (p for p in at if p["index"] == kind), key=lambda p: float(p["recall@10_mean"])
+        )
+        lo, hi = (f"{float(p['recall@10_mean']):.3f} ({ARM_NAMES[p['arm']]} on "
+                  f"{DATASET_NAMES[p['dataset']]})" for p in (mine[0], mine[-1]))  # fmt: skip
+        return f"{lo} to {hi}"
+
+    def delta(kind: str) -> str:
+        values = [float(p["delta_ndcg@10_mean"]) for p in at if p["index"] == kind]
+        return f"{signed(min(values))} to {signed(max(values))}"
+
+    groups: dict[str, list[tuple[str, str]]] = {}
+    for kind in ("hnsw", "ivf"):
+        for reading in ("holds", "does not hold", "not decided"):
+            found = [DATASET_NAMES[x["dataset"]] for x in in_order(r.rq4["readings"])
+                     if (x["index"], x["reading"]) == (kind, reading)]  # fmt: skip
+            if found:
+                where = "all three datasets" if len(found) == 3 else listing(found)
+                groups.setdefault(reading, []).append((INDEX_NAMES[kind], where))
+
+    def places(found: list[tuple[str, str]]) -> str:
+        if len({where for _, where in found}) == 1:
+            return f"{listing([index for index, _ in found])} on {found[0][1]}"
+        return listing([f"{index} on {where}" for index, where in found])
+
+    readings = "; ".join(
+        f"{'it ' if i else ''}{'is ' if reading == 'not decided' else ''}{reading} for "
+        f"{places(found)}"
+        for i, (reading, found) in enumerate(groups.items())
+    )
+    n = sum(int(c["runs"]) for c in r.rq4["checks"])
+    return (
+        f"On the item vectors of the {n} leave-one-out final runs of the four SASRec-backbone "
+        f"arms, HNSW at efSearch 16 finds {recall('hnsw')} of the exact top 10 (recall@10, arm "
+        f"means), and IVF-Flat at its primary nprobe {recall('ivf')}. Validation NDCG@10 "
+        f"changes by {delta('hnsw')} with HNSW and {delta('ivf')} with IVF-Flat. The "
+        f"exploratory hypothesis that recall@10 differs across objectives by more than 0.02 "
+        f"{readings}."
+    )
+
+
+def split_run(run_id: str) -> tuple[str, str]:
+    """(arm, dataset) of an RQ4 run id such as sasrec-ce-video-games-loo-s1."""
+    stem = run_id.rsplit("-loo-", 1)[0]
+    for a in RQ4_ARMS:
+        if stem.startswith(a + "-"):
+            return a, stem.removeprefix(a + "-")
+    raise ValueError(f"{run_id}: not a run of an RQ4 arm")
+
+
+class PostHoc:
+    """The post hoc check of gSASRec's HNSW recall (results/rq4/post-hoc/README.md)."""
+
+    def __init__(self, r: Results):
+        rows = r.rq4_post_hoc
+        self.gsasrec = {split_run(x["run"])[1]: x for x in rows
+                        if split_run(x["run"])[0] == families.A4}  # fmt: skip
+        self.datasets = [d for d in STUDIED if d in self.gsasrec]
+        self.others = [x for x in rows if split_run(x["run"])[0] != families.A4]
+
+    def per_dataset(self, value: Callable[[dict], float], fmt: str) -> str:
+        return listing([f"{value(self.gsasrec[d]):{fmt}} on {DATASET_NAMES[d]}"
+                        for d in self.datasets])  # fmt: skip
+
+    def others_span(self, value: Callable[[dict], float], fmt: str) -> str:
+        values = [value(x) for x in self.others]
+        return f"{min(values):{fmt}} to {max(values):{fmt}}"
+
+    def reduced(self, x: dict) -> float:
+        return x["hnsw_l2_augmented_post_hoc"]["16"]["mean"]
+
+
+def rq4_post_hoc(r: Results) -> str:
+    """One paragraph, marked post hoc, from the files of results/rq4/post-hoc."""
+    p = PostHoc(r)
+    rows = r.rq4_post_hoc
+    (queries,) = {x["queries"] for x in rows}
+    seeds = sorted({x["run"].rsplit("-s", 1)[1] for x in rows})
+    efs = sorted({int(ef) for x in rows for ef in x["hnsw_ip"]})
+    same = min(x["hnsw_ip"][str(ef)]["rows_identical_to_saved"] for x in rows for ef in efs)
+    same_text = "every one" if same == 1 else f"{100 * same:.1f}%"
+    checked = {split_run(x["run"]) for x in rows}
+    scope = []
+    for d in STUDIED:
+        arms = [ARM_NAMES[a] for a in RQ4_ARMS if (a, d) in checked]
+        if arms:
+            which = "all four arms" if len(arms) == len(RQ4_ARMS) else listing(arms)
+            scope.append(f"{which} on {DATASET_NAMES[d]}")
+    ratio = "norm_of_mean_item_over_mean_norm"
+
+    def cosine(x: dict) -> float:
+        return x["cos_query_mean_item_dir"]["mean"]
+
+    def top10(x: dict) -> float:
+        return x["ip_graph"]["in_degree_top10_mean"]
+
+    return (
+        f"**Post hoc check of gSASRec's HNSW recall.** Not registered: seed {listing(seeds)} of "
+        f"{' and of '.join(scope)}, {queries:,} validation query vectors of the latency measure "
+        "each (`results/rq4/post-hoc/`). "
+        f"Rebuilt as D084 builds it, each HNSW index returns the saved index's 10 items for "
+        f"{same_text} of these queries at efSearch {listing([str(e) for e in efs])}, so no build "
+        "or search error lies behind the low values. gSASRec's item vectors share a large common "
+        f"component: the norm of their mean is {p.per_dataset(lambda x: x[ratio], '.2f')} of "
+        f"the mean item norm, against {p.others_span(lambda x: x[ratio], '.2f')} for the other "
+        f"arms, and the queries point away from it (mean cosine {p.per_dataset(cosine, '.2f')}, "
+        f"against {p.others_span(cosine, '.2f')}). The items of gSASRec's exact top 10 have few "
+        f"in-links in the HNSW graph: {p.per_dataset(top10, '.1f')} on average, against "
+        f"{p.per_dataset(lambda x: x['ip_graph']['in_degree_all_mean'], '.1f')} over all items "
+        f"and {p.others_span(top10, '.1f')} for the other arms' top 10. After the standard "
+        "reduction of inner-product search to nearest-neighbour search, one added coordinate "
+        f"giving every item the same norm, HNSW at efSearch 16 finds "
+        f"{p.per_dataset(p.reduced, '.3f')} of gSASRec's exact top 10, against "
+        f"{p.others_span(p.reduced, '.3f')} for the other arms. This check does not explain "
+        "gSASRec's lower IVF-Flat recall on Steam.\n"
+    )
+
+
+def rq4_readme(r: Results) -> str:
+    p = PostHoc(r)
+    return (
+        f"**RQ4** (D083, D084). {rq4_summary(r)} A post hoc check found no build or search error "
+        "behind gSASRec's low HNSW recall; with item norms equalised by one added coordinate, "
+        f"HNSW finds {p.per_dataset(p.reduced, '.3f')} of its exact top 10. "
+        "The large-catalogue part on Toys_and_Games is "
+        "registered (D085) and has not run; details in the "
+        "[report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors).\n"
+    )
+
+
+def rq4_machine(r: Results) -> str:
+    m = r.rq4_machine
+    return (
+        f"Machine: {m['cpu']}, {m['cpus']} CPUs, under WSL2; faiss {m['faiss']} "
+        f"({m['faiss_compile_options'].strip()}), numpy {m['numpy']}; single queries on "
+        f"{m['single_threads']} thread, batches on {m['batch_threads']} threads; measured from "
+        f"{m['started_utc']} to {m['finished_utc']}.\n"
+    )
+
+
 def blocks(r: Results) -> dict[str, Callable[[], str]]:
     out = {
         "results-table": lambda: results_table(r),
@@ -283,6 +586,16 @@ def blocks(r: Results) -> dict[str, Callable[[], str]]:
         "published": lambda: published_table(r),
         "arms": lambda: arms_table(r),
         "times": lambda: times_table(r),
+        "rq4-readme": lambda: rq4_readme(r),
+        "rq4-summary": lambda: rq4_summary(r) + "\n",
+        "rq4-checks": lambda: rq4_checks(r),
+        "rq4-machine": lambda: rq4_machine(r),
+        "rq4-post-hoc": lambda: rq4_post_hoc(r),
+        "rq4-primary": lambda: rq4_primary_table(r),
+        "rq4-readings": lambda: rq4_readings_table(r),
+        "rq4-intervals": lambda: rq4_intervals_table(r),
+        "rq4-grid": lambda: rq4_grid_table(r),
+        "rq4-latency": lambda: rq4_latency_table(r),
     }
     for d in STUDIED:
         out[f"tests-{d}"] = lambda d=d: tests_table(r, d)

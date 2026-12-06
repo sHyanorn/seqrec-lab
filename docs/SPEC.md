@@ -37,7 +37,7 @@ Hypotheses and decision rules are stated in full in METHODS sections 7 to 10. SE
 - H3b: with full cross-entropy, at least 25.6k items, length 200 and dimension 64, output scoring plus loss takes more than half of the train step.
 - H3c: bf16 autocast gives at least 1.3x the training throughput of strict fp32 (TF32 off), and its test NDCG@10 is equivalent within SESOI.
 
-**RQ4 (conditional, decided at the end of M3, D015).** For item embeddings trained with each RQ2 objective, compare approximate nearest-neighbour search (faiss HNSW and IVF) with exact top-k on recall@10 relative to exact search, NDCG@10 loss and per-query latency. Exploratory hypothesis: at fixed index parameters, recall@10 differs across training objectives by more than 0.02.
+**RQ4 (D015; runs in two parts, D083).** For item embeddings trained with each RQ2 objective, compare approximate nearest-neighbour search (faiss HNSW and IVF) with exact top-k on recall@10 relative to exact search, NDCG@10 loss and per-query latency. Exploratory hypothesis: at fixed index parameters, recall@10 differs across training objectives by more than 0.02. The first part uses the final runs on the three studied datasets (D084); the second, on a larger catalogue, is registered in `docs/RQ4-LARGE.md` (D085).
 
 ## 4. Scope
 
@@ -67,7 +67,7 @@ Only download and preprocessing code is committed. Raw and processed data stay o
 | Amazon Reviews 2023, Video_Games [19] | Recent data, short sequences, largest catalogue in the core set | 94.8k users, 25.6k items, 815k (official 5-core) | No license stated; citation requested | Milliseconds |
 | MovieLens-20M [18] | Dropped for cost before any tuning trial or final run on it (D070); chosen for strong sequential structure [11] and the most interactions | 138,493 users, 18,345 items, 20M (5-core, [12]); [2] filters users only and keeps 26,744 items | Research use, no redistribution, citation required | Seconds |
 
-Statistics produced by our own preprocessing are compared with the published ones; any difference above 1% is explained in DECISIONS (D006). RQ4 needs a larger catalogue (candidates: Amazon Reviews 2023 Toys_and_Games, Yambda-50M); the choice is made with D015.
+Statistics produced by our own preprocessing are compared with the published ones; any difference above 1% is explained in DECISIONS (D006). RQ4's large-catalogue part uses Amazon Reviews 2023 Toys_and_Games, registered as an extension that has not run (D085).
 
 ## 6. Models, objectives and arms
 

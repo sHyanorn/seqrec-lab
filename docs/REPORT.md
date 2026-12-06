@@ -1,6 +1,6 @@
-# Report: RQ1 and RQ2
+# Report: RQ1, RQ2 and RQ4
 
-seqrec-lab compares SASRec trained with four objectives, BCE with one negative (SASRec-BCE), full softmax cross-entropy (SASRec-CE), sampled softmax (SASRec-SS) and gBCE (gSASRec), with BERT4Rec on MovieLens-1M, Video_Games and Steam. Every neural arm was tuned with the same trial budget, trained with five to ten seeds on a rented RTX 4090 and evaluated against the full catalogue. The methods were registered at commit 569676f, before any model was trained on real data (D014), and the tests below are the registered ones. This report covers RQ1, whether published quality gaps hold, and RQ2, what the training objectives cost. RQ3 and RQ4 are pending.
+seqrec-lab compares SASRec trained with four objectives, BCE with one negative (SASRec-BCE), full softmax cross-entropy (SASRec-CE), sampled softmax (SASRec-SS) and gBCE (gSASRec), with BERT4Rec on MovieLens-1M, Video_Games and Steam. Every neural arm was tuned with the same trial budget, trained with five to ten seeds on a rented RTX 4090 and evaluated against the full catalogue. The methods were registered at commit 569676f, before any model was trained on real data (D014), and the tests below are the registered ones. This report covers RQ1, whether published quality gaps hold, RQ2, what the training objectives cost, and the first part of RQ4, approximate search on the learned item vectors (section 8). RQ3 and the large-catalogue part of RQ4 are pending.
 
 <!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
@@ -289,7 +289,168 @@ Each F1 and F2 comparison beside its temporal-split and HR@10 repeats and its bo
 - **Bootstrap.** Every interval excludes zero and has the sign of its primary estimate. Resampling five to ten seeds with replacement understates the variation between runs (D056).
 - **Shuffled order (F4).** Shuffling the item order within each sequence, in training and evaluation, lowers SASRec-CE by more than the SESOI on every dataset and BERT4Rec on MovieLens-1M (tests above), so both models use the order.
 
-## 8. Limits
+## 8. RQ4: approximate search on the item vectors
+
+RQ4 asks whether approximate nearest-neighbour search finds the exact top 10 equally well on the item vectors that each objective trains (METHODS 10). Its first part (D083) reuses the leave-one-out final runs of SASRec-BCE, SASRec-CE, SASRec-SS and gSASRec on the three studied datasets, without new training and on CPU, under the protocol of D084, committed before any checkpoint was opened. The item vectors are the rows of each run's output table; a user's query is the hidden state at the last position of the validation input, the vector the model scores items with. Each run gets three faiss 1.16.1 indexes with inner product: exact search (IndexFlatIP), HNSW (M 32, efConstruction 40) and IVF-Flat (nlist = round(√N): 58 on MovieLens-1M, 160 on Video_Games, 109 on Steam). recall@10 is the share of an index's top 10 whose exact score reaches the tenth highest exact score, without history masking. ΔNDCG@10 is the index's validation NDCG@10, history masked as in METHODS 6, minus the exact value. The primary points are efSearch 16 and nprobe = round(nlist / 10): 6, 16 and 11. Only validation queries and targets are used; the test split is not opened. All of RQ4 is exploratory and enters no family or conclusion of RQ1 or RQ2.
+
+<!-- BEGIN generated:rq4-summary -->
+On the item vectors of the 84 leave-one-out final runs of the four SASRec-backbone arms, HNSW at efSearch 16 finds 0.039 (gSASRec on Steam) to 0.980 (SASRec-CE on MovieLens-1M) of the exact top 10 (recall@10, arm means), and IVF-Flat at its primary nprobe 0.731 (gSASRec on Steam) to 0.979 (SASRec-SS on Video_Games). Validation NDCG@10 changes by -0.0650 to -0.0001 with HNSW and -0.0330 to +0.0001 with IVF-Flat. The exploratory hypothesis that recall@10 differs across objectives by more than 0.02 holds for HNSW and IVF-Flat on all three datasets.
+<!-- END generated:rq4-summary -->
+
+<!-- BEGIN generated:rq4-checks -->
+84 runs count. Each checkpoint hashes to its training record, the data and split fingerprints match, and validation NDCG@10 recomputed on CPU differs from the record by at most 0 on MovieLens-1M, 3.1e-06 on Video_Games and 2.5e-07 on Steam (`results/rq4/reproduction.csv`). On every run IndexFlatIP's NDCG@10 lies within 3.1e-06 of the exact value and its recall@10 is at least 0.999983; the query vectors give the model's own scores within 6.9e-07 of the largest score. No run is left out.
+<!-- END generated:rq4-checks -->
+
+### Recall@10 and ΔNDCG@10 at the primary points
+
+Mean over runs, standard deviation in brackets; d is the arm's tuned embedding size.
+
+<!-- BEGIN generated:rq4-primary -->
+| Dataset | Arm | d | Runs | Recall@10, HNSW | Recall@10, IVF-Flat | ΔNDCG@10, HNSW | ΔNDCG@10, IVF-Flat | Exact validation NDCG@10 |
+|---|---|---|---|---|---|---|---|---|
+| MovieLens-1M | SASRec-BCE | 128 | 10 | 0.9402 (0.0109) | 0.8118 (0.0059) | -0.0009 (0.0011) | -0.0198 (0.0023) | 0.1517 |
+| MovieLens-1M | SASRec-CE | 256 | 10 | 0.9798 (0.0016) | 0.8031 (0.0074) | -0.0006 (0.0005) | -0.0290 (0.0018) | 0.2062 |
+| MovieLens-1M | SASRec-SS | 256 | 10 | 0.9790 (0.0022) | 0.8252 (0.0119) | -0.0001 (0.0003) | -0.0235 (0.0023) | 0.1937 |
+| MovieLens-1M | gSASRec | 128 | 10 | 0.9016 (0.0190) | 0.7731 (0.0090) | -0.0041 (0.0018) | -0.0330 (0.0029) | 0.1950 |
+| Video_Games | SASRec-BCE | 256 | 6 | 0.8180 (0.0244) | 0.9517 (0.0124) | -0.0010 (0.0002) | -0.0006 (0.0005) | 0.0494 |
+| Video_Games | SASRec-CE | 256 | 6 | 0.8326 (0.0099) | 0.9769 (0.0023) | -0.0028 (0.0003) | -0.0001 (0.0001) | 0.0705 |
+| Video_Games | SASRec-SS | 256 | 6 | 0.9344 (0.0072) | 0.9791 (0.0017) | -0.0007 (0.0001) | -0.0003 (0.0001) | 0.0673 |
+| Video_Games | gSASRec | 64 | 6 | 0.2718 (0.0113) | 0.9544 (0.0041) | -0.0323 (0.0013) | -0.0007 (0.0002) | 0.0651 |
+| Steam | SASRec-BCE | 64 | 5 | 0.8321 (0.0103) | 0.9588 (0.0034) | -0.0018 (0.0003) | +0.0001 (0.0002) | 0.0597 |
+| Steam | SASRec-CE | 256 | 5 | 0.9064 (0.0086) | 0.9266 (0.0109) | -0.0022 (0.0002) | -0.0022 (0.0003) | 0.0775 |
+| Steam | SASRec-SS | 256 | 5 | 0.9146 (0.0038) | 0.9400 (0.0029) | -0.0017 (0.0001) | -0.0017 (0.0002) | 0.0760 |
+| Steam | gSASRec | 128 | 5 | 0.0389 (0.0064) | 0.7306 (0.0136) | -0.0650 (0.0012) | -0.0088 (0.0003) | 0.0766 |
+<!-- END generated:rq4-primary -->
+
+### The hypothesis
+
+At fixed index parameters, recall@10 differs across training objectives by more than 0.02 (METHODS 10). For each dataset and index at its primary point, runs are the unit, and each of the six pairs of arms gets the Welch 95% interval of the difference in mean recall@10. The hypothesis holds there when an interval lies wholly beyond ±0.02, does not hold when all six lie within ±0.02, and is not decided otherwise (D084). The 36 intervals have no multiplicity correction.
+
+<!-- BEGIN generated:rq4-readings -->
+| Dataset | Index | Point | Runs per arm | Beyond ±0.02 | Within ±0.02 | Crossing ±0.02 | No interval | Reading | Runs left out |
+|---|---|---|---|---|---|---|---|---|---|
+| MovieLens-1M | HNSW | efSearch 16 | 10, 10, 10, 10 | 5 | 1 | 0 | 0 | holds | none |
+| MovieLens-1M | IVF-Flat | nprobe 6 | 10, 10, 10, 10 | 3 | 1 | 2 | 0 | holds | none |
+| Video_Games | HNSW | efSearch 16 | 6, 6, 6, 6 | 5 | 0 | 1 | 0 | holds | none |
+| Video_Games | IVF-Flat | nprobe 16 | 6, 6, 6, 6 | 1 | 2 | 3 | 0 | holds | none |
+| Steam | HNSW | efSearch 16 | 5, 5, 5, 5 | 5 | 1 | 0 | 0 | holds | none |
+| Steam | IVF-Flat | nprobe 11 | 5, 5, 5, 5 | 3 | 0 | 3 | 0 | holds | none |
+<!-- END generated:rq4-readings -->
+
+<!-- BEGIN generated:rq4-intervals -->
+| Dataset | Index | A | B | n | A − B, recall@10 (95% interval) | Against ±0.02 |
+|---|---|---|---|---|---|---|
+| MovieLens-1M | HNSW | SASRec-BCE | SASRec-CE | 10, 10 | -0.0396 (-0.0474 to -0.0318) | below |
+| MovieLens-1M | HNSW | SASRec-BCE | SASRec-SS | 10, 10 | -0.0388 (-0.0467 to -0.0309) | below |
+| MovieLens-1M | HNSW | SASRec-BCE | gSASRec | 10, 10 | +0.0386 (+0.0238 to +0.0534) | above |
+| MovieLens-1M | HNSW | SASRec-CE | SASRec-SS | 10, 10 | +0.0008 (-0.0010 to +0.0026) | within |
+| MovieLens-1M | HNSW | SASRec-CE | gSASRec | 10, 10 | +0.0782 (+0.0646 to +0.0918) | above |
+| MovieLens-1M | HNSW | SASRec-SS | gSASRec | 10, 10 | +0.0774 (+0.0638 to +0.0910) | above |
+| MovieLens-1M | IVF-Flat | SASRec-BCE | SASRec-CE | 10, 10 | +0.0087 (+0.0024 to +0.0151) | within |
+| MovieLens-1M | IVF-Flat | SASRec-BCE | SASRec-SS | 10, 10 | -0.0134 (-0.0225 to -0.0043) | crosses |
+| MovieLens-1M | IVF-Flat | SASRec-BCE | gSASRec | 10, 10 | +0.0387 (+0.0315 to +0.0459) | above |
+| MovieLens-1M | IVF-Flat | SASRec-CE | SASRec-SS | 10, 10 | -0.0221 (-0.0316 to -0.0127) | crosses |
+| MovieLens-1M | IVF-Flat | SASRec-CE | gSASRec | 10, 10 | +0.0300 (+0.0222 to +0.0377) | above |
+| MovieLens-1M | IVF-Flat | SASRec-SS | gSASRec | 10, 10 | +0.0521 (+0.0421 to +0.0621) | above |
+| Video_Games | HNSW | SASRec-BCE | SASRec-CE | 6, 6 | -0.0146 (-0.0403 to +0.0111) | crosses |
+| Video_Games | HNSW | SASRec-BCE | SASRec-SS | 6, 6 | -0.1164 (-0.1419 to -0.0909) | below |
+| Video_Games | HNSW | SASRec-BCE | gSASRec | 6, 6 | +0.5463 (+0.5204 to +0.5722) | above |
+| Video_Games | HNSW | SASRec-CE | SASRec-SS | 6, 6 | -0.1018 (-0.1131 to -0.0906) | below |
+| Video_Games | HNSW | SASRec-CE | gSASRec | 6, 6 | +0.5608 (+0.5471 to +0.5745) | above |
+| Video_Games | HNSW | SASRec-SS | gSASRec | 6, 6 | +0.6627 (+0.6501 to +0.6752) | above |
+| Video_Games | IVF-Flat | SASRec-BCE | SASRec-CE | 6, 6 | -0.0252 (-0.0381 to -0.0122) | crosses |
+| Video_Games | IVF-Flat | SASRec-BCE | SASRec-SS | 6, 6 | -0.0274 (-0.0403 to -0.0144) | crosses |
+| Video_Games | IVF-Flat | SASRec-BCE | gSASRec | 6, 6 | -0.0027 (-0.0157 to +0.0103) | within |
+| Video_Games | IVF-Flat | SASRec-CE | SASRec-SS | 6, 6 | -0.0022 (-0.0048 to +0.0004) | within |
+| Video_Games | IVF-Flat | SASRec-CE | gSASRec | 6, 6 | +0.0225 (+0.0181 to +0.0269) | crosses |
+| Video_Games | IVF-Flat | SASRec-SS | gSASRec | 6, 6 | +0.0247 (+0.0204 to +0.0289) | above |
+| Steam | HNSW | SASRec-BCE | SASRec-CE | 5, 5 | -0.0742 (-0.0881 to -0.0604) | below |
+| Steam | HNSW | SASRec-BCE | SASRec-SS | 5, 5 | -0.0825 (-0.0950 to -0.0699) | below |
+| Steam | HNSW | SASRec-BCE | gSASRec | 5, 5 | +0.7932 (+0.7803 to +0.8061) | above |
+| Steam | HNSW | SASRec-CE | SASRec-SS | 5, 5 | -0.0082 (-0.0187 to +0.0023) | within |
+| Steam | HNSW | SASRec-CE | gSASRec | 5, 5 | +0.8674 (+0.8563 to +0.8786) | above |
+| Steam | HNSW | SASRec-SS | gSASRec | 5, 5 | +0.8756 (+0.8677 to +0.8836) | above |
+| Steam | IVF-Flat | SASRec-BCE | SASRec-CE | 5, 5 | +0.0323 (+0.0189 to +0.0456) | crosses |
+| Steam | IVF-Flat | SASRec-BCE | SASRec-SS | 5, 5 | +0.0188 (+0.0142 to +0.0235) | crosses |
+| Steam | IVF-Flat | SASRec-BCE | gSASRec | 5, 5 | +0.2282 (+0.2115 to +0.2449) | above |
+| Steam | IVF-Flat | SASRec-CE | SASRec-SS | 5, 5 | -0.0134 (-0.0268 to +0.0000) | crosses |
+| Steam | IVF-Flat | SASRec-CE | gSASRec | 5, 5 | +0.1960 (+0.1778 to +0.2141) | above |
+| Steam | IVF-Flat | SASRec-SS | gSASRec | 5, 5 | +0.2094 (+0.1926 to +0.2261) | above |
+<!-- END generated:rq4-intervals -->
+
+<!-- BEGIN generated:rq4-post-hoc -->
+**Post hoc check of gSASRec's HNSW recall.** Not registered: seed 1 of SASRec-CE and gSASRec on Video_Games and of all four arms on Steam, 27,856 validation query vectors of the latency measure each (`results/rq4/post-hoc/`). Rebuilt as D084 builds it, each HNSW index returns the saved index's 10 items for every one of these queries at efSearch 16, 64 and 256, so no build or search error lies behind the low values. gSASRec's item vectors share a large common component: the norm of their mean is 0.82 on Video_Games and 0.75 on Steam of the mean item norm, against 0.41 to 0.51 for the other arms, and the queries point away from it (mean cosine -0.51 on Video_Games and -0.51 on Steam, against -0.40 to -0.30). The items of gSASRec's exact top 10 have few in-links in the HNSW graph: 10.8 on Video_Games and 7.3 on Steam on average, against 40.5 on Video_Games and 40.7 on Steam over all items and 39.4 to 55.3 for the other arms' top 10. After the standard reduction of inner-product search to nearest-neighbour search, one added coordinate giving every item the same norm, HNSW at efSearch 16 finds 0.937 on Video_Games and 0.934 on Steam of gSASRec's exact top 10, against 0.924 to 0.961 for the other arms. This check does not explain gSASRec's lower IVF-Flat recall on Steam.
+<!-- END generated:rq4-post-hoc -->
+
+### Every search point
+
+Recall@10 and ΔNDCG@10 at each point of the grid of D084, as the lowest and highest of the four arm means. A short list holds fewer than 10 items once the history is dropped.
+
+<!-- BEGIN generated:rq4-grid -->
+| Dataset | Index | Point | Recall@10, arm means | ΔNDCG@10, arm means | Short lists, largest share |
+|---|---|---|---|---|---|
+| MovieLens-1M | HNSW | efSearch 16 (primary) | 0.9016 to 0.9798 | -0.0041 to -0.0001 | 0.0000 |
+| MovieLens-1M | HNSW | efSearch 32 | 0.9564 to 0.9947 | -0.0011 to +0.0000 | 0.0000 |
+| MovieLens-1M | HNSW | efSearch 64 | 0.9839 to 0.9989 | -0.0005 to +0.0000 | 0.0000 |
+| MovieLens-1M | HNSW | efSearch 128 | 0.9957 to 0.9998 | -0.0002 to +0.0000 | 0.0000 |
+| MovieLens-1M | HNSW | efSearch 256 | 0.9993 to 1.0000 | +0.0000 to +0.0000 | 0.0000 |
+| MovieLens-1M | IVF-Flat | nprobe 1 | 0.4006 to 0.4388 | -0.0894 to -0.0574 | 0.0475 |
+| MovieLens-1M | IVF-Flat | nprobe 2 | 0.5538 to 0.6113 | -0.0662 to -0.0385 | 0.0003 |
+| MovieLens-1M | IVF-Flat | nprobe 4 | 0.6975 to 0.7542 | -0.0444 to -0.0260 | 0.0000 |
+| MovieLens-1M | IVF-Flat | nprobe 6 (primary) | 0.7731 to 0.8252 | -0.0330 to -0.0198 | 0.0000 |
+| MovieLens-1M | IVF-Flat | nprobe 8 | 0.8212 to 0.8698 | -0.0267 to -0.0153 | 0.0000 |
+| MovieLens-1M | IVF-Flat | nprobe 16 | 0.9166 to 0.9525 | -0.0123 to -0.0050 | 0.0000 |
+| MovieLens-1M | IVF-Flat | nprobe 32 | 0.9792 to 0.9929 | -0.0029 to -0.0005 | 0.0000 |
+| Video_Games | HNSW | efSearch 16 (primary) | 0.2718 to 0.9344 | -0.0323 to -0.0007 | 0.0000 |
+| Video_Games | HNSW | efSearch 32 | 0.3664 to 0.9542 | -0.0244 to -0.0003 | 0.0000 |
+| Video_Games | HNSW | efSearch 64 | 0.4692 to 0.9634 | -0.0175 to -0.0001 | 0.0000 |
+| Video_Games | HNSW | efSearch 128 | 0.5795 to 0.9684 | -0.0120 to -0.0001 | 0.0000 |
+| Video_Games | HNSW | efSearch 256 | 0.6948 to 0.9795 | -0.0076 to -0.0001 | 0.0000 |
+| Video_Games | IVF-Flat | nprobe 1 | 0.4352 to 0.4871 | -0.0196 to -0.0138 | 0.0002 |
+| Video_Games | IVF-Flat | nprobe 2 | 0.6087 to 0.6816 | -0.0101 to -0.0074 | 0.0000 |
+| Video_Games | IVF-Flat | nprobe 4 | 0.7658 to 0.8402 | -0.0050 to -0.0031 | 0.0000 |
+| Video_Games | IVF-Flat | nprobe 8 | 0.8833 to 0.9347 | -0.0021 to -0.0007 | 0.0000 |
+| Video_Games | IVF-Flat | nprobe 16 (primary) | 0.9517 to 0.9791 | -0.0007 to -0.0001 | 0.0000 |
+| Video_Games | IVF-Flat | nprobe 32 | 0.9812 to 0.9952 | -0.0002 to +0.0000 | 0.0000 |
+| Video_Games | IVF-Flat | nprobe 64 | 0.9959 to 0.9995 | +0.0000 to +0.0000 | 0.0000 |
+| Steam | HNSW | efSearch 16 (primary) | 0.0389 to 0.9146 | -0.0650 to -0.0017 | 0.0000 |
+| Steam | HNSW | efSearch 32 | 0.0727 to 0.9409 | -0.0585 to -0.0011 | 0.0000 |
+| Steam | HNSW | efSearch 64 | 0.1410 to 0.9564 | -0.0479 to -0.0008 | 0.0000 |
+| Steam | HNSW | efSearch 128 | 0.2507 to 0.9669 | -0.0352 to -0.0006 | 0.0000 |
+| Steam | HNSW | efSearch 256 | 0.3859 to 0.9748 | -0.0243 to -0.0004 | 0.0000 |
+| Steam | IVF-Flat | nprobe 1 | 0.2368 to 0.3833 | -0.0389 to -0.0168 | 0.0250 |
+| Steam | IVF-Flat | nprobe 2 | 0.3600 to 0.5992 | -0.0283 to -0.0078 | 0.0000 |
+| Steam | IVF-Flat | nprobe 4 | 0.5037 to 0.8132 | -0.0192 to -0.0022 | 0.0000 |
+| Steam | IVF-Flat | nprobe 8 | 0.6608 to 0.9362 | -0.0116 to -0.0001 | 0.0000 |
+| Steam | IVF-Flat | nprobe 11 (primary) | 0.7306 to 0.9588 | -0.0088 to +0.0001 | 0.0000 |
+| Steam | IVF-Flat | nprobe 16 | 0.8055 to 0.9759 | -0.0061 to +0.0001 | 0.0000 |
+| Steam | IVF-Flat | nprobe 32 | 0.9101 to 0.9937 | -0.0026 to +0.0000 | 0.0000 |
+| Steam | IVF-Flat | nprobe 64 | 0.9771 to 0.9995 | -0.0005 to +0.0000 | 0.0000 |
+<!-- END generated:rq4-grid -->
+
+### Latency
+
+Descriptive (D084), measured in one exclusive slot on the laptop. Only faiss's search call is timed, on query vectors computed beforehand, for the unmasked top 10 at the primary points. Single queries: 2,000 fixed users per dataset, the first 200 untimed, then each of the 2,000 timed alone. Batches: 100 timed batches of 256 users. Each run's value is the median over three rounds. The table gives the median over the dataset's runs, the lowest and highest run in brackets, and the largest spread, (max − min) / median over rounds, of any run and measure.
+
+<!-- BEGIN generated:rq4-machine -->
+Machine: Intel(R) Core(TM) Ultra 7 256V, 8 CPUs, under WSL2; faiss 1.16.1 (OPTIMIZE DD AVX2), numpy 2.5.4; single queries on 1 thread, batches on 4 threads; measured from 2026-12-06T12:50:02Z to 2026-12-06T12:59:51Z.
+<!-- END generated:rq4-machine -->
+
+<!-- BEGIN generated:rq4-latency -->
+| Dataset | Index | Point | d | Runs | Single query, median (µs) | Single query, 95th percentile (µs) | Batch of 256, median (ms) | Largest spread |
+|---|---|---|---|---|---|---|---|---|
+| MovieLens-1M | IndexFlatIP | exact | 128 to 256 | 40 | 54.6 (31.0 to 80.0) | 77.4 (37.6 to 122.8) | 3.58 (2.01 to 5.61) | 102% |
+| MovieLens-1M | HNSW | efSearch 16 | 128 to 256 | 40 | 21.4 (18.2 to 24.6) | 29.7 (23.6 to 41.3) | 1.21 (0.98 to 1.40) | 102% |
+| MovieLens-1M | IVF-Flat | nprobe 6 | 128 to 256 | 40 | 13.4 (10.6 to 16.2) | 17.0 (12.8 to 23.3) | 1.13 (0.97 to 1.62) | 207% |
+| Video_Games | IndexFlatIP | exact | 64 to 256 | 24 | 937.5 (143.1 to 996.0) | 1129.9 (211.4 to 1267.9) | 26.42 (7.85 to 28.71) | 57% |
+| Video_Games | HNSW | efSearch 16 | 64 to 256 | 24 | 31.0 (19.2 to 41.2) | 53.4 (28.0 to 71.9) | 2.11 (1.07 to 2.87) | 64% |
+| Video_Games | IVF-Flat | nprobe 16 | 64 to 256 | 24 | 79.1 (27.8 to 90.4) | 127.4 (39.1 to 155.1) | 5.53 (1.58 to 6.12) | 70% |
+| Steam | IndexFlatIP | exact | 64 to 256 | 20 | 240.5 (69.7 to 391.2) | 345.7 (96.1 to 610.6) | 9.00 (3.83 to 12.62) | 55% |
+| Steam | HNSW | efSearch 16 | 64 to 256 | 20 | 20.5 (11.0 to 27.3) | 33.0 (22.7 to 47.3) | 1.18 (0.70 to 1.73) | 73% |
+| Steam | IVF-Flat | nprobe 11 | 64 to 256 | 20 | 24.5 (14.4 to 28.9) | 35.1 (18.3 to 45.1) | 1.57 (0.91 to 2.06) | 94% |
+<!-- END generated:rq4-latency -->
+
+## 9. Limits
 
 - **Steam BERT4Rec.** Its test NDCG@10 of 0.0718 lies between the values of [5] (0.0662) and [4] (0.0746). A BERT4Rec at [4]'s value would be above our SASRec-CE (0.0739) and gSASRec (0.0730), so both Steam reversals would change sign. In its tuning study 5 of the 15 trials that stopped were truncated, 5 of 20 trials in all (`results/runs/tuning_best.csv`): each ran 300 epochs without passing the start threshold (D066). The other Steam studies had 4 or 5 such trials each, and every Steam arm doubled the limits of its final runs, so truncation does not single out this arm; its position between the two published values does.
 - **MovieLens-1M** has every directional and equivalence comparison underpowered, and its test targets were read for anchor checks (D032). A non-rejection there does not show the absence of an effect.
@@ -298,8 +459,12 @@ Each F1 and F2 comparison beside its temporal-split and HR@10 repeats and its bo
 - **Time to target** is measured on one host type and mostly measures launch overhead on small configurations (D048). On Steam the repeat without flagged runs is not run (D068).
 - **Secondary analyses** disagree with the primary one in places (Robustness); they support no confirmatory claim.
 - **Memory.** Peak memory and step time of plain against chunked cross-entropy are not reported yet.
+- **RQ4, tuned configurations.** The arms keep their tuned embedding sizes, so a difference in recall@10 is one between tuned configurations; latency depends on d and is not attributed to the objective (D084).
+- **RQ4, NDCG levels.** The validation targets chose each run's checkpoint, so validation NDCG@10 runs high; ΔNDCG@10 measures the change an index makes (D084).
+- **RQ4, catalogue size.** The three studied catalogues are below 100k items, where an exact top 10 over every item is the practical choice (D015, D083).
+- **RQ4, latency** comes from one laptop, one faiss build and one exclusive slot.
 
-## 9. All runs
+## 10. All runs
 
 Every M3 run, tuning and final, as `results/runs/overview.csv` groups them (METHODS 7.7). No run failed or was left unfinished; ten tuning trials diverged, and no final run diverged or was truncated.
 
@@ -369,11 +534,12 @@ Every M3 run, tuning and final, as `results/runs/overview.csv` groups them (METH
 | m3-tune-video-games | loo | none | SASRec-SS | 20 | 0 | 7 | 4 | 1.966 |
 <!-- END generated:runs -->
 
-## 10. Reproduction
+## 11. Reproduction
 
 ```
 uv sync --locked --extra cpu
 uv run seqrec analyze results/runs/m3-tune-ml-1m.csv results/runs/m3-final-ml-1m.csv results/runs/m3-tune-video-games.csv results/runs/m3-final-video-games.csv results/runs/m3-tune-steam.csv results/runs/m3-final-steam.csv --out-dir results/analysis
+uv run seqrec rq4 analyze      # the RQ4 tables of results/rq4 from runs.csv, reproduction.csv and latency.csv
 uv run seqrec report           # rewrite the tables of this report, the figure data and the figures
 uv run seqrec report --check   # as CI runs it: fail if a table or figure data file differs
 uv run --no-sync pytest -q
@@ -381,9 +547,9 @@ uv run --no-sync pytest -q
 
 `seqrec bootstrap runs/<batch> --out results/analysis/bootstrap-<batch>.csv` needs the per-user ranks, which stay with the run directories and are not committed (SPEC 4); on 2026-12-05 it reproduced the three committed bootstrap tables byte for byte from the archived runs (D081).
 
-## 11. Pending
+## 12. Pending
 
 - **RQ3**, where training time goes: the harness and its decisions D071 to D079 are committed; the timing sessions and the strict-fp32 quality runs of H3c have not run.
-- **RQ4**, approximate retrieval on the learned embeddings, is conditional, and whether it runs is not decided yet (D015).
+- **RQ4 on a large catalogue**: the Toys_and_Games part is registered (D085, [RQ4-LARGE.md](RQ4-LARGE.md)) and has not run.
 
 References are numbered as in [SPEC section 12](SPEC.md#12-references); HSTU is arXiv 2402.17152v3 and eSASRec arXiv 2508.06450v1.

@@ -133,3 +133,11 @@ Added with RQ4's large catalogue (D085); tests in `tests/test_extension.py` unle
 | The final plan of Toys_and_Games with seeds 0 to 4 | `test_the_extension_passes_plan_run_test_read_and_export_on_cpu` | the seed check before the test reads |
 | Toys_and_Games missing from `DATASETS` in `batch_steps.sh` | `tests/test_batch_steps.py::test_the_setup_task_accepts_registered_datasets` | the check of the inputs |
 | `prepare` going on after an unknown dataset | `tests/test_batch_steps.py::test_prepare_stops_before_seqrec_on_an_unknown_dataset` | no `seqrec` call |
+| `rq4 analyze` counting a run whose reproduction record failed | `tests/test_rq4_analysis.py::test_a_run_that_fails_a_check_is_left_out_and_named` | the arm's run count and the run named as left out |
+| `rq4 analyze` without the check of IndexFlatIP's NDCG@10 against the exact value | `tests/test_rq4_analysis.py::test_a_run_that_fails_a_check_is_left_out_and_named` | the arm's run count and the run named as left out |
+| `rq4 analyze` without the check of the query vectors against `scores()` | `tests/test_rq4_analysis.py::test_a_run_that_fails_a_check_is_left_out_and_named` | the arm's run count and the run named as left out |
+| `rq4 analyze` counting a run with a search point missing | `tests/test_rq4_analysis.py::test_a_run_that_fails_a_check_is_left_out_and_named` | the arm's run count and the run named as left out |
+| RQ4 standard deviations with ddof 0 | `tests/test_rq4_analysis.py::test_the_rq4_tables_follow_from_the_committed_measures` | the committed tables, byte for byte |
+| An interval whose lower end equals +0.02 taken as wholly beyond | `tests/test_rq4_analysis.py::test_where_an_interval_lies_against_the_margin` | the position at the boundary |
+| Shuffled-order runs among the runs RQ4 expects | `tests/test_rq4_analysis.py::test_every_run_of_d084_counts` | 84 runs, none left out |
+| The RQ4 summary giving IVF-Flat's recall for HNSW | `tests/test_report.py::test_the_committed_blocks_and_figure_data_follow_from_the_committed_results` | `seqrec report --check` |
