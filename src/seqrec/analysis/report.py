@@ -737,21 +737,28 @@ def run(root: Path, check: bool) -> list[str]:
 SESOI = 0.02  # METHODS 7.2, as a relative difference
 
 
-def render(data_dir: Path, out_dir: Path) -> list[Path]:
-    """Draw each figure as SVG from its data file. The files carry no date and a fixed hash
-    salt, and keep their text as text in the bundled DejaVu Sans."""
+FORMATS = {"svg": {"Date": None}, "pdf": {"CreationDate": None}}  # format: metadata
+
+
+def render(data_dir: Path, out_dir: Path, fmt: str = "svg") -> list[Path]:
+    """Draw each figure from its data file as SVG (the committed figures) or PDF. The files
+    carry no date; the SVGs a fixed hash salt and their text as text, the PDFs their text in an
+    embedded font, both in the bundled DejaVu Sans."""
+    if fmt not in FORMATS:
+        raise ValueError(f"figure format {fmt!r}: expected one of {sorted(FORMATS)}")
     import matplotlib
 
-    matplotlib.use("svg")
+    matplotlib.use(fmt)
     import matplotlib.pyplot as plt
 
     plt.rcParams.update({"svg.hashsalt": "seqrec-lab", "svg.fonttype": "none",
-                         "font.family": "DejaVu Sans", "font.size": 9})  # fmt: skip
+                         "pdf.fonttype": 42, "font.family": "DejaVu Sans",
+                         "font.size": 9})  # fmt: skip
     written = []
 
     def save(fig, name: str) -> None:
-        path = out_dir / f"{name}.svg"
-        fig.savefig(path, format="svg", metadata={"Date": None}, bbox_inches="tight")
+        path = out_dir / f"{name}.{fmt}"
+        fig.savefig(path, format=fmt, metadata=FORMATS[fmt], bbox_inches="tight")
         plt.close(fig)
         written.append(path)
 

@@ -87,6 +87,20 @@ def test_the_figures_render_from_their_data(tmp_path):
         assert text.lstrip().startswith("<?xml") and "<dc:date>" not in text
 
 
+def test_the_figures_command_draws_the_same_figures_as_pdf(tmp_path):
+    assert cli_main(["figures", "--root", str(REPO), "--out", str(tmp_path)]) == 0
+    (tmp_path / "svg").mkdir()
+    svg = report.render(REPO / "results" / "report", tmp_path / "svg")
+    assert sorted(p.name for p in tmp_path.glob("*.pdf")) == sorted(
+        p.with_suffix(".pdf").name for p in svg
+    )
+    for path in tmp_path.glob("*.pdf"):
+        data = path.read_bytes()
+        assert data.startswith(b"%PDF") and b"/CreationDate" not in data
+    with pytest.raises(ValueError, match="figure format 'png'"):
+        report.render(REPO / "results" / "report", tmp_path, "png")
+
+
 PUBLISHED = REPO / "results" / "data" / "published_quality.csv"
 OWN_ITEMS = {"ml-1m": 3416, "steam": 11961}
 

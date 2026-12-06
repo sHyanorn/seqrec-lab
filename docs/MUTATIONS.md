@@ -150,3 +150,10 @@ Added with RQ4's large catalogue (D085); tests in `tests/test_extension.py` unle
 | nlist rounded down | `tests/test_rq4.py::test_the_search_points_of_d084` | 403 lists for 162,035 items |
 | A primary flag in runs.csv against D084 left unchecked | `tests/test_rq4_analysis.py::test_a_primary_flag_against_d084_stops_the_analysis` | the ValueError |
 | Left-out runs not named in the report | `tests/test_rq4_analysis.py::test_the_rq4_text_follows_other_readings_and_left_out_runs` | the named run |
+
+Added with the figures as PDF for a document that typesets them. Each break was made once in a copy:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| The PDF figures keep their creation date | `tests/test_report.py::test_the_figures_command_draws_the_same_figures_as_pdf` | no `/CreationDate` in the file |
+| The format ignored, so SVG is drawn | `tests/test_report.py::test_the_figures_command_draws_the_same_figures_as_pdf` | one PDF per committed figure |

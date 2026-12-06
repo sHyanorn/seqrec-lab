@@ -1,6 +1,6 @@
 """Command line: `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
-`seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec export`,
+`seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec figures --out DIR`, `seqrec export`,
 `seqrec rq3 grid|run|analyze` and `seqrec rq4 verify|measure|latency|analyze`."""
 
 from __future__ import annotations
@@ -133,6 +133,13 @@ def main(argv=None) -> int:
     rep.add_argument(
         "--check", action="store_true", help="write nothing; fail if a block or data file differs"
     )
+
+    figs = sub.add_parser(
+        "figures", help="draw the report's figures from their committed data into a directory"
+    )
+    figs.add_argument("--root", type=Path, default=Path("."), help="the repository")
+    figs.add_argument("--format", choices=["svg", "pdf"], default="pdf")
+    figs.add_argument("--out", type=Path, required=True, help="the directory to write into")
 
     final = sub.add_parser("final-plan", help="write a dataset's final-run plan (METHODS 5.5)")
     final.add_argument("csv", type=Path, help="tuning_best.csv, e.g. results/runs/tuning_best.csv")
@@ -269,6 +276,13 @@ def main(argv=None) -> int:
             print(f"[report] {len(diffs)} file(s) differ from the committed results; run "
                   "`seqrec report`", file=sys.stderr)  # fmt: skip
         return 1 if diffs else 0
+    if args.command == "figures":
+        from seqrec.analysis.report import FIGURES_DIR, render
+
+        args.out.mkdir(parents=True, exist_ok=True)
+        for path in render(args.root / FIGURES_DIR, args.out, args.format):
+            print(path)
+        return 0
     if args.command == "extension-budget":
         from seqrec.analysis.budget import extension_report
 
