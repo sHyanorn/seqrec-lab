@@ -10,6 +10,21 @@ Third-party notices
    published by the GitHub account pmixer.
    Changes: none to the code; a header naming the source was added.
 
+2. meta-recsys/generative-recommenders
+   Files: tests/reference/gr_hstu.py, tests/reference/gr_input_features_preprocessors.py,
+   tests/reference/gr_output_postprocessors.py, tests/reference/gr_embedding_modules.py
+   (used by tests only; not part of the package)
+   Source: https://github.com/meta-recsys/generative-recommenders, files hstu.py,
+   input_features_preprocessors.py, output_postprocessors.py and embedding_modules.py under
+   generative_recommenders/research/modeling/sequential/ at commit
+   b15aabbba0b56571985101de45e7420ef9386a2b (2026-12-10)
+   Licence: Apache License, Version 2.0. The repository's LICENSE file at that commit holds
+   the text reproduced below, after one empty line. Each file keeps its own notice,
+   "Copyright (c) Meta Platforms, Inc. and affiliates."
+   Changes: none to the code; a header naming the source was added to each file. The
+   modules and the three fbgemm operators these files import are supplied by
+   tests/hstu_reference.py, which is not part of the vendored code.
+
 --------------------------------------------------------------------------------
                                  Apache License
                            Version 2.0, January 2004
