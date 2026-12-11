@@ -1,11 +1,13 @@
-"""Loads the HSTU authors' code for the agreement tests (tests/test_hstu.py).
+"""Loads the authors' code that the new arms are checked against (tests/test_hstu.py,
+tests/test_esasrec.py).
 
-The four files under tests/reference/gr_*.py are kept verbatim, so what they import is
-supplied here. Their package paths are entered in sys.modules; the pieces the comparison
-does not run (the similarity interface, the last-position gather, the initialiser) are
-small stand-ins. The three fbgemm operators the code calls are defined with torch.library
-in plain PyTorch and checked on hand-made cases in the tests. Nothing here is imported by
-the package.
+The files under tests/reference/ are kept verbatim, so what they import is supplied here.
+Their package paths are entered in sys.modules, and the pieces the comparisons do not run
+are small stand-ins: for HSTU the similarity interface, the last-position gather and the
+initialiser; for eSASRec the base classes of RecTools' item network and similarity module.
+The three fbgemm operators the HSTU code calls are defined with torch.library in plain
+PyTorch and checked on hand-made cases in the tests. Nothing here is imported by the
+package.
 """
 
 from __future__ import annotations
@@ -112,8 +114,8 @@ def _not_used(*args, **kwargs):
     raise NotImplementedError("the agreement tests do not take this path")
 
 
-def load() -> types.SimpleNamespace:
-    """The reference modules: `hstu`, `preprocessors`, `postprocessors`, `embeddings`."""
+def load_hstu() -> types.SimpleNamespace:
+    """generative-recommenders: `hstu`, `preprocessors`, `postprocessors`, `embeddings`."""
     if f"{SEQUENTIAL}.hstu" not in sys.modules:
         _define_ops()
         parts = PACKAGE.split(".") + ["modeling", "sequential"]
@@ -137,4 +139,29 @@ def load() -> types.SimpleNamespace:
         postprocessors=sys.modules[f"{SEQUENTIAL}.output_postprocessors"],
         embeddings=sys.modules[f"{SEQUENTIAL}.embedding_modules"],
         similarity=_SimilarityModule,
+    )
+
+
+RECTOOLS = "rectools.models.nn"
+BENCHMARK = "transformer_benchmark.transformer_layers"
+
+
+def load_esasrec() -> types.SimpleNamespace:
+    """RecTools 0.13.0 `blocks` and `backbone`; transformer_benchmark `ligr` and `swiglu`."""
+    if f"{BENCHMARK}.ligr" not in sys.modules:
+        for package in (f"{RECTOOLS}.transformers", BENCHMARK):
+            parts = package.split(".")
+            for i in range(1, len(parts) + 1):
+                _module(".".join(parts[:i]))
+        _module(f"{RECTOOLS}.item_net", ItemNetBase=torch.nn.Module)
+        _module(f"{RECTOOLS}.transformers.similarity", SimilarityModuleBase=torch.nn.Module)
+        _load(f"{RECTOOLS}.transformers.net_blocks", "rt_net_blocks.py")
+        _load(f"{RECTOOLS}.transformers.torch_backbone", "rt_torch_backbone.py")
+        _load(f"{BENCHMARK}.swiglu", "tb_swiglu.py")
+        _load(f"{BENCHMARK}.ligr", "tb_ligr.py")
+    return types.SimpleNamespace(
+        blocks=sys.modules[f"{RECTOOLS}.transformers.net_blocks"],
+        backbone=sys.modules[f"{RECTOOLS}.transformers.torch_backbone"],
+        ligr=sys.modules[f"{BENCHMARK}.ligr"],
+        swiglu=sys.modules[f"{BENCHMARK}.swiglu"],
     )

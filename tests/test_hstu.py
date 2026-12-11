@@ -1,8 +1,8 @@
 import math
 
-import hstu_reference
 import pytest
 import torch
+import vendored
 
 from seqrec.models import hstu
 
@@ -56,7 +56,7 @@ def right_padded(rows):
 
 def pair(dim: int, heads: int, blocks: int = 2, seed: int = 0):
     """Our network and the authors', holding the same random weights."""
-    ref = hstu_reference.load()
+    ref = vendored.load_hstu()
     torch.manual_seed(seed)
     ours = hstu.HSTU(N_ITEMS, LENGTH, dim, blocks, heads, 0.2, True)
     for p in ours.parameters():  # default-sized weights would hide a wrong scale
@@ -103,7 +103,7 @@ def test_cumsum_operator():
 
 
 def test_jagged_operators_on_hand_made_rows():
-    hstu_reference.load()
+    vendored.load_hstu()
     values = torch.tensor([[1.0, 10.0], [2.0, 20.0], [3.0, 30.0], [4.0, 40.0], [5.0, 50.0]])
     offsets = torch.tensor([0, 2, 2, 5])  # rows of 2, 0 and 3 entries
     dense = torch.ops.fbgemm.jagged_to_padded_dense(
@@ -124,7 +124,7 @@ def test_jagged_operators_on_hand_made_rows():
 
 @pytest.fixture(autouse=True)
 def _reference_loaded():
-    hstu_reference.load()
+    vendored.load_hstu()
 
 
 def test_time_buckets_by_hand():

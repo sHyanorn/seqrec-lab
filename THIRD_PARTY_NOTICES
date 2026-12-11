@@ -23,7 +23,32 @@ Third-party notices
    "Copyright (c) Meta Platforms, Inc. and affiliates."
    Changes: none to the code; a header naming the source was added to each file. The
    modules and the three fbgemm operators these files import are supplied by
-   tests/hstu_reference.py, which is not part of the vendored code.
+   tests/vendored.py, which is not part of the vendored code.
+
+3. blondered/transformer_benchmark
+   Files: tests/reference/tb_ligr.py, tests/reference/tb_swiglu.py (used by tests only;
+   not part of the package)
+   Source: https://github.com/blondered/transformer_benchmark, files ligr.py and swiglu.py
+   under src/models/transformers/transformer_layers/ at commit
+   2b039927ceb4c7654131d7ac7c43ea124b49d240 (2025-07-10)
+   Licence: Apache License, Version 2.0. The repository's LICENSE file at that commit is
+   the text reproduced below; the files carry no notice of their own.
+   Changes: none to the code; a header naming the source was added to each file. The
+   package paths these files import are supplied by tests/vendored.py.
+
+4. MobileTeleSystems/RecTools
+   Files: tests/reference/rt_net_blocks.py, tests/reference/rt_torch_backbone.py (used by
+   tests only; not part of the package)
+   Source: https://github.com/MobileTeleSystems/RecTools, files net_blocks.py and
+   torch_backbone.py under rectools/models/nn/transformers/ at release v0.13.0, commit
+   6ffd25bf3ca8517c8bd1a7207d6b0e64c8e1912a (2025-04-10)
+   Licence: Apache License, Version 2.0. The repository's LICENSE file at that commit holds
+   the text reproduced below, with "Copyright 2022 MTS (Mobile Telesystems).  All rights
+   reserved." above it and "Copyright 2022 MTS (Mobile Telesystems)." in the appendix.
+   Each file keeps its own notice, "Copyright 2025 MTS (Mobile Telesystems)".
+   Changes: none to the code; a header naming the source was added to each file. The two
+   base classes these files import from elsewhere in RecTools are supplied by
+   tests/vendored.py.
 
 --------------------------------------------------------------------------------
                                  Apache License
