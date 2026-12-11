@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
+import torch.nn.functional as F
 from conftest import random_frame
 
 from seqrec.analysis import bootstrap, confirm, power
@@ -99,6 +100,24 @@ def test_hstu_scores_with_the_times_of_the_inputs(train):
     base = model.score(ids, times)
     assert not torch.allclose(base, model.score(ids, torch.zeros_like(times)))
     torch.testing.assert_close(base, model.score(ids, times + 86_400))
+
+
+def test_hstu_scores_and_trains_on_cosines_at_temperature_0_05(train):
+    """The registration, section 2: unit vectors on both sides and the published temperature,
+    in the scores and in the loss."""
+    model = ARMS["hstu"](cfg("hstu", dim=16, dropout=0.0), train, CPU)
+    model.net.eval()
+    ids, times = inputs_and_times(train)
+    items = F.normalize(model.net.item.weight[1:], dim=-1)
+    with torch.no_grad():
+        user = model.net(ids, times)[:, -1]
+        torch.testing.assert_close(user.norm(dim=-1), torch.ones(len(ids)))
+        torch.testing.assert_close(model.score(ids, times)[:, 1:], user @ items.T / 0.05)
+        batch = model.make_batch(model.data.rows[:4], model.gen)
+        labelled = batch.labels > 0
+        logits = model.net(batch.inputs, batch.times)[labelled] @ items.T / 0.05
+        expected = F.cross_entropy(logits, batch.labels[labelled] - 1)
+        torch.testing.assert_close(model.loss(batch), expected)
 
 
 @pytest.mark.parametrize("arm", RQ5_ARMS)

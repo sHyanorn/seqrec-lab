@@ -159,3 +159,22 @@ Added with the figures as PDF for a document that typesets them, and the figure 
 | The format ignored, so SVG is drawn | `tests/test_report.py::test_the_figures_command_draws_the_same_figures_as_pdf` | one PDF per committed figure |
 | The exact search drawn among the recall curves | `tests/test_report.py::test_the_recall_figure_draws_every_search_point_of_every_arm` | one row per approximate search point |
 | Every second search point left out of the recall figure | `tests/test_report.py::test_the_recall_figure_draws_every_search_point_of_every_arm` | the points of `results/rq4/points.csv` |
+
+Added with A6 `hstu` and A7 `esasrec` and the timestamps they read (D087, D088). Each break was made once in a copy:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| A training row's times taken from the next items, so a position's query time is its label's | `tests/test_times.py::test_timed_batch_carries_the_times_of_its_inputs`, `tests/test_times.py::test_the_time_of_a_rows_last_label_is_never_read` | the times of the input items by hand; a changed last label's time changes the batch |
+| Times left in the source's unit, days for Steam and milliseconds for Video_Games | `tests/test_rq5_arms.py::test_hstu_reads_every_dataset_in_seconds` | the times the network receives, in training and in scoring |
+| HSTU's position distance with its sign flipped | `tests/test_hstu.py::test_bias_matches_the_reference_module`, `tests/test_hstu.py::test_network_matches_the_reference` | the authors' module, within 1e-5 |
+| HSTU's time bucket without its clamp | `tests/test_hstu.py::test_time_buckets_by_hand` | bucket 128 for a gap of 4e18 seconds |
+| HSTU's causal mask removed | `tests/test_hstu.py::test_outputs_are_causal_in_items_and_times` | a later item or time changes an earlier output |
+| HSTU's padded keys set to minus infinity before SiLU | `tests/test_hstu.py::test_network_matches_the_reference`, `tests/test_hstu.py::test_padded_positions_do_not_reach_the_outputs` | NaN outputs |
+| eSASRec's attention gate computed on the normalised stream | `tests/test_esasrec.py::test_block_matches_the_reference_layer`, `tests/test_esasrec.py::test_network_matches_the_reference_backbone` | the authors' layer, within 1e-5 |
+| SwiGLU's two branches swapped | `tests/test_esasrec.py::test_swiglu_by_hand`, `tests/test_esasrec.py::test_swiglu_matches_the_reference` | the hand-computed value |
+| HSTU's output vectors not normalised | `tests/test_hstu.py::test_network_matches_the_reference`, `tests/test_rq5_arms.py::test_hstu_scores_and_trains_on_cosines_at_temperature_0_05` | the authors' network; unit norms |
+| HSTU's temperature dropped from the loss | `tests/test_rq5_arms.py::test_hstu_scores_and_trains_on_cosines_at_temperature_0_05` | the cross-entropy of the cosines over 0.05 |
+| HSTU's temperature dropped from the scores | `tests/test_rq5_arms.py::test_hstu_scores_and_trains_on_cosines_at_temperature_0_05` | the cosines over 0.05 |
+| A target's time written over the last input time before scoring | `tests/test_times.py::test_a_targets_time_never_reaches_a_scorer`, `tests/test_isolation.py::test_only_the_split_code_names_a_targets_time` | changed target times change what the scorer receives; `eval/ranking.py` names `target_ts` |
+| `analyze` accepting a batch with a new arm's runs | `tests/test_rq5_arms.py::test_the_analysis_and_the_bootstrap_refuse_their_runs` | no ValueError |
+| The bootstrap accepting a new arm's runs | `tests/test_rq5_arms.py::test_the_analysis_and_the_bootstrap_refuse_their_runs` | no ValueError |
