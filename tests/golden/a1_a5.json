@@ -1,0 +1,231 @@
+{
+ "commit": "edcc08cd363d1cc5c85c53978367f427e1554092",
+ "torch": "2.15.0+cu132",
+ "arms": {
+  "sasrec-bce": {
+   "loss": [
+    "0x1.6297d20000000p+0",
+    "0x1.5f05180000000p+0"
+   ],
+   "val_ndcg@10": [
+    "0x1.e12b920cc1124p-4",
+    "0x1.9711b07e0cd34p-3"
+   ],
+   "val_hr@10": [
+    "0x1.e06522c3f35bap-3",
+    "0x1.72d4ce7c5010ep-2"
+   ],
+   "start_reference": [
+    "0x1.dc4077aaa6ef4p-6"
+   ],
+   "best_val_ndcg@10": [
+    "0x1.9711b07e0cd34p-3"
+   ],
+   "test": [
+    "0x1.601804db37a40p-3",
+    "0x1.339f140436c83p-2",
+    "0x1.adda12380ae5dp-3",
+    "0x1.cb5339f140437p-2"
+   ],
+   "test_inputs_shuffled": [
+    "0x1.40c29d5292a02p-5"
+   ],
+   "scores_sample": [
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0"
+   ],
+   "scores_shape": [
+    16,
+    201
+   ],
+   "scores_dtype": "torch.float32",
+   "scores_sha256": "f758d53fdfcbbbd82659683a859633bbb3e730c6118d5aeaf5cc9baa6a6cd524"
+  },
+  "sasrec-ce": {
+   "loss": [
+    "0x1.533bd00000000p+2",
+    "0x1.5128140000000p+2"
+   ],
+   "val_ndcg@10": [
+    "0x1.093642cf22bbfp-3",
+    "0x1.d53e9a83b0ac9p-3"
+   ],
+   "val_hr@10": [
+    "0x1.11e8d2b3183b0p-2",
+    "0x1.905447a34acc6p-2"
+   ],
+   "start_reference": [
+    "0x1.dc4077aaa6ef4p-6"
+   ],
+   "best_val_ndcg@10": [
+    "0x1.d53e9a83b0ac9p-3"
+   ],
+   "test": [
+    "0x1.8e44b1fa4e19ep-3",
+    "0x1.511e8d2b3183bp-2",
+    "0x1.e46fbaf3dd96fp-3",
+    "0x1.f5770b96a673ep-2"
+   ],
+   "test_inputs_shuffled": [
+    "0x1.47b4a965dca9cp-5"
+   ],
+   "scores_sample": [
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0"
+   ],
+   "scores_shape": [
+    16,
+    201
+   ],
+   "scores_dtype": "torch.float32",
+   "scores_sha256": "5ef0dea732e46ca82139aa36330252b3201a272414db4f3eda5405bc92c6dab1"
+  },
+  "sasrec-ss": {
+   "loss": [
+    "0x1.6a8e700000000p+1",
+    "0x1.66b8160000000p+1"
+   ],
+   "val_ndcg@10": [
+    "0x1.f2692886c3420p-4",
+    "0x1.a7a0c6f01c9cap-3"
+   ],
+   "val_hr@10": [
+    "0x1.e8d2b3183afefp-3",
+    "0x1.7f7926fabb85dp-2"
+   ],
+   "start_reference": [
+    "0x1.dc4077aaa6ef4p-6"
+   ],
+   "best_val_ndcg@10": [
+    "0x1.a7a0c6f01c9cap-3"
+   ],
+   "test": [
+    "0x1.6c82966d87122p-3",
+    "0x1.4ce7c5010db21p-2",
+    "0x1.b38b9de3a2137p-3",
+    "0x1.dc2e5a99cf8a0p-2"
+   ],
+   "test_inputs_shuffled": [
+    "0x1.11a6ddd57df7fp-5"
+   ],
+   "scores_sample": [
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0"
+   ],
+   "scores_shape": [
+    16,
+    201
+   ],
+   "scores_dtype": "torch.float32",
+   "scores_sha256": "a6646e4a5c80f2983d67f74b071721202ff650cabd1cb8c54aaaa18a944aa630"
+  },
+  "gsasrec": {
+   "loss": [
+    "0x1.5436340000000p-1",
+    "0x1.53bfb20000000p-1"
+   ],
+   "val_ndcg@10": [
+    "0x1.a54670a47293ep-5",
+    "0x1.01169bf6e714ap-4"
+   ],
+   "val_hr@10": [
+    "0x1.72d4ce7c5010ep-4",
+    "0x1.e8d2b3183afefp-4"
+   ],
+   "start_reference": [
+    "0x1.dc4077aaa6ef4p-6"
+   ],
+   "best_val_ndcg@10": [
+    "0x1.01169bf6e714ap-4"
+   ],
+   "test": [
+    "0x1.9c6e85a1dd751p-5",
+    "0x1.511e8d2b3183bp-4",
+    "0x1.1f63bbc8313cbp-4",
+    "0x1.48b0fcd6e9e06p-3"
+   ],
+   "test_inputs_shuffled": [
+    "0x1.120b4f6aeacb8p-5"
+   ],
+   "scores_sample": [
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0"
+   ],
+   "scores_shape": [
+    16,
+    201
+   ],
+   "scores_dtype": "torch.float32",
+   "scores_sha256": "573773d7a10417841dbeaa4e4ed54918a1e86636d6043ca450a1686a8d61eaae"
+  },
+  "bert4rec": {
+   "loss": [
+    "0x1.5357840000000p+2",
+    "0x1.5329500000000p+2"
+   ],
+   "val_ndcg@10": [
+    "0x1.1c489c0cbcb67p-5",
+    "0x1.3a4346202b0b3p-5"
+   ],
+   "val_hr@10": [
+    "0x1.2f684bda12f68p-4",
+    "0x1.0db20a88f4696p-4"
+   ],
+   "start_reference": [
+    "0x1.dc4077aaa6ef4p-6"
+   ],
+   "best_val_ndcg@10": [
+    "0x1.3a4346202b0b3p-5"
+   ],
+   "test": [
+    "0x1.d7630c6a56d5bp-6",
+    "0x1.40436c82a23d2p-4",
+    "0x1.60737fb3ebe2ap-5",
+    "0x1.161f9add3c0cap-3"
+   ],
+   "test_inputs_shuffled": [
+    "0x1.d7630c6a56d5bp-6"
+   ],
+   "scores_sample": [
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0"
+   ],
+   "scores_shape": [
+    16,
+    201
+   ],
+   "scores_dtype": "torch.float32",
+   "scores_sha256": "00521ada2680d39ca9b1212d606002f523450af46079e4c613e7d2f0bbfc95cb"
+  }
+ }
+}
