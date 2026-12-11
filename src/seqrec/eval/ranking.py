@@ -15,9 +15,11 @@ import numpy as np
 import torch
 
 from seqrec.data.invariants import InvariantError
-from seqrec.data.splits import EvalSplit
+from seqrec.data.splits import EvalSplit, position_times
 
-Scorer = Callable[[torch.Tensor], torch.Tensor]  # (B, L) left-padded ids -> (B, >= N+1) scores
+# (B, L) left-padded ids -> (B, >= N+1) scores. A timed scorer also takes the (B, L) times
+# of those inputs, in the source's unit and 0 at padding (D088).
+Scorer = Callable[..., torch.Tensor]
 KS = (10, 20)
 
 
@@ -42,20 +44,35 @@ class DeviceSplit:
     indptr: torch.Tensor
     items: torch.Tensor
     targets: torch.Tensor
+    times: torch.Tensor | None = None  # of the inputs, for a timed scorer only
 
     @classmethod
-    def of(cls, split: EvalSplit, device: torch.device) -> DeviceSplit:
+    def of(cls, split: EvalSplit, device: torch.device, timed: bool = False) -> DeviceSplit:
+        """With `timed`, the inputs' times come along; a target's time never does."""
+
         def put(a):
             return torch.from_numpy(np.ascontiguousarray(a, dtype=np.int64)).to(device)
 
-        return cls(put(split.inputs.indptr), put(split.inputs.items), put(split.targets))
+        times = None
+        if timed:
+            times = put(position_times(split.inputs) if split.shuffled else split.inputs.ts)
+        return cls(put(split.inputs.indptr), put(split.inputs.items), put(split.targets), times)
+
+
+def _last(values: torch.Tensor, ds: DeviceSplit, a: int, b: int, length: int) -> torch.Tensor:
+    starts, ends = ds.indptr[a:b], ds.indptr[a + 1 : b + 1]
+    idx = ends[:, None] - length + torch.arange(length, device=ends.device)
+    return torch.where(idx >= starts[:, None], values[idx.clamp(min=0)], 0)
 
 
 def model_inputs(ds: DeviceSplit, a: int, b: int, length: int) -> torch.Tensor:
     """The last `length` items of rows a..b-1, left-padded with 0."""
-    starts, ends = ds.indptr[a:b], ds.indptr[a + 1 : b + 1]
-    idx = ends[:, None] - length + torch.arange(length, device=ends.device)
-    return torch.where(idx >= starts[:, None], ds.items[idx.clamp(min=0)], 0)
+    return _last(ds.items, ds, a, b, length)
+
+
+def input_times(ds: DeviceSplit, a: int, b: int, length: int) -> torch.Tensor:
+    """The times of `model_inputs`, 0 at padding."""
+    return _last(ds.times, ds, a, b, length)
 
 
 def history_entries(ds: DeviceSplit, a: int, b: int) -> tuple[torch.Tensor, torch.Tensor]:
@@ -147,9 +164,11 @@ def evaluate(
     max_len: int,
     device: torch.device | str = "cpu",
     batch_size: int = 1024,
+    timed: bool = False,
 ) -> EvalResult:
+    """With `timed`, the scorer is called with the inputs and their times."""
     device = torch.device(device)
-    ds = DeviceSplit.of(split, device)
+    ds = DeviceSplit.of(split, device, timed)
     # Inputs hold distinct items (METHODS 2.4, checked by the split invariants),
     # so each input length is the number of distinct history items.
     sizes = ds.indptr[1:] - ds.indptr[:-1]
@@ -157,7 +176,8 @@ def evaluate(
     for a in range(0, len(split), batch_size):
         b = min(a + batch_size, len(split))
         with eval_autocast(device):
-            scores = scorer(model_inputs(ds, a, b, max_len))
+            inputs = model_inputs(ds, a, b, max_len)
+            scores = scorer(inputs, input_times(ds, a, b, max_len)) if timed else scorer(inputs)
         r, t = rank_targets(
             scores, ds.targets[a:b], history_entries(ds, a, b), sizes[a:b], split.n_items
         )

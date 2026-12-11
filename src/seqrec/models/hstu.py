@@ -17,6 +17,10 @@ and a query time. The authors' data pipeline sets the query time to the time of 
 item, which is the item being predicted. Here the query time defaults to the position's
 own item time, so no time of a predicted item enters the model; `query_times` exists so
 the tests can give this network the same numbers as the authors' code.
+
+The arm trains with full softmax cross-entropy on cosine similarity at temperature 0.05.
+The encoder runs under the precision rule every arm shares (METHODS 5.1); normalisation
+and logits are fp32, as in the authors' trainer, which is fp32 throughout.
 """
 
 from __future__ import annotations
@@ -27,6 +31,13 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from seqrec.data.splits import TrainSplit
+from seqrec.models import batches, losses
+from seqrec.models.trainer import SHARED_DEFAULTS, NeuralModel, resolve
+from seqrec.runner.config import RunConfig
+from seqrec.runner.run import max_len_of, register_arm
+
+TEMPERATURE = 0.05
 LN_EPS = 1e-6
 NORM_EPS = 1e-6
 BUCKETS = 128
@@ -120,4 +131,40 @@ class HSTU(nn.Module):
         allowed = causal_mask(real)
         for block in self.blocks:
             x = block(x, buckets, distance, allowed) * real[..., None]
-        return l2_normalise(x)
+        return l2_normalise(x.float())
+
+
+class HSTUModel(NeuralModel):
+    timed = True
+
+    def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
+        hp = resolve(cfg.params, SHARED_DEFAULTS | {"shared_output": True, "ce_chunk": 0})
+        net = HSTU(
+            train.n_items, max_len_of(cfg), hp["dim"], hp["blocks"], hp["heads"],
+            hp["dropout"], hp["shared_output"],
+        )  # fmt: skip
+        super().__init__(cfg, train, device, net, hp)
+
+    def init_net(self, net):
+        net.reset_parameters()
+
+    def make_batch(self, rows, generator):
+        return batches.timed_batch(self.data, rows, self.max_len)
+
+    def check_batch(self, batch):
+        batches.check_timed_batch(batch, self.data)
+
+    def loss(self, batch):
+        labelled = batch.labels > 0
+        h = self.net(batch.inputs, batch.times)[labelled]
+        y = batch.labels[labelled]
+        with torch.autocast(self.device.type, enabled=False):
+            w = self.net.output_table()
+            chunk = self.hparams["ce_chunk"]
+            return losses.full_ce(h / TEMPERATURE, w, y, n_items=self.n_items, chunk=chunk)
+
+    def scores(self, inputs, times):
+        return self.net(inputs, times)[:, -1] @ self.net.output_table().T / TEMPERATURE
+
+
+register_arm("hstu")(HSTUModel)

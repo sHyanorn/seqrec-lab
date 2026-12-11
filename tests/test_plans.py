@@ -11,6 +11,7 @@ from conftest import random_frame
 from seqrec import models  # noqa: F401  registers the arms
 from seqrec.analysis import power
 from seqrec.data.preprocess import build_log
+from seqrec.data.registry import RQ5_ARMS
 from seqrec.data.store import build_splits
 from seqrec.runner.batch import SEED_RECORD, plan_seed_problems
 from seqrec.runner.config import default_limits, load_plan, read_plan
@@ -65,11 +66,12 @@ def test_the_gsasrec_rerun_repeats_the_pilot_runs():
 
 @pytest.mark.parametrize("dataset", ["ml-1m", "video-games", "steam"])
 def test_a_tuning_plan_follows_the_registered_procedure(dataset):
-    """METHODS 5.2 to 5.4: one study per neural arm, 20 trials, the arm's own limits, and a
-    warm-up before the first trial."""
+    """METHODS 5.2 to 5.4: one study per neural arm of RQ1 and RQ2, 20 trials, the arm's own
+    limits, and a warm-up before the first trial. The arms of RQ5 came later (D087)."""
     batch, warmup_s, studies = load_tuning_plan(PLANS / f"m3-tune-{dataset}.toml")
     assert batch == f"m3-tune-{dataset}" and warmup_s == 180
-    assert sorted(s.arm for s in studies) == sorted(SPACES)
+    assert sorted(s.arm for s in studies) == sorted(power.NEURAL_ARMS)
+    assert sorted(SPACES) == sorted(power.NEURAL_ARMS + RQ5_ARMS)
     assert {(s.dataset, s.trials, s.sampler_seed) for s in studies} == {(dataset, 20, 0)}
     for s in studies:
         cfg = s.config(0, {})

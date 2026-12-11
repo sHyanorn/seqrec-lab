@@ -13,7 +13,8 @@ import numpy as np
 import torch
 from torch import nn
 
-from seqrec.data.splits import TrainSplit
+from seqrec.data.registry import to_seconds
+from seqrec.data.splits import TrainSplit, position_times
 from seqrec.models.batches import Batch, TrainData, batch_positions
 from seqrec.runner.config import RunConfig
 from seqrec.runner.run import max_len_of
@@ -59,15 +60,21 @@ def init_weights(net: nn.Module) -> None:
 
 
 class NeuralModel:
-    """Implements the runner's Model protocol; subclasses build batches, losses and scores."""
+    """Implements the runner's Model protocol; subclasses build batches, losses and scores.
+    A subclass with `timed` set reads timestamps: its batches carry the inputs' times in
+    seconds and `scores` takes them after the inputs, in the dataset's unit (D088)."""
+
+    timed = False
 
     def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device, net, hp: dict):
         self.hparams = hp
         self.device = device
+        self.dataset = cfg.dataset
         self.max_len = max_len_of(cfg)
         self.n_items = train.n_items
-        self.data = TrainData(train, device)
-        init_weights(net)
+        times = to_seconds(position_times(train.seqs), cfg.dataset) if self.timed else None
+        self.data = TrainData(train, device, times)
+        self.init_net(net)
         self.net = net.to(device)
         self.opt = torch.optim.Adam(
             self.net.parameters(), lr=hp["lr"], betas=(0.9, 0.999), weight_decay=hp["weight_decay"]
@@ -75,6 +82,9 @@ class NeuralModel:
         self.gen = torch.Generator(device=device)
         self.gen.manual_seed(cfg.seed)
         self.amp = device.type == "cuda"
+
+    def init_net(self, net: nn.Module) -> None:
+        init_weights(net)
 
     def make_batch(self, rows: torch.Tensor, generator: torch.Generator) -> Batch:
         raise NotImplementedError
@@ -115,9 +125,13 @@ class NeuralModel:
         return {"loss": total.item() / max(steps, 1)}
 
     @torch.no_grad()
-    def score(self, inputs: torch.Tensor) -> torch.Tensor:
+    def score(self, inputs: torch.Tensor, times: torch.Tensor | None = None) -> torch.Tensor:
+        if (times is not None) != self.timed:
+            raise TypeError("a model is scored with times exactly when it reads them")
         self.net.eval()
-        return self.scores(inputs)
+        if times is None:
+            return self.scores(inputs)
+        return self.scores(inputs, to_seconds(times, self.dataset))
 
     def sample_positions(self) -> np.ndarray:
         """Full-log positions used by one batch of randomly chosen rows, for the runner's

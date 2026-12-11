@@ -6,7 +6,7 @@ set of training rows, each cut to its most recent items and left-padded with 0.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import torch
@@ -31,12 +31,14 @@ def gather(values: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
 
 
 class TrainData:
-    """A training split on the device. Rows with fewer than two items give no training pair."""
+    """A training split on the device. Rows with fewer than two items give no training pair.
+    `times` are the items' timestamps, kept only for a model that reads them."""
 
-    def __init__(self, train: TrainSplit, device: torch.device):
+    def __init__(self, train: TrainSplit, device: torch.device, times: np.ndarray | None = None):
         if not isinstance(train, TrainSplit):
             raise TypeError("training batches accept only a TrainSplit")
         seqs = train.seqs
+        self.times = None if times is None else device_array(times, device)
         self.source = train.fingerprint
         self.n_items = train.n_items
         self.indptr = device_array(seqs.indptr, device)
@@ -56,6 +58,7 @@ class Batch:
     inputs: torch.Tensor  # (B, L) item ids, 0 = padding, N+1 = mask token (BERT4Rec)
     labels: torch.Tensor  # (B, L) target item ids, 0 where no loss applies
     window: torch.Tensor  # (B, W) flat index of every training item used, -1 for padding
+    times: torch.Tensor | None = None  # (B, L) times of the inputs, 0 at padding (A6)
 
 
 def sasrec_batch(data: TrainData, rows: torch.Tensor, length: int) -> Batch:
@@ -66,6 +69,23 @@ def sasrec_batch(data: TrainData, rows: torch.Tensor, length: int) -> Batch:
     has_label = inputs > 0
     labels = torch.where(has_label, window[:, 1:], 0)
     return Batch(rows, inputs, labels, idx)
+
+
+def timed_batch(data: TrainData, rows: torch.Tensor, length: int) -> Batch:
+    """A SASRec batch with the time of every input item. The time of a row's last label,
+    the one item a batch predicts and never shows, is not read."""
+    batch = sasrec_batch(data, rows, length)
+    return replace(batch, times=gather(data.times, batch.window[:, :-1]))
+
+
+def check_timed_batch(batch: Batch, data: TrainData) -> None:
+    check_sasrec_batch(batch, data)
+    shown = batch.window[:, :-1]
+    if not torch.equal(batch.times, gather(data.times, shown)):
+        raise InvariantError("times must be those of the input items")
+    later = (batch.times[:, 1:] < batch.times[:, :-1]) & (shown[:, :-1] >= 0)
+    if later.any():
+        raise InvariantError("input times must not decrease along a row")
 
 
 def check_sasrec_batch(batch: Batch, data: TrainData) -> None:

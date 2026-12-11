@@ -1,4 +1,5 @@
-"""Synthetic data with a planted next-item rule (METHODS 11.2, D027)."""
+"""Synthetic data with a planted next-item rule (METHODS 11.2, D027; D088 for the rule that
+depends on time)."""
 
 import numpy as np
 from conftest import frame
@@ -29,4 +30,30 @@ def planted_frame(n_items=200, users=1500, length=(30, 50), p=0.2, seed=0):
             seen.add(nxt)
         if len(seq) == n:
             rows += [(f"u{u:04d}", f"i{item:03d}", t) for t, item in enumerate(seq)]
+    return frame(rows)
+
+
+GAPS = (1, 10, 100, 1000)  # seconds, in HSTU's time buckets 0, 7, 15 and 22
+
+
+def timed_frame(n_items=200, users=1000, length=(30, 50), seed=0, gaps=GAPS):
+    """Next item = succ_c(current): the items lie on one cycle and succ_c moves c + 1 places
+    along it, with c the class of the time gap into the current item, drawn uniformly for
+    every item. The items alone leave four candidates for each next item and nothing to
+    choose between them; the gap decides. A user moves less than once round the cycle, so
+    items within a user are distinct. With equal `gaps` the items are the same and the times
+    say nothing."""
+    assert len(gaps) * (length[1] - 1) < n_items
+    rng = np.random.default_rng(seed)
+    cycle = rng.permutation(n_items)
+    rows = []
+    for u in range(users):
+        n = int(rng.integers(length[0], length[1] + 1))
+        classes = rng.integers(len(gaps), size=n)  # of the gap into each item
+        steps = np.concatenate([[0], np.cumsum(classes[:-1] + 1)])
+        places = (int(rng.integers(n_items)) + steps) % n_items
+        times = np.cumsum(np.asarray(gaps)[classes])
+        rows += [
+            (f"u{u:04d}", f"i{cycle[p]:03d}", int(t)) for p, t in zip(places, times, strict=True)
+        ]
     return frame(rows)

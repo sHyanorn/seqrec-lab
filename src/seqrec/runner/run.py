@@ -40,9 +40,16 @@ import torch
 
 from seqrec.data.invariants import check_batch_positions, check_split
 from seqrec.data.registry import DATASETS
-from seqrec.data.splits import SealedOff, SplitSet, TrainSplit, shuffle_eval_inputs, shuffle_order
+from seqrec.data.splits import (
+    EvalSplit,
+    SealedOff,
+    SplitSet,
+    TrainSplit,
+    shuffle_eval_inputs,
+    shuffle_order,
+)
 from seqrec.data.store import load_splits
-from seqrec.eval.ranking import NonFiniteScores, evaluate
+from seqrec.eval.ranking import EvalResult, NonFiniteScores, evaluate
 from seqrec.eval.test_access import TestRefused, count_reads, mark_completed, read_test
 from seqrec.runner.config import RunConfig, default_start_limit
 from seqrec.telemetry import NvmlSampler, nvml_static, summarize_samples
@@ -59,7 +66,8 @@ class Model(Protocol):
     and any random generator the model owns. Optional attributes: `hparams` (resolved
     hyperparameters, recorded in the manifest), `sample_positions()` (full-log positions
     used by one sampled training batch, checked against the splits) and `weights()` (a
-    snapshot of what inference needs, used for the best checkpoint)."""
+    snapshot of what inference needs, used for the best checkpoint). A model with `timed`
+    set is scored with the inputs and their times (D088)."""
 
     def train_epoch(self, train: TrainSplit, epoch: int) -> dict: ...
 
@@ -311,6 +319,12 @@ def max_len_of(cfg: RunConfig) -> int:
     return cfg.max_len or DATASETS[cfg.dataset].max_len
 
 
+def _evaluate(model: Model, split: EvalSplit, max_len: int, device: torch.device) -> EvalResult:
+    if getattr(model, "timed", False):
+        return evaluate(model.score, split, max_len, device, timed=True)
+    return evaluate(model.score, split, max_len, device)
+
+
 def popularity_reference(cfg: RunConfig, splits: SplitSet, device: torch.device) -> float:
     """MostPop's (B1) validation NDCG@10 on the run's own splits, the level a run must beat
     by START_FACTOR before patience counts (D035)."""
@@ -456,7 +470,7 @@ def execute(
             stats |= epoch_memory(device)
             t_trained = time.perf_counter()
             try:
-                val = evaluate(model.score, splits.validation, max_len, device)
+                val = _evaluate(model, splits.validation, max_len, device)
             except NonFiniteScores:
                 state["stop"] = "diverged"
                 checkpoint()  # so that a retry does not train on
@@ -527,7 +541,7 @@ def execute(
         _save_atomic(best_weights, best_path)
         model.load_state_dict(best_weights)
         t0 = time.perf_counter()
-        val = evaluate(model.score, splits.validation, max_len, device)
+        val = _evaluate(model, splits.validation, max_len, device)
         summary["wall_s"] = round(state["wall_s"] + time.perf_counter() - t0, 2)
         summary["checkpoint_hash"] = file_hash(best_path)
         summary["validation"] = val.metrics | {"tie_rate": val.tie_rate, "users": val.users}
@@ -602,9 +616,9 @@ def test_run(
         earlier_anchor_reads=earlier_anchor_reads,
     )
     max_len = max_len_of(cfg)
-    result = evaluate(model.score, test, max_len, device)
-    shuffled = evaluate(
-        model.score, shuffle_eval_inputs(test, cfg.seed, len(splits.full.items)), max_len, device
+    result = _evaluate(model, test, max_len, device)
+    shuffled = _evaluate(
+        model, shuffle_eval_inputs(test, cfg.seed, len(splits.full.items)), max_len, device
     )
     if cfg.phase == "final":
         # Every user's rank, for the bootstrap over users of METHODS 7.6: a final run reads

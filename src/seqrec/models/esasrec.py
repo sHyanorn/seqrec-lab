@@ -11,6 +11,10 @@ As in RecTools, item vectors enter without scaling, positions are counted back f
 most recent item, no normalisation follows the last block, and the attention mask is
 causal and blocks padded keys while a padded query attends to itself. Inputs are
 left-padded; padded positions are not zeroed, and no real position reads them.
+
+The arm trains with full softmax cross-entropy on dot products. As in RecTools, dropout
+applies to the item table itself, once per step, before the table is read for the inputs
+and for the logits.
 """
 
 from __future__ import annotations
@@ -19,7 +23,12 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from seqrec.data.splits import TrainSplit
+from seqrec.models import batches, losses
 from seqrec.models.sasrec import Attention, attention_mask
+from seqrec.models.trainer import SHARED_DEFAULTS, NeuralModel, resolve
+from seqrec.runner.config import RunConfig
+from seqrec.runner.run import max_len_of, register_arm
 
 
 class SwiGLU(nn.Module):
@@ -85,6 +94,9 @@ class ESASRec(nn.Module):
             if self.output is not None:
                 self.output.weight[0].zero_()
 
+    def output_table(self) -> torch.Tensor:
+        return (self.item if self.output is None else self.output).weight
+
     def tables(self) -> tuple[torch.Tensor, torch.Tensor]:
         """Input and output item vectors for one step. RecTools applies dropout to the item
         table itself, so in training one dropped table serves both sides when they share
@@ -101,3 +113,37 @@ class ESASRec(nn.Module):
         for block in self.blocks:
             x = block(x, allowed)
         return x
+
+
+class ESASRecModel(NeuralModel):
+    def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
+        defaults = SHARED_DEFAULTS | {"shared_output": True, "ffn_mult": 4, "ce_chunk": 0}
+        hp = resolve(cfg.params, defaults)
+        net = ESASRec(
+            train.n_items, max_len_of(cfg), hp["dim"], hp["blocks"], hp["heads"],
+            hp["dropout"], hp["ffn_mult"], hp["shared_output"],
+        )  # fmt: skip
+        super().__init__(cfg, train, device, net, hp)
+
+    def init_net(self, net):
+        net.reset_parameters()
+
+    def make_batch(self, rows, generator):
+        return batches.sasrec_batch(self.data, rows, self.max_len)
+
+    def check_batch(self, batch):
+        batches.check_sasrec_batch(batch, self.data)
+
+    def loss(self, batch):
+        labelled = batch.labels > 0
+        inputs, outputs = self.net.tables()
+        h = self.net(batch.inputs, inputs)[labelled]
+        y = batch.labels[labelled]
+        chunk = self.hparams["ce_chunk"]
+        return losses.full_ce(h, outputs, y, n_items=self.n_items, chunk=chunk)
+
+    def scores(self, inputs):
+        return self.net(inputs)[:, -1] @ self.net.output_table().T
+
+
+register_arm("esasrec")(ESASRecModel)

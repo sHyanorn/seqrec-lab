@@ -52,6 +52,9 @@ SPACES = {
     "sasrec-ss": SHARED_SPACE | OUTPUT | {"negatives": Choice([64, 256, 1024, 4096])},
     "gsasrec": SHARED_SPACE | OUTPUT | {"negatives": Choice([64, 128, 256]), "t": Float(0.5, 1.0)},
     "bert4rec": SHARED_SPACE | {"mask_prob": Float(0.1, 0.4)},
+    # A6 and A7 (docs/RQ5-NEW-ARMS.md). HSTU's query, key and value widths are dim / heads.
+    "hstu": SHARED_SPACE | OUTPUT,
+    "esasrec": SHARED_SPACE | OUTPUT | {"ffn_mult": Choice([1, 2, 4])},
 }
 STARTUP_TRIALS = 5
 MEDIAN_TRIALS = 3  # complete trials with a value at a step before that step can prune (D044)

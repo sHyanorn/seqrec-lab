@@ -263,6 +263,14 @@ def _shuffle_rows(seqs: Sequences, keys: np.ndarray) -> Sequences:
     return Sequences(seqs.indptr, seqs.items[order], seqs.ts[order], seqs.pos[order])
 
 
+def position_times(seqs: Sequences) -> np.ndarray:
+    """Each row's timestamps in non-decreasing order: the times of its positions. In source
+    order these are the items' own times. A shuffled row keeps them in place while its items
+    move, so a model that reads times finds no trace of the original order in them (D088)."""
+    owner = np.repeat(np.arange(len(seqs)), seqs.lengths())
+    return seqs.ts[np.lexsort((seqs.ts, owner))]
+
+
 def shuffle_eval_inputs(split: EvalSplit, seed: int, n_full_rows: int) -> EvalSplit:
     """Test-only shuffle (METHODS 3.3), with a key stream separate from `shuffle_order`."""
     keys = np.random.default_rng([seed, 1]).random(n_full_rows)

@@ -56,3 +56,14 @@ def test_the_scans_cover_the_rq4_code():
         text = path.read_text(encoding="utf-8")
         assert ".unseal(" not in text, path.name
         assert not re.search(r"\.full\b(?!\s*\()", text), path.name
+
+
+def test_only_the_split_code_names_a_targets_time():
+    """A6 reads timestamps (D088). The time of a validation or test target is kept in
+    `EvalSplit.target_ts`, which only the code that builds and checks splits may name: no
+    model, evaluator or runner module does. The runtime side is in test_times.py."""
+    found = set()
+    for path in SRC.rglob("*.py"):
+        if "target_ts" in path.read_text(encoding="utf-8"):
+            found.add(path.relative_to(SRC).as_posix())
+    assert found == {"data/splits.py", "data/invariants.py"}

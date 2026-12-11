@@ -15,6 +15,7 @@ class DatasetSpec:
     # RQ4's large catalogue (D085, docs/RQ4-LARGE.md): leave-one-out only, arms A1 to A4 with
     # the fixed seeds 1 to 5, outside every RQ1 and RQ2 family; prepared only when named.
     extension: bool = False
+    time_unit: str = "s"  # of the source's timestamps: "s", "d" (days) or "ms" (D088)
 
 
 DATASETS: dict[str, DatasetSpec] = {
@@ -40,6 +41,7 @@ DATASETS: dict[str, DatasetSpec] = {
             "steam_reviews.json.gz",
             50,
             "2a2166b28961889276b167780ca9fa3361022f9ea6fefcf51d34957395266316",
+            time_unit="d",
         ),
         DatasetSpec(
             "video-games",
@@ -48,6 +50,7 @@ DATASETS: dict[str, DatasetSpec] = {
             "Video_Games.csv.gz",
             50,
             "30692f9806e33a7b5d8b599b73d7ca33dbfefb0abdfc1578052a101f2e64b3cd",
+            time_unit="ms",
         ),
         DatasetSpec(
             "toys-and-games",
@@ -58,6 +61,7 @@ DATASETS: dict[str, DatasetSpec] = {
             # The source states no checksum: recorded at the first download, pinned in D086.
             "170fc8a18797c6091cf1b07bb3d97c13c94bfa030cf76c430bb8cac0dfb47a9f",
             extension=True,
+            time_unit="ms",
         ),
     )
 }
@@ -67,3 +71,12 @@ EXTENSION = tuple(name for name, spec in DATASETS.items() if spec.extension)
 EXTENSION_ARMS = ("sasrec-bce", "sasrec-ce", "sasrec-ss", "gsasrec")  # A1 to A4 (D085)
 EXTENSION_SEEDS = (1, 2, 3, 4, 5)
 EXTENSION_TRIALS = 10
+# A6 and A7 (D087): RQ5 only, outside every RQ1 and RQ2 family and RQ4.
+RQ5_ARMS = ("hstu", "esasrec")
+_SECONDS = {"s": (1, 1), "d": (86_400, 1), "ms": (1, 1000)}  # multiply, then divide
+
+
+def to_seconds(ts, dataset: str):
+    """Timestamps of a dataset's source (an int64 array or tensor) in whole seconds."""
+    times, per = _SECONDS[DATASETS[dataset].time_unit]
+    return ts * times // per
