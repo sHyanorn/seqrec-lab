@@ -37,10 +37,11 @@ PLANTED = {  # arm: (params, max epochs, patience)
     ),
     # A6 and A7 (D088). The item rule says nothing about time: A6 reads the times and has to
     # learn that they do not matter here.
-    "hstu": ({"dim": 32, "lr": 1e-2}, 60, 10),
+    "hstu": ({"dim": 64, "lr": 1e-2}, 60, 10),
     "esasrec": ({"dim": 32, "lr": 1e-2, "dropout": 0.2, "ffn_mult": 1}, 60, 10),
 }
 ORDER_ARMS = ("sasrec-ce", "hstu", "esasrec")  # read the order of the inputs, trained with CE
+TIME_RULE = {"dim": 32, "lr": 1e-2}  # A6 on the rules that times decide
 
 
 def workspace(tmp_path_factory, name: str, p: float):
@@ -137,6 +138,14 @@ def test_shuffled_order_falls_to_popularity(arm, noisy, popular):
     assert popular["ndcg@10"] <= 0.10  # so the threshold sits at the popularity level
 
 
+def test_bert4rec_scored_without_its_mask_token_fails(trained, rule, monkeypatch):
+    """Mutation: inference reads the last real item's output instead of an appended mask."""
+    model, splits = load_model(rule, trained["bert4rec"][0])
+    monkeypatch.setattr(model.net, "with_mask_token", lambda inputs: inputs)
+    test = splits.test.unseal("read")
+    assert evaluate(model.score, test, LENGTH).metrics["ndcg@10"] < 0.95
+
+
 def timed_workspace(tmp_path_factory, name: str, **kw):
     root = tmp_path_factory.mktemp(name)
     build_log(timed_frame(**kw)).save(log_path(root / "data", "ml-1m"))
@@ -148,11 +157,20 @@ def test_hstu_learns_a_rule_that_only_time_decides(tmp_path_factory):
     Without the gaps the four candidates are left in a blind order, an NDCG@10 of about 0.64
     (the mean of 1 / log2(1 + r) over r = 1 to 4): the level A6 stays at when every gap is one
     second."""
-    params = PLANTED["hstu"][0]
     gaps = timed_workspace(tmp_path_factory, "gaps")
-    _, _, with_gaps = train_and_test(gaps, "hstu", params, 40, 10)
+    _, _, with_gaps = train_and_test(gaps, "hstu", TIME_RULE, 40, 10)
     equal = timed_workspace(tmp_path_factory, "equal", gaps=(1, 1, 1, 1))
-    _, _, without = train_and_test(equal, "hstu", params, 40, 10)
+    _, _, without = train_and_test(equal, "hstu", TIME_RULE, 40, 10)
     load_splits.cache_clear()
     assert with_gaps["ndcg@10"] >= 0.90
     assert without["ndcg@10"] <= 0.75
+
+
+def test_hstu_cannot_learn_a_rule_decided_by_the_target_items_time(tmp_path_factory):
+    """D088: the same rule with c the class of the gap into the item to predict. That time is
+    in no input, in training or in evaluation, so A6 stays at the blind level; a time of the
+    target that reached the network would lift it to the level of the test above."""
+    ws = timed_workspace(tmp_path_factory, "target", decided_by="next")
+    _, _, test = train_and_test(ws, "hstu", TIME_RULE, 40, 10)
+    load_splits.cache_clear()
+    assert test["ndcg@10"] <= 0.75

@@ -11,7 +11,13 @@ from pathlib import Path
 import torch
 
 from seqrec.analysis.power import NEURAL_ARMS
-from seqrec.data.registry import DATASETS, EXTENSION_ARMS, EXTENSION_SEEDS
+from seqrec.data.registry import (
+    DATASETS,
+    EXTENSION_ARMS,
+    EXTENSION_SEEDS,
+    RQ5_ARMS,
+    RQ5_SEEDS,
+)
 from seqrec.data.store import load_splits, log_path
 from seqrec.eval.test_access import TestRefused
 from seqrec.runner.attempts import (
@@ -77,7 +83,8 @@ def plan_seed_problems(plan: Plan, dataset: str, n: int, arms=NEURAL_ARMS) -> li
     every shuffle control, which has the seeds of the unshuffled runs (METHODS 3.3, 7.5)."""
     seeds: dict[tuple[str, str], set[int]] = {(arm, "none"): set() for arm in arms}
     for r in plan.runs:
-        if (r.dataset, r.split, r.phase) == (dataset, "loo", "final") and r.arm in NEURAL_ARMS:
+        counted = r.arm in NEURAL_ARMS or r.arm in arms
+        if (r.dataset, r.split, r.phase) == (dataset, "loo", "final") and counted:
             seeds.setdefault((r.arm, r.shuffle), set()).add(r.seed)
     want = set(range(1, n + 1))
     return [
@@ -87,12 +94,52 @@ def plan_seed_problems(plan: Plan, dataset: str, n: int, arms=NEURAL_ARMS) -> li
     ]
 
 
+def require_rq5_seeds(plan: Plan) -> None:
+    """The final runs of a plan that holds a final run of A6 or A7 are those of RQ5 and no
+    others: leave-one-out without shuffle on RQ5's datasets, one run for each seed 1 to n of
+    each of the two arms, with n the number of A2's final seeds on the dataset
+    (docs/RQ5-NEW-ARMS.md, section 4.4). A tag would give a second run of a seed its own run
+    id, so the runs are counted. There is no record to read."""
+    finals = [r for r in plan.runs if r.phase == "final"]
+    other = [
+        r.run_id
+        for r in finals
+        if r.arm not in RQ5_ARMS
+        or r.dataset not in RQ5_SEEDS
+        or (r.split, r.shuffle) != ("loo", "none")
+    ]
+    if other:
+        raise SeedCountRefused(
+            f"a final plan of RQ5 holds only {' and '.join(RQ5_ARMS)} on {', '.join(RQ5_SEEDS)}, "
+            f"leave-one-out without shuffle; this one also has {', '.join(sorted(other)[:5])}"
+        )
+    count = Counter((r.dataset, r.arm, r.seed) for r in finals)
+    repeated = sorted(f"{d} {arm} seed {seed}" for (d, arm, seed), k in count.items() if k > 1)
+    if repeated:
+        raise SeedCountRefused(
+            f"RQ5 has one final run for each arm and seed; the plan has more of "
+            f"{', '.join(repeated[:5])}"
+        )
+    for dataset in sorted({r.dataset for r in finals}):
+        n = RQ5_SEEDS[dataset]
+        problems = plan_seed_problems(plan, dataset, n, RQ5_ARMS)
+        if problems:
+            raise SeedCountRefused(
+                f"{dataset}: RQ5 has seeds 1 to {n} of {' and '.join(RQ5_ARMS)}, the number of "
+                f"A2's final seeds; the plan has {'; '.join(problems)}"
+            )
+
+
 def require_seed_record(plan: Plan, runs_dir: Path, committed: Path | None) -> None:
     """Before any test read of final runs (D064): each dataset's committed estimate of
     METHODS 7.5 rests on 25 distinct runs of this plan, each with the arm and seed its entry
     gives and the validation value it records on this volume, and the plan has seeds 1 to n
     on leave-one-out. RQ4's large catalogue has no record and needs seeds 1 to 5 of A1 to A4
-    (D085). Raises before any read, so a refusal is not a read (D031)."""
+    (D085), and RQ5's two arms have the comparator's seeds (`require_rq5_seeds`). Raises
+    before any read, so a refusal is not a read (D031)."""
+    if any(r.phase == "final" and r.arm in RQ5_ARMS for r in plan.runs):
+        require_rq5_seeds(plan)
+        return
     finals = [r for r in plan.runs if r.phase == "final" and r.arm in NEURAL_ARMS]
     by_id = {r.run_id: r for r in finals}
     for dataset in sorted({r.dataset for r in finals}):

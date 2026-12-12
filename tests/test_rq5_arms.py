@@ -15,11 +15,12 @@ from conftest import random_frame
 from seqrec.analysis import bootstrap, confirm, power
 from seqrec.cli import main as cli_main
 from seqrec.data.preprocess import build_log
-from seqrec.data.registry import EXTENSION, EXTENSION_ARMS, RQ5_ARMS, to_seconds
+from seqrec.data.registry import EXTENSION, EXTENSION_ARMS, RQ5_ARMS, RQ5_SEEDS, to_seconds
 from seqrec.data.store import build_splits, load_splits, log_path
 from seqrec.models import esasrec, hstu, trainer
 from seqrec.runner import run as run_mod
-from seqrec.runner.config import RunConfig, default_limits
+from seqrec.runner.batch import SeedCountRefused, require_seed_record
+from seqrec.runner.config import Plan, RunConfig, default_limits
 from seqrec.runner.run import ARMS
 from seqrec.runner.tune import OUTPUT, SHARED_SPACE, SPACES
 
@@ -118,6 +119,88 @@ def test_hstu_scores_and_trains_on_cosines_at_temperature_0_05(train):
         logits = model.net(batch.inputs, batch.times)[labelled] @ items.T / 0.05
         expected = F.cross_entropy(logits, batch.labels[labelled] - 1)
         torch.testing.assert_close(model.loss(batch), expected)
+
+
+def test_hstu_computes_its_logits_in_fp32_outside_autocast(train, monkeypatch):
+    """D088: under bf16 autocast the cosines over 0.05 are still computed in fp32."""
+    model = ARMS["hstu"](cfg("hstu", dim=16), train, CPU)
+    batch = model.make_batch(model.data.rows[:4], model.gen)
+    seen = []
+    full_ce = hstu.losses.full_ce
+
+    def spy(h, w, y, **kw):
+        seen.append((h.dtype, w.dtype, torch.is_autocast_enabled("cpu")))
+        return full_ce(h, w, y, **kw)
+
+    monkeypatch.setattr(hstu.losses, "full_ce", spy)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        model.loss(batch)
+    assert seen == [(torch.float32, torch.float32, False)]
+
+
+# Dropout modules called in one block: HSTU's on the gated output; eSASRec's on the SwiGLU
+# product and on each of the two residual branches (its attention weights are dropped by
+# the attention's own rate).
+DROPOUT_CALLS_IN_A_BLOCK = {"hstu": 1, "esasrec": 3}
+
+
+@pytest.mark.parametrize("arm", RQ5_ARMS)
+def test_every_dropout_acts_in_training_and_none_in_evaluation(arm, train):
+    """Dropout is tuned (registration, section 4.3), so each place it is applied has to act."""
+    model = ARMS[arm](cfg(arm, dim=16, dropout=0.5), train, CPU)
+    net = model.net
+    ids, times = inputs_and_times(train)
+    args = (ids, times) if model.timed else (ids,)
+    drops = [m for m in net.modules() if isinstance(m, torch.nn.Dropout)]
+    rates = [(m, "p") for m in drops]
+    rates += [
+        (m, "dropout") for m in net.modules() if isinstance(getattr(m, "dropout", None), float)
+    ]
+    assert {getattr(m, name) for m, name in rates} == {0.5}
+    assert len(rates) - len(drops) == (len(net.blocks) if arm == "esasrec" else 0)
+    calls = []
+    for d in drops:
+        d.register_forward_hook(lambda module, *_: calls.append(module))
+    with torch.no_grad():
+        still = net.eval()(*args)
+        assert torch.equal(net(*args), still)
+        net.train()
+        calls.clear()
+        net(*args)
+        assert len(calls) == 1 + DROPOUT_CALLS_IN_A_BLOCK[arm] * len(net.blocks)
+        assert set(calls) == set(drops)
+        for one in [*rates, None]:
+            for rate in rates:
+                setattr(*rate, 0.5 if rate is one else 0.0)
+            # each rate alone changes the outputs; with all of them off nothing is left
+            assert torch.allclose(net(*args), still) == (one is None)
+
+
+@pytest.mark.parametrize("arm", RQ5_ARMS)
+def test_a_separate_output_table_is_the_one_trained_and_scored(arm, train):
+    """Output sharing is tuned (registration, section 4.3). With a separate table the loss
+    and the scores read that table and never the input table."""
+    model = ARMS[arm](cfg(arm, dim=16, dropout=0.0, shared_output=False), train, CPU)
+    net = model.net.eval()
+    ids, times = inputs_and_times(train)
+    args = (ids, times) if model.timed else (ids,)
+
+    def table():
+        w = net.output.weight
+        return F.normalize(w, dim=-1) / 0.05 if arm == "hstu" else w
+
+    with torch.no_grad():
+        assert not torch.equal(net.output.weight, net.item.weight)
+        torch.testing.assert_close(score(model, ids, times), net(*args)[:, -1] @ table().T)
+        batch = model.make_batch(model.data.rows[:4], model.gen)
+        labelled = batch.labels > 0
+        inputs = (batch.inputs, batch.times) if model.timed else (batch.inputs,)
+        logits = net(*inputs)[labelled] @ table()[1:].T
+        expected = F.cross_entropy(logits, batch.labels[labelled] - 1)
+        torch.testing.assert_close(model.loss(batch), expected)
+        before = score(model, ids, times)
+        net.output.weight[1:] += 1.0
+        assert not torch.allclose(score(model, ids, times), before)
 
 
 @pytest.mark.parametrize("arm", RQ5_ARMS)
@@ -228,6 +311,55 @@ def test_the_earlier_registrations_do_not_name_the_new_arms():
     for arm, dataset, phase in itertools.product(RQ5_ARMS, EXTENSION, ("tune", "final")):
         with pytest.raises(ValueError, match="RQ4's large catalogue"):
             RunConfig("b", dataset, "loo", arm, 1, phase)
+
+
+def _finals(dataset, seeds, more=()):
+    runs = [RunConfig("rq5", dataset, "loo", arm, s, "final") for arm, s in seeds]
+    return Plan("rq5", 0.0, runs + list(more))
+
+
+def test_a_final_plan_of_the_new_arms_needs_the_comparators_seeds(tmp_path):
+    """Registration, section 4.4: the test reads are refused unless the plan holds seeds 1 to
+    n of each of the two arms, with n the number of A2's final seeds on that dataset."""
+    assert RQ5_SEEDS == {"ml-1m": 10, "video-games": 6, "steam": 5}
+    for dataset, n in RQ5_SEEDS.items():
+        full = [(arm, s) for arm in RQ5_ARMS for s in range(1, n + 1)]
+        require_seed_record(_finals(dataset, full), tmp_path, None)  # no record is needed
+        for wrong in (full[:-1], [*full, ("hstu", n + 1)], full[: len(full) // 2], [full[0]]):
+            with pytest.raises(SeedCountRefused, match=f"seeds 1 to {n}"):
+                require_seed_record(_finals(dataset, wrong), tmp_path, None)
+    full = [(arm, s) for arm in RQ5_ARMS for s in range(1, 11)]
+    with pytest.raises(SeedCountRefused, match="seeds 1 to 10"):
+        require_seed_record(
+            _finals("ml-1m", [(a, s) for a, s in full if s in (3, 7)]), tmp_path, None
+        )
+    for more in (
+        RunConfig("rq5", "ml-1m", "loo", "sasrec-ce", 1, "final"),  # A2 is not trained again
+        RunConfig("rq5", "ml-1m", "gts", "hstu", 1, "final"),
+        RunConfig("rq5", "ml-1m", "loo", "hstu", 1, "final", shuffle="train_eval"),
+        RunConfig("rq5", "ml-20m", "loo", "hstu", 1, "final"),
+    ):
+        with pytest.raises(SeedCountRefused, match="RQ5"):
+            require_seed_record(_finals("ml-1m", full, more=[more]), tmp_path, None)
+
+
+def test_a_final_plan_of_the_new_arms_holds_each_seed_once(tmp_path):
+    """Registration, section 4.4: one final run for each arm and seed. A tag gives a second
+    run of a seed another run id, and with other parameters a second read of the test split."""
+    full = [(arm, s) for arm in RQ5_ARMS for s in range(1, 11)]
+    for more in (
+        [RunConfig("rq5", "ml-1m", "loo", "hstu", 1, "final", tag="b")],
+        [RunConfig("rq5", "ml-1m", "loo", "esasrec", 10, "final", tag="x", params={"dim": 256})],
+        [RunConfig("rq5", "ml-1m", "loo", a, s, "final", tag="b") for a, s in full],
+    ):
+        with pytest.raises(SeedCountRefused, match="one final run"):
+            require_seed_record(_finals("ml-1m", full, more=more), tmp_path, None)
+    tagged = [
+        RunConfig("rq5", "steam", "loo", a, s, "final", tag="a")
+        for a in RQ5_ARMS
+        for s in range(1, 6)
+    ]
+    require_seed_record(Plan("rq5", 0.0, tagged), tmp_path, None)  # a tag alone is allowed
 
 
 # --- through the runner, and the analysis -----------------------------------------------------

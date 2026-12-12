@@ -166,7 +166,7 @@ Added with A6 `hstu` and A7 `esasrec` and the timestamps they read (D087, D088).
 |---|---|---|
 | A training row's times taken from the next items, so a position's query time is its label's | `tests/test_times.py::test_timed_batch_carries_the_times_of_its_inputs`, `tests/test_times.py::test_the_time_of_a_rows_last_label_is_never_read` | the times of the input items by hand; a changed last label's time changes the batch |
 | Times left in the source's unit, days for Steam and milliseconds for Video_Games | `tests/test_rq5_arms.py::test_hstu_reads_every_dataset_in_seconds` | the times the network receives, in training and in scoring |
-| HSTU's position distance with its sign flipped | `tests/test_hstu.py::test_bias_matches_the_reference_module`, `tests/test_hstu.py::test_network_matches_the_reference` | the authors' module, within 1e-5 |
+| HSTU's position distance with its sign flipped | `tests/test_hstu.py::test_network_matches_the_reference` | the authors' network, within 1e-5 |
 | HSTU's time bucket without its clamp | `tests/test_hstu.py::test_time_buckets_by_hand` | bucket 128 for a gap of 4e18 seconds |
 | HSTU's causal mask removed | `tests/test_hstu.py::test_outputs_are_causal_in_items_and_times` | a later item or time changes an earlier output |
 | HSTU's padded keys set to minus infinity before SiLU | `tests/test_hstu.py::test_network_matches_the_reference`, `tests/test_hstu.py::test_padded_positions_do_not_reach_the_outputs` | NaN outputs |
@@ -178,3 +178,17 @@ Added with A6 `hstu` and A7 `esasrec` and the timestamps they read (D087, D088).
 | A target's time written over the last input time before scoring | `tests/test_times.py::test_a_targets_time_never_reaches_a_scorer`, `tests/test_isolation.py::test_only_the_split_code_names_a_targets_time` | changed target times change what the scorer receives; `eval/ranking.py` names `target_ts` |
 | `analyze` accepting a batch with a new arm's runs | `tests/test_rq5_arms.py::test_the_analysis_and_the_bootstrap_refuse_their_runs` | no ValueError |
 | The bootstrap accepting a new arm's runs | `tests/test_rq5_arms.py::test_the_analysis_and_the_bootstrap_refuse_their_runs` | no ValueError |
+| HSTU's dropout on a block's gated output removed | `tests/test_rq5_arms.py::test_every_dropout_acts_in_training_and_none_in_evaluation` | one dropout call in a training pass where three are due |
+| HSTU's dropout on its inputs removed | `tests/test_rq5_arms.py::test_every_dropout_acts_in_training_and_none_in_evaluation` | the count of dropout calls |
+| eSASRec's dropout on the feed-forward branch removed | `tests/test_rq5_arms.py::test_every_dropout_acts_in_training_and_none_in_evaluation` | the count of dropout calls |
+| eSASRec's dropout inside SwiGLU removed | `tests/test_rq5_arms.py::test_every_dropout_acts_in_training_and_none_in_evaluation` | the count of dropout calls |
+| HSTU scoring and training on the input table when the output table is separate | `tests/test_rq5_arms.py::test_a_separate_output_table_is_the_one_trained_and_scored` | the scores from the output table |
+| eSASRec scoring on the input table when the output table is separate | `tests/test_rq5_arms.py::test_a_separate_output_table_is_the_one_trained_and_scored` | the scores from the output table |
+| eSASRec training on the input table when the output table is separate | `tests/test_rq5_arms.py::test_a_separate_output_table_is_the_one_trained_and_scored`, `tests/test_esasrec.py::test_item_table_dropout_is_shared_between_inputs_and_outputs` | the cross-entropy over the output table |
+| eSASRec's separate output table read without dropout in training | `tests/test_esasrec.py::test_item_table_dropout_is_shared_between_inputs_and_outputs` | the share of zeros in the table the loss reads |
+| HSTU's logits computed inside autocast | `tests/test_rq5_arms.py::test_hstu_computes_its_logits_in_fp32_outside_autocast` | autocast is on where the loss is computed |
+| A final plan of the new arms passing the seed check unread | `tests/test_rq5_arms.py::test_a_final_plan_of_the_new_arms_needs_the_comparators_seeds` | no refusal for a plan with wrong seeds |
+| A position's time taken from the next item in training and in evaluation, the target's at the last position, with the batch check switched off | `tests/test_known_answers.py::test_hstu_cannot_learn_a_rule_decided_by_the_target_items_time` | NDCG@10 of about 0.99 where at most 0.75 is allowed |
+| Attention dropout of A1 to A5 removed | `tests/test_golden.py` | each arm's losses and scores beyond 1e-5 and its metrics off the recorded values |
+| One evaluated user's rank set to 1 in the evaluator | `tests/test_golden.py`, `tests/test_ranking.py::test_evaluate_masks_full_history_beyond_model_length` | each arm's metrics off the recorded values by 0.0041, one user of 243, with every loss and score unchanged |
+| A second final run of a seed, under a tag, passing the seed check of RQ5's final plans | `tests/test_rq5_arms.py::test_a_final_plan_of_the_new_arms_holds_each_seed_once` | no refusal for a plan with two final runs of one arm and seed |

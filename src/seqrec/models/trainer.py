@@ -62,7 +62,8 @@ def init_weights(net: nn.Module) -> None:
 class NeuralModel:
     """Implements the runner's Model protocol; subclasses build batches, losses and scores.
     A subclass with `timed` set reads timestamps: its batches carry the inputs' times in
-    seconds and `scores` takes them after the inputs, in the dataset's unit (D088)."""
+    seconds; `score` takes them after the inputs in the dataset's unit and hands them to
+    `scores` in seconds (D088)."""
 
     timed = False
 

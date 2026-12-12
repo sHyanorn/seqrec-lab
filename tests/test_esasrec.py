@@ -256,3 +256,8 @@ def test_item_table_dropout_is_shared_between_inputs_and_outputs():
     inputs, outputs = separate.eval().tables()
     assert torch.equal(inputs, separate.item.weight)
     assert torch.equal(outputs, separate.output.weight)
+    inputs, outputs = separate.train().tables()
+    for dropped, weight in ((inputs, separate.item.weight), (outputs, separate.output.weight)):
+        zero = dropped == 0
+        assert 0.3 < zero.float().mean() < 0.7  # each table has its own dropout
+        assert torch.equal(dropped[~zero], (weight / 0.5)[~zero])

@@ -73,6 +73,9 @@ EXTENSION_SEEDS = (1, 2, 3, 4, 5)
 EXTENSION_TRIALS = 10
 # A6 and A7 (D087): RQ5 only, outside every RQ1 and RQ2 family and RQ4.
 RQ5_ARMS = ("hstu", "esasrec")
+# RQ5's datasets with the number of A2's final seeds on each (D053, D062, D067), which the
+# two arms' final runs take (docs/RQ5-NEW-ARMS.md, section 4.4).
+RQ5_SEEDS = {"ml-1m": 10, "video-games": 6, "steam": 5}
 _SECONDS = {"s": (1, 1), "d": (86_400, 1), "ms": (1, 1000)}  # multiply, then divide
 
 
