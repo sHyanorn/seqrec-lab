@@ -553,5 +553,6 @@ uv run --no-sync pytest -q
 
 - **RQ3**, where training time goes: the harness and its decisions D071 to D079 are committed; the timing sessions and the strict-fp32 quality runs of H3c have not run.
 - **RQ4 on a large catalogue**: the Toys_and_Games part is registered (D085, [RQ4-LARGE.md](RQ4-LARGE.md)) and has not run.
+- **RQ5**, HSTU and eSASRec against SASRec-CE: registered, and the registration released, before any run of either arm on real data (D087, D089, [RQ5-NEW-ARMS.md](RQ5-NEW-ARMS.md)). Both arms are implemented and agree with their authors' code on small inputs (D088). Neither has run on real data.
 
-References are numbered as in [SPEC section 12](SPEC.md#12-references); HSTU is arXiv 2402.17152v3 and eSASRec arXiv 2508.06450v1.
+References are numbered as in [SPEC section 12](SPEC.md#12-references); HSTU is [38], arXiv 2402.17152v3, and eSASRec [39], arXiv 2508.06450v1.

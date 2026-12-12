@@ -110,3 +110,19 @@ Before M3 tuning starts
 - [ ] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082); RQ4's first part done (REPORT section 8)
 - [ ] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082); RQ4's first part done
 - [ ] Final whole-repository review
+
+## M7 RQ5 HSTU and eSASRec (not estimated / 31.4 h low, 51.0 h central, 88.5 h worst case, registration section 7 / the owner's decision on the money)
+
+- [x] Scope: the two models become arms A6 and A7 with a question of their own (D087)
+- [x] HSTU and eSASRec in plain PyTorch; each block and network within 1e-5 of its authors' code on small inputs (D088)
+- [x] Timestamps carried to a model that reads them; a target's time reaches no model (D088)
+- [x] Planted-rule and known-answer tests for both arms; breaks recorded in `docs/MUTATIONS.md`
+- [x] A1 to A5 compared with values recorded at `edcc08c` (`tests/test_golden.py`, D088)
+- [x] Silent-error review and whole-diff review; fixes (D088)
+- [x] Registration `docs/RQ5-NEW-ARMS.md` committed and released before any run of A6 or A7 on real data (D089)
+- [ ] The owner's decision on the money, with the registration's estimate (D087); none is approved
+- [ ] Plans and their writer, and the re-projections, before the pilot (registration, section 9)
+- [ ] Each source's sampled softmax for the anchors, checked against the source's code
+- [ ] Pilot, anchors, then tuning, final runs and test reads per dataset (registration, section 4)
+- [ ] Analysis of the registration's section 5, committed with its tests before the first test read of a final run
+- [ ] Results in `docs/REPORT.md`

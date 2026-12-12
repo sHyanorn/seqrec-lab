@@ -39,10 +39,13 @@ Hypotheses and decision rules are stated in full in METHODS sections 7 to 10. SE
 
 **RQ4 (D015; runs in two parts, D083).** For item embeddings trained with each RQ2 objective, compare approximate nearest-neighbour search (faiss HNSW and IVF) with exact top-k on recall@10 relative to exact search, NDCG@10 loss and per-query latency. Exploratory hypothesis: at fixed index parameters, recall@10 differs across training objectives by more than 0.02. The first part uses the final runs on the three studied datasets (D084); the second, on a larger catalogue, is registered in `docs/RQ4-LARGE.md` (D085).
 
+**RQ5 (D087; registered in `docs/RQ5-NEW-ARMS.md`, D089).** Does HSTU [38] (A6) or eSASRec [39] (A7) reach a higher test NDCG@10 than SASRec trained with full cross-entropy (A2) by more than SESOI, when it gets A2's tuning budget and A2's number of seeds? Asked per new arm and per dataset, on ML-1M, Video_Games and Steam with the leave-one-out split. Both new arms train with full cross-entropy, so the comparison is one of architectures; the sampled softmax of their papers runs only in the anchor checks. RQ5 holds for an arm on a dataset when one registered minimum-effect test is rejected. Its tests form three families of their own and enter no family or conclusion of RQ1 to RQ4. The registration was released before any run of either arm on real data (D089).
+
 ## 4. Scope
 
 In scope:
 - Models: SASRec [1], BERT4Rec [2], gSASRec [4], all reimplemented in plain PyTorch (D004).
+- For RQ5 (D087): HSTU [38] and eSASRec [39], which puts LiGR's blocks [40] on the SASRec backbone, reimplemented in plain PyTorch and compared with their authors' code [41, 42, 43] in the tests (D088), at this study's input lengths of 50 and 200.
 - Objectives: full cross-entropy (plain and chunked, same objective), sampled softmax, BCE with one negative, gBCE.
 - Floor baselines: most popular items, and a first-order item-to-item transition model.
 - Controls: item order shuffled inside each user's sequence, in training and evaluation, and in test inputs only (D017).
@@ -50,7 +53,7 @@ In scope:
 - Measurements: full-ranking quality, wall-clock time, peak memory, inference latency, GPU clocks, temperature and power during runs.
 
 Out of scope:
-- New model proposals, LLM-based recommenders, HSTU-style long-sequence models, sequences longer than 800.
+- New model proposals, LLM-based recommenders, sequences longer than 800, and the long-sequence settings HSTU was built for (D087).
 - Sampled-metric evaluation, except to restate published numbers.
 - Multi-GPU, data-centre GPUs, and comparisons between machines or operating systems.
 - Datasets whose terms restrict publication (Yelp Open Dataset, D005).
@@ -78,11 +81,15 @@ Statistics produced by our own preprocessing are compared with the published one
 | A3 SASRec-SS | SASRec | Sampled softmax, K uniform negatives, accidental hits masked | K tuned |
 | A4 gSASRec | SASRec | gBCE with K negatives and calibration t [4] | K, t tuned |
 | A5 BERT4Rec | Bidirectional encoder | Cloze (masked item) with full softmax [2] | |
+| A6 HSTU | HSTU [38] | Full softmax cross-entropy on cosine similarities over a temperature of 0.05 | RQ5 only (D087, D088); reads the times of its input items |
+| A7 eSASRec | SASRec with LiGR blocks [39, 40] | Full softmax cross-entropy | RQ5 only (D087, D088) |
 | B1 MostPop | None | Training-set popularity | Floor |
 | B2 Transition | None | First-order item-to-item counts from training sequences | Floor |
 | C1 Shuffled | A2 and A5 configs | Same as source arm, item order shuffled within each sequence in training and evaluation | Order-use check (D017) |
 
 SASRec arms tune whether output embeddings are shared with input embeddings. Chunked cross-entropy computes the same loss as A2 in slices to bound memory. It is an implementation variant measured in RQ2 and RQ3 and is not tuned separately.
+
+A6 and A7 are registered in `docs/RQ5-NEW-ARMS.md` (D089) and enter no comparison of RQ1 to RQ4. They tune A2's search space, eSASRec also the width of its feed-forward part.
 
 ## 7. Evaluation protocol (summary)
 
@@ -163,3 +170,9 @@ The total cap is 500 GPU hours on the rented machine (D045, D047). METHODS secti
 35. NVIDIA CUDA Compiler Driver NVCC, v13.5, chapter 5 (GPU compilation: binary compatibility, just-in-time compilation, fatbinaries). https://docs.nvidia.com/cuda/cuda-compiler-driver-nvcc/index.html
 36. PyTorch v2.15.0, `torch/cuda/__init__.py` (`DEVICE_REQUIREMENT`, `PYTORCH_RELEASES_CODE_CC`, `_check_capability`). https://github.com/pytorch/pytorch/blob/v2.15.0/torch/cuda/__init__.py
 37. Triton v3.9.0, NVIDIA backend driver (`get_current_target`). https://github.com/triton-lang/triton/blob/v3.9.0/third_party/nvidia/backend/driver.py
+38. J. Zhai, L. Liao, X. Liu, Y. Wang, R. Li, X. Cao, L. Gao, Z. Gong, F. Gu, M. He, Y. Lu, Y. Shi. Actions Speak Louder than Words: Trillion-Parameter Sequential Transducers for Generative Recommendations. ICML 2024. arXiv:2402.17152
+39. D. Tikhonovich, N. Zelinskiy, A. V. Petrov, M. Spirina, A. Semenov, A. V. Savchenko, S. Kuliev. eSASRec: Enhancing Transformer-based Recommendations in a Modular Fashion. arXiv:2508.06450, 2025. https://doi.org/10.1145/3705328.3759317
+40. F. Borisyuk et al. From Features to Transformers: Redefining Ranking for Scalable Impact. arXiv:2502.03417, 2025 (preprint).
+41. HSTU authors' code, generative-recommenders. https://github.com/meta-recsys/generative-recommenders
+42. eSASRec authors' code, transformer_benchmark. https://github.com/blondered/transformer_benchmark
+43. RecTools. https://github.com/MobileTeleSystems/RecTools

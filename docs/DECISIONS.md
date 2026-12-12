@@ -1219,6 +1219,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Unchanged: METHODS, RQ1 to RQ4, their families and every committed result. A1 to A5 are not retrained. Sequences longer than 800 stay out of scope, and so do the long-sequence settings HSTU was built for; RQ5 asks about the architectures at the sequence lengths of this study.
 - SPEC is not changed with this entry. Its text (sections 3, 4 and 6 and the references) follows in a later commit, after the registration's release (D089); until then SPEC section 4 still lists these models as out of scope and this entry records the deviation.
 - Reason: both models are published as improvements over SASRec with public code. The protocol that compared training objectives (one tuning budget, several seeds, full ranking, registered tests against a smallest effect of interest) can ask the same of two architectures at the cost of their own runs.
+- Amendment 2026-12-12, SPEC: the commit that adds this amendment changes SPEC as stated above, after the registration's release (D089): RQ5 in section 3, the two models in sections 4 and 6, their papers and their authors' code in section 12. Section 4 no longer lists HSTU-style models as out of scope; sequences longer than 800 and the long-sequence settings HSTU was built for stay out. No run of A6 or A7 on real data had been made.
 
 ## D088 A6 and A7: implementation and agreement with the authors' code
 
