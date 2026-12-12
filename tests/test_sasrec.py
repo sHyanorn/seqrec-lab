@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
-from conftest import random_frame
+from conftest import assert_same_step, one_step, random_frame
 from reference.pmixer_sasrec import SASRec as PmixerSASRec
 
 from seqrec.data.preprocess import build_log
@@ -126,15 +126,20 @@ def test_each_arm_trains_and_scores_in_fp32(arm, train):
     assert scores.shape == (3, train.n_items + 1) and scores.dtype == torch.float32
 
 
-def test_chunked_ce_trains_like_plain_ce(train):
-    weights = []
-    for chunk in (0, 7):
-        torch.manual_seed(0)  # the runner seeds before building a model
-        model = ARMS["sasrec-ce"](cfg(dim=16, dropout=0.0, ce_chunk=chunk), train, CPU)
-        model.train_epoch(train, 0)
-        weights.append(model.net.state_dict())
-    for k in weights[0]:
-        torch.testing.assert_close(weights[0][k], weights[1][k], atol=1e-5, rtol=1e-4)
+def step_with_chunk(train, chunk):
+    torch.manual_seed(0)  # the runner seeds before building a model
+    model = ARMS["sasrec-ce"](cfg(dim=16, dropout=0.0, ce_chunk=chunk), train, CPU)
+    return one_step(model, train)
+
+
+def test_chunked_ce_trains_like_plain_ce(train, rounding_error):
+    """The last comparison is with a chunked step whose loss reads hidden states off by four
+    float32 epsilons, which stands for a build that rounds the chunked products its own
+    way."""
+    plain = step_with_chunk(train, 0)
+    assert_same_step(plain, step_with_chunk(train, 7))
+    rounding_error()
+    assert_same_step(plain, step_with_chunk(train, 7))
 
 
 def test_state_dict_is_a_snapshot_and_resumes_the_same_stream(train):

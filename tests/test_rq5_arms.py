@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import torch
 import torch.nn.functional as F
-from conftest import random_frame
+from conftest import assert_same_step, one_step, random_frame
 
 from seqrec.analysis import bootstrap, confirm, power
 from seqrec.cli import main as cli_main
@@ -252,16 +252,21 @@ def test_training_under_autocast_runs_the_encoder_in_bf16(arm, train):
             assert model.loss(batch).dtype == torch.float32
 
 
+def step_with_chunk(arm, train, chunk):
+    torch.manual_seed(0)
+    model = ARMS[arm](cfg(arm, dim=16, dropout=0.0, ce_chunk=chunk), train, CPU)
+    return one_step(model, train)
+
+
 @pytest.mark.parametrize("arm", RQ5_ARMS)
-def test_chunked_ce_trains_like_plain_ce(arm, train):
-    weights = []
-    for chunk in (0, 7):
-        torch.manual_seed(0)
-        model = ARMS[arm](cfg(arm, dim=16, dropout=0.0, ce_chunk=chunk), train, CPU)
-        model.train_epoch(train, 0)
-        weights.append(model.net.state_dict())
-    for k in weights[0]:
-        torch.testing.assert_close(weights[0][k], weights[1][k], atol=1e-5, rtol=1e-4)
+def test_chunked_ce_trains_like_plain_ce(arm, train, rounding_error):
+    """The last comparison is with a chunked step whose loss reads hidden states off by four
+    float32 epsilons, which stands for a build that rounds the chunked products its own
+    way."""
+    plain = step_with_chunk(arm, train, 0)
+    assert_same_step(plain, step_with_chunk(arm, train, 7))
+    rounding_error()
+    assert_same_step(plain, step_with_chunk(arm, train, 7))
 
 
 @pytest.mark.parametrize("arm", RQ5_ARMS)
