@@ -51,8 +51,8 @@ def assert_same_step(a, b) -> None:
     still moves its weight, at 1e-9 by a tenth of the learning rate, in the direction that
     path happened to round. The key bias of an attention is such a place on every machine,
     since a constant added to all keys leaves the softmax over them as it was, and any
-    gradient near 1e-8 is one. Rounding error enters a gradient in proportion; the
-    allowance is 1e-5 of the network's largest gradient."""
+    gradient near 1e-8 is one. Rounding error enters a gradient in proportion; an entry
+    is allowed 1e-5 of the network's largest gradient plus 1e-4 of its own size."""
     (loss_a, grads_a), (loss_b, grads_b) = a, b
     assert loss_a == pytest.approx(loss_b, rel=1e-5)
     assert grads_a.keys() == grads_b.keys()
