@@ -108,6 +108,45 @@ def test_a_machine_that_cannot_delete_itself_says_so(machine, missing):
     assert f"{missing} IS NOT SET" in (tmp / "log").read_text(encoding="utf-8")
 
 
+def test_a_machine_without_a_hard_limit_says_so(machine):
+    tmp, start = machine
+    (tmp / "init").touch()
+    start(INIT_ENVIRON=str(tmp / "init"))
+    time.sleep(0.5)
+    assert "DELETE_AT IS NOT SET" in (tmp / "log").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("delete_at", ["past", "not a time"])
+def test_the_hard_limit_deletes_the_machine_even_while_a_job_runs(machine, delete_at):
+    """At its hard limit the machine goes, job or no job; a limit that is not a time counts
+    as passed."""
+    tmp, start = machine
+    (tmp / "job").write_text("11", encoding="utf-8")
+    value = str(int(time.time()) - 1) if delete_at == "past" else "tomorrow"
+    start(DELETE_AT=value, IDLE_MINUTES="1000", BUSY_MINUTES="1000")
+    assert wait_for(tmp / "deleted", 3)
+    log = (tmp / "log").read_text(encoding="utf-8")
+    assert f"deleting the machine: its hard limit DELETE_AT={value} has passed" in log
+
+
+def test_a_hard_limit_still_ahead_deletes_nothing(machine):
+    tmp, start = machine
+    (tmp / "job").write_text("11", encoding="utf-8")
+    start(DELETE_AT=str(int(time.time()) + 3600))
+    assert not wait_for(tmp / "deleted", 1.5)  # past the idle limit, the job still running
+    log = (tmp / "log").read_text(encoding="utf-8")
+    assert "DELETE_AT IS NOT SET" not in log
+
+
+def test_the_hard_limit_is_read_from_the_containers_start(machine):
+    """A shell started later may lack the variable; the container's first process has it."""
+    tmp, start = machine
+    past = str(int(time.time()) - 1)
+    (tmp / "init").write_bytes(f"RUNPOD_POD_ID=pod1\0DELETE_AT={past}\0".encode())
+    start(INIT_ENVIRON=str(tmp / "init"), IDLE_MINUTES="1000")
+    assert wait_for(tmp / "deleted", 3)
+
+
 def test_an_idle_machine_stops_after_the_idle_limit_and_not_before(machine):
     tmp, start = machine
     start()

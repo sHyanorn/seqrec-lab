@@ -882,9 +882,10 @@ def test_the_summaries_are_computed_without_the_push_token(clone, tmp_path):
 # --- machine ------------------------------------------------------------------------------
 
 
-def machine_step(tmp_path, driver, pod="pod1", cpu=""):
+def machine_step(tmp_path, driver, pod="pod1", cpu="", delete_at="4102444800"):
     """`batch_steps.sh machine` on a fake machine whose GPU driver is `driver`, for a job that
-    requires the CPU model `cpu`."""
+    requires the CPU model `cpu`, on a machine whose hard limit is `delete_at` (by default
+    2100-01-01T00:00:00Z)."""
     bin_dir = tmp_path / "bin"
     table = f'echo "RTX 5090, {driver}, 32607 MiB"'
     fake(bin_dir, "nvidia-smi", f'[[ "$*" == *=driver_version* ]] && echo {driver} || {table}')
@@ -897,6 +898,7 @@ def machine_step(tmp_path, driver, pod="pod1", cpu=""):
     (tmp_path / "runner.log").write_text("starting the runner\n", encoding="utf-8")
     env = {"RUNNER_DIR": str(tmp_path / "runner"), "SEQREC_HOME": str(tmp_path)}
     env |= {"RUNPOD_POD_ID": pod, "CPU": cpu, "STOP_REQUEST": str(tmp_path / "stop-request")}
+    env |= {"DELETE_AT": delete_at}
     return steps("machine", env=env, path_prefix=bin_dir)
 
 
@@ -970,6 +972,22 @@ def test_the_machine_step_refuses_a_machine_without_a_pod_id(tmp_path):
     result = machine_step(tmp_path, "580.95.05", pod="")
     assert result.returncode == 1
     assert "RUNPOD_POD_ID" in result.stderr
+
+
+def test_the_machine_step_shows_the_machines_hard_limit(tmp_path):
+    result = machine_step(tmp_path, "580.95.05", delete_at="1797171300")
+    assert result.returncode == 0, result.stderr
+    assert "delete at 2026-12-13T14:15:00Z" in result.stdout.splitlines()
+
+
+@pytest.mark.parametrize("delete_at", ["", "soon", "2026-12-13T14:15:00Z", "-1", "1" * 13])
+def test_the_machine_step_refuses_a_machine_without_a_hard_limit(tmp_path, delete_at):
+    """The watchdog deletes a machine at DELETE_AT whether or not a job runs. A machine whose
+    limit is missing or no time in seconds runs no job, and is deleted."""
+    result = machine_step(tmp_path, "580.95.05", delete_at=delete_at)
+    assert result.returncode == 1
+    assert "DELETE_AT is not a time in seconds" in result.stderr
+    assert (tmp_path / "stop-request").exists()
 
 
 # --- rq3 ----------------------------------------------------------------------------------

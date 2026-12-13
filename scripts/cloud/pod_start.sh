@@ -2,8 +2,8 @@
 # The machine's watchdog. The container start command (configs/cloud/pod.json) fetches it from
 # main and runs it at every start, and again whenever it exits. It keeps the GitHub Actions
 # runner online and deletes the machine when a job asks for it, when no job has run for
-# IDLE_MINUTES, or when one job has run longer than any job may. Only the network volume at
-# /workspace outlives the machine (D046).
+# IDLE_MINUTES, when one job has run longer than any job may, or when its hard limit DELETE_AT
+# has passed, job or no job. Only the network volume at /workspace outlives the machine (D046).
 set -uo pipefail
 
 HOME_DIR=${SEQREC_HOME:-/workspace/seqrec}
@@ -26,6 +26,9 @@ from_init() {
 export RUNPOD_POD_ID=${RUNPOD_POD_ID:-$(from_init RUNPOD_POD_ID)}
 export RUNPOD_API_KEY=${RUNPOD_API_KEY:-$(from_init RUNPOD_API_KEY)}
 export RUNPOD_DC_ID=${RUNPOD_DC_ID:-$(from_init RUNPOD_DC_ID)} # part of a run's host signature
+# The hard limit, whole seconds since the epoch in UTC, set when the machine is created. Jobs
+# see it too: the workflow runs none on a machine without one.
+export DELETE_AT=${DELETE_AT:-$(from_init DELETE_AT)}
 
 # With the key the platform gives every Pod. A delete that worked ends this script; one that
 # did not is repeated at the next check.
@@ -33,6 +36,14 @@ delete_machine() {
     log "deleting the machine: $1"
     curl -fsS -m 30 -X DELETE "https://api.runpod.io/v2/pods/$RUNPOD_POD_ID" -H @- 9>&- \
         <<< "Authorization: Bearer $RUNPOD_API_KEY"
+}
+
+# Whether the hard limit has passed. A value that is not a time counts as passed, so that a
+# mistyped limit deletes the machine at once and never keeps it.
+past_limit() {
+    [ -n "$DELETE_AT" ] || return 1
+    [[ "$DELETE_AT" =~ ^[0-9]{1,12}$ ]] || return 0
+    [ "$(date +%s)" -ge "$DELETE_AT" ]
 }
 
 listener() { pgrep -f "$RUNNER_DIR/(run\.sh|run-helper|bin[^/]*/Runner\.Listener)" > /dev/null; }
@@ -65,10 +76,15 @@ start_runner() {
 for name in RUNPOD_POD_ID RUNPOD_API_KEY; do
     [ -n "${!name}" ] || log "$name IS NOT SET: THIS SCRIPT CANNOT DELETE THE MACHINE"
 done
+[ -n "$DELETE_AT" ] || log "DELETE_AT IS NOT SET: THIS MACHINE HAS NO HARD LIMIT"
 idle=0 busy=0 asked=0 job=""
 while true; do
     start_runner
     sleep "$CHECK_SECONDS" 9>&- # no child keeps the lock: it must die with this script
+    if past_limit; then
+        delete_machine "its hard limit DELETE_AT=$DELETE_AT has passed"
+        continue
+    fi
     if now=$(worker); then
         [ "$now" = "$job" ] || busy=0 # another job than at the last check
         job=$now idle=0 asked=0 busy=$((busy + 1))

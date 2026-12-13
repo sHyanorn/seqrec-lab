@@ -140,6 +140,13 @@ machine() {
     # Every run records its Pod, and run times are compared only within one (D046).
     [ -n "${RUNPOD_POD_ID:-}" ] || die "RUNPOD_POD_ID is not set: this job's runs would record no Pod"
     echo "pod $RUNPOD_POD_ID"
+    # The machine's hard limit, set when it is created: the watchdog deletes the machine then,
+    # job or no job. A machine without one runs no job and is deleted.
+    if ! [[ "${DELETE_AT:-}" =~ ^[0-9]{1,12}$ ]]; then
+        touch "${STOP_REQUEST:?}"
+        die "DELETE_AT is not a time in seconds: this machine has no hard limit; asked for its deletion"
+    fi
+    echo "delete at $(date -u -d "@$DELETE_AT" +%FT%TZ)"
     # How full the volume is before this job adds to it. For the log only: never fails the step.
     df -h "$SEQREC_HOME" || true
     timeout 300 du -sh "$SEQREC_HOME/data" "$SEQREC_HOME/runs" || true
