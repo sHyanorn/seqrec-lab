@@ -196,3 +196,10 @@ Added with A6 `hstu` and A7 `esasrec` and the timestamps they read (D087, D088).
 | The chunked cross-entropy cut off from the encoder, its hidden states detached | `tests/test_rq5_arms.py::test_chunked_ce_trains_like_plain_ce`, `tests/test_sasrec.py::test_chunked_ce_trains_like_plain_ce`, `tests/test_losses.py::test_chunked_ce_has_the_same_loss_and_gradients` | the gradients, from the item table on, with the loss unchanged; the test of the loss finds no gradient reaching the hidden states |
 | The chunked cross-entropy averaging the means of its chunks | `tests/test_rq5_arms.py::test_chunked_ce_trains_like_plain_ce`, `tests/test_sasrec.py::test_chunked_ce_trains_like_plain_ce`, `tests/test_losses.py::test_chunked_ce_has_the_same_loss_and_gradients` | the loss of the chunked step, off by 2e-3 of itself for HSTU, 6e-5 for SASRec and 3e-5 for eSASRec against an allowance of 1e-5 |
 | The chunked cross-entropy returning twice the loss | `tests/test_rq5_arms.py::test_chunked_ce_trains_like_plain_ce`, `tests/test_sasrec.py::test_chunked_ce_trains_like_plain_ce`, `tests/test_losses.py::test_chunked_ce_has_the_same_loss_and_gradients` | the loss; the comparison of weights after the step, made before, passed for HSTU |
+
+Added with the tests of gradient clipping and of each arm's LayerNorm epsilon (D088, amendment of 2026-12-13). Each break was made once in a copy:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| Epsilon of SASRec's last LayerNorm doubled | `tests/test_trainer.py::test_each_layer_norm_takes_the_epsilon_of_the_arms_source` | an epsilon of 2e-8 in A1 to A4, where 1e-8 is required |
+| Gradient clipping moved after Adam's step | `tests/test_trainer.py::test_adam_steps_on_gradients_clipped_to_norm_5` | a gradient norm of 82 to 61,964 at Adam's step in all seven neural arms, where 5 is required |
