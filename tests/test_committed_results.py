@@ -24,12 +24,13 @@ def read(path: Path) -> list[dict]:
 
 
 def test_the_run_summaries_follow_from_the_batch_files(tmp_path):
-    """`summarize` on a copy of the batch files writes the summaries of every directory of
-    exports byte for byte, and finds no test-access problem: results/laptop alone, the first
-    volume's with the laptop's as earlier exports, and results/runs, once a batch of the volume
-    in use is there, with both, as `seqrec export` gives them. The laptop's overview was
-    written before D061 added the `shuffle` column, and no job writes it again; it holds no
-    shuffled run, so it is compared without that column."""
+    """`summarize` on a copy of the batch files writes exactly the committed summaries of every
+    directory of exports, byte for byte (tuning_best.csv only after tuning), and finds no
+    test-access problem: results/laptop alone, the first volume's with the laptop's as earlier
+    exports, and results/runs, once a batch of the volume in use is there, with both, as
+    `seqrec export` gives them. The laptop's overview was written before D061 added the
+    `shuffle` column, and no job writes it again; it holds no shuffled run, so it is compared
+    without that column."""
     names = ["laptop", "volume-g2f1edjgjj"] + ["runs"] * (RESULTS / "runs").is_dir()
     copies = {}
     for name in names:
@@ -46,8 +47,10 @@ def test_the_run_summaries_follow_from_the_batch_files(tmp_path):
     write_csv(laptop, rows)
     for name, copy in copies.items():
         for summary in SUMMARIES:
-            written = (copy / summary).read_bytes()
-            assert written == (RESULTS / name / summary).read_bytes(), f"{name}/{summary}"
+            written, committed = copy / summary, RESULTS / name / summary
+            assert written.exists() == committed.exists(), f"{name}/{summary}"
+            if written.exists():
+                assert written.read_bytes() == committed.read_bytes(), f"{name}/{summary}"
 
 
 @pytest.mark.parametrize("path", BOOTSTRAPS, ids=lambda p: p.name)
@@ -128,9 +131,10 @@ def test_no_run_of_the_first_volume_is_among_the_exports_of_the_volume_in_use():
         return
     first = read_batch_files(RESULTS.parent / FIRST_VOLUME_EXPORTS)
     here = read_batch_files(RESULTS / "runs")
+    # Run ids hold no batch name: a run of a first-volume plan made again here keeps its id.
     assert not {r["batch"] for r in first} & {r["batch"] for r in here}
-    assert not {r["run_id"] for r in first} & {r["run_id"] for r in here}
-    for name in FIRST_VOLUME_FILES:
+    # Every export writes its own summaries; the first test checks them against its batch files.
+    for name in FIRST_VOLUME_FILES.keys() - set(SUMMARIES):
         assert not (RESULTS / "runs" / name).exists(), name
 
 
