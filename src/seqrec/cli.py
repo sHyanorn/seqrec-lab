@@ -11,7 +11,13 @@ from pathlib import Path
 
 import torch
 
-from seqrec.data.registry import CORE_DATASETS, DATASETS, EXTENSION, FIRST_VOLUME_EXPORTS
+from seqrec.data.registry import (
+    CORE_DATASETS,
+    DATASETS,
+    EXTENSION,
+    FIRST_VOLUME_EXPORTS,
+    RQ5_SEEDS,
+)
 
 
 def main(argv=None) -> int:
@@ -150,6 +156,15 @@ def main(argv=None) -> int:
         help="leave-one-out seeds, 5 to 10; 5 for RQ4's large catalogue (D085)",
     )  # fmt: skip
     final.add_argument("--out", type=Path, required=True, help="the plan file, named <batch>.toml")
+
+    rq5 = sub.add_parser("rq5-plan", help="write a plan of RQ5 by rule (docs/RQ5-NEW-ARMS.md, 4)")
+    rq5.add_argument("kind", choices=["pilot", "tune", "final"])
+    rq5.add_argument("--dataset", choices=list(RQ5_SEEDS), help="for tune and final")
+    rq5.add_argument(
+        "--best", type=Path, default=Path("results/runs/tuning_best.csv"),
+        help="tuning_best.csv with the dataset's studies (final)",
+    )  # fmt: skip
+    rq5.add_argument("--out-dir", type=Path, default=Path("configs/plans"))
 
     exp = sub.add_parser("export", help="aggregate finished runs into results/runs")
     exp.add_argument("--runs-dir", type=Path, default=Path("runs"))
@@ -291,6 +306,23 @@ def main(argv=None) -> int:
         )
         print(text)
         return 0 if within else 1
+    if args.command == "rq5-plan":
+        import csv
+
+        from seqrec.runner import rq5_plans
+
+        if args.kind == "pilot":
+            name, text = "rq5-pilot", rq5_plans.pilot_plan()
+        elif args.dataset is None:
+            parser.error(f"rq5-plan {args.kind} needs --dataset")
+        elif args.kind == "tune":
+            name, text = f"rq5-tune-{args.dataset}", rq5_plans.tune_plan(args.dataset)
+        else:
+            with args.best.open(encoding="utf-8", newline="") as f:
+                rows = list(csv.DictReader(f))
+            name, text = f"rq5-final-{args.dataset}", rq5_plans.final_plan(rows, args.dataset)
+        (args.out_dir / f"{name}.toml").write_text(text, encoding="utf-8")
+        return 0
     if args.command == "final-plan":
         import csv
 

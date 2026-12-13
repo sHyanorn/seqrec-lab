@@ -1,0 +1,15 @@
+# RQ5 tuning on ml-1m (docs/RQ5-NEW-ARMS.md, section 4.3), written by
+# `seqrec rq5-plan tune`: one study per new arm, 20 trials, training seed 0, the limits
+# of METHODS 5.2 and the start limit of D035, as A2 had them.
+batch = "rq5-tune-ml-1m"
+warmup_s = 180
+
+[defaults]
+dataset = "ml-1m"
+trials = 20
+
+[[studies]]
+arm = "hstu"
+
+[[studies]]
+arm = "esasrec"

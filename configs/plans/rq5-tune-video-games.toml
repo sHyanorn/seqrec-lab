@@ -1,0 +1,15 @@
+# RQ5 tuning on video-games (docs/RQ5-NEW-ARMS.md, section 4.3), written by
+# `seqrec rq5-plan tune`: one study per new arm, 20 trials, training seed 0, the limits
+# of METHODS 5.2 and the start limit of D035, as A2 had them.
+batch = "rq5-tune-video-games"
+warmup_s = 180
+
+[defaults]
+dataset = "video-games"
+trials = 20
+
+[[studies]]
+arm = "hstu"
+
+[[studies]]
+arm = "esasrec"
