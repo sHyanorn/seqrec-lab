@@ -14,7 +14,7 @@
   "mounts": {
     "network": [
       {
-        "volumeId": "g2f1edjgjj",
+        "volumeId": "9wcg0a9w2z",
         "path": "/workspace"
       }
     ]
