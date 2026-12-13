@@ -14,7 +14,7 @@ from seqrec.rq4 import hypothesis, latency, search
 
 REPO = Path(__file__).resolve().parents[1]
 RQ4 = REPO / "results" / "rq4"
-RUNS = REPO / "results" / "runs"
+RUNS = REPO / "results" / "volume-g2f1edjgjj"
 INPUTS = ("runs.csv", "reproduction.csv", "latency.csv")
 
 

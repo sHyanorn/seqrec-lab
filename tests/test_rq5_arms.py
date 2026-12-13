@@ -404,7 +404,7 @@ def test_the_analysis_and_the_bootstrap_refuse_their_runs(tested, tmp_path):
     run (METHODS 8), so a batch file with them stops `seqrec analyze` even beside the M3
     files, and the M3 tables keep recomputing byte for byte (test_confirm.py)."""
     runs, out, _ = tested
-    m3 = [REPO / "results" / "runs" / f"m3-{p}-{d}.csv"
+    m3 = [REPO / "results" / "volume-g2f1edjgjj" / f"m3-{p}-{d}.csv"
           for d in ("ml-1m", "video-games", "steam") for p in ("tune", "final")]  # fmt: skip
     with pytest.raises(ValueError, match="esasrec, hstu, RQ5's arms"):
         confirm.report([*m3, out / "rq5.csv"], tmp_path)

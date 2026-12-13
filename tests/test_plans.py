@@ -21,6 +21,7 @@ from seqrec.runner.tune import SPACES, load_tuning_plan
 
 PLANS = Path(__file__).resolve().parents[1] / "configs" / "plans"
 RESULTS = Path(__file__).resolve().parents[1] / "results"
+FIRST_VOLUME = RESULTS / "volume-g2f1edjgjj"
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +87,7 @@ def test_a_final_plan_is_what_its_tuning_studies_generate(dataset, train):
     path = PLANS / f"m3-final-{dataset}.toml"
     plan = load_plan(path)
     seeds = max(r.seed for r in plan.runs)
-    with (RESULTS / "runs" / "tuning_best.csv").open(encoding="utf-8", newline="") as f:
+    with (FIRST_VOLUME / "tuning_best.csv").open(encoding="utf-8", newline="") as f:
         best = list(csv.DictReader(f))
     expected = final_plan(best, dataset, f"m3-tune-{dataset}", seeds, f"m3-final-{dataset}")
     assert path.read_text(encoding="utf-8") == expected
@@ -116,7 +117,7 @@ def test_every_tuning_plan_has_the_registered_trial_budget():
     assert {"m3-tune-ml-1m.toml", "m3-tune-video-games.toml", "m3-tune-steam.toml"} <= set(checked)
 
 
-SEED_RECORDS = sorted((RESULTS / "runs").glob(SEED_RECORD.format(dataset="*")))
+SEED_RECORDS = sorted((FIRST_VOLUME).glob(SEED_RECORD.format(dataset="*")))
 
 
 def test_every_tested_dataset_has_its_seed_record():
@@ -132,7 +133,7 @@ def test_a_seed_record_is_its_batch_files_estimate_and_its_plans_seed_count(path
     record = json.loads(path.read_text(encoding="utf-8"))
     dataset = record["dataset"]
     assert path.name == SEED_RECORD.format(dataset=dataset)
-    batch = RESULTS / "runs" / f"m3-final-{dataset}.csv"
+    batch = FIRST_VOLUME / f"m3-final-{dataset}.csv"
     expected = power.seed_record(batch, dataset, range(1, 6))
     floats = ("sigma", "power_directional", "power_equivalence")
     for key in floats:
@@ -150,5 +151,5 @@ def test_a_seed_record_is_its_batch_files_estimate_and_its_plans_seed_count(path
     [("ml-1m", 0.07703, 10), ("video-games", 0.00638, 6), ("steam", 0.00265, 5)],
 )
 def test_the_seed_records_give_the_counts_of_d053_d062_and_d067(dataset, sigma, n):
-    record = json.loads((RESULTS / "runs" / SEED_RECORD.format(dataset=dataset)).read_text())
+    record = json.loads((FIRST_VOLUME / SEED_RECORD.format(dataset=dataset)).read_text())
     assert (round(record["sigma"], 5), record["n"]) == (sigma, n)

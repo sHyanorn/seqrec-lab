@@ -11,7 +11,7 @@ from pathlib import Path
 
 import torch
 
-from seqrec.data.registry import CORE_DATASETS, DATASETS, EXTENSION
+from seqrec.data.registry import CORE_DATASETS, DATASETS, EXTENSION, FIRST_VOLUME_EXPORTS
 
 
 def main(argv=None) -> int:
@@ -57,8 +57,8 @@ def main(argv=None) -> int:
         "csv",
         type=Path,
         nargs="+",
-        help="exported batch CSVs, e.g. results/runs/m2-pilot.csv; runs in a later file replace "
-        "earlier runs with the same tag, dataset, split, shuffle and arm",
+        help="exported batch CSVs, e.g. results/volume-g2f1edjgjj/m2-pilot.csv; runs in a later "
+        "file replace earlier runs with the same tag, dataset, split, shuffle and arm",
     )
     seeds.add_argument("--tag", default="sigma")
     seeds.add_argument("--dataset", default="ml-1m")
@@ -73,13 +73,13 @@ def main(argv=None) -> int:
         "--write",
         type=Path,
         help="with --tag '' and --seeds: also write the estimate and the runs it rests on, "
-        "which `seqrec test` requires before a final read, e.g. results/runs/seeds-steam.json "
+        "which `seqrec test` requires before a final read, e.g. results/runs/seeds-<dataset>.json "
         "(D064)",
     )
 
     anchors = sub.add_parser("anchors", help="anchor runs against published bands (D032)")
     anchors.add_argument(
-        "csv", type=Path, help="the anchor export, e.g. results/runs/m2-anchor.csv"
+        "csv", type=Path, help="the anchor export, e.g. results/volume-g2f1edjgjj/m2-anchor.csv"
     )
     anchors.add_argument(
         "--pilot",
@@ -94,7 +94,7 @@ def main(argv=None) -> int:
         "csv",
         type=Path,
         nargs="+",
-        help="pilot exports, e.g. results/runs/m2-pilot.csv; as for seeds",
+        help="pilot exports, e.g. results/volume-g2f1edjgjj/m2-pilot.csv; as for seeds",
     )
     budget.add_argument("--overview", type=Path, help="default: overview.csv next to the first")
     budget.add_argument("--seeds", type=int, help="default: the METHODS 7.5 rule on the pilot")
@@ -106,11 +106,11 @@ def main(argv=None) -> int:
     ext.add_argument("--price", type=float, required=True, help="USD per hour, read just before")
     ext.add_argument("--dataset", default=EXTENSION[0], choices=EXTENSION)
     ext.add_argument(
-        "--m2-pilot", type=Path, default=Path("results/runs/m2-pilot.csv"),
+        "--m2-pilot", type=Path, default=Path(FIRST_VOLUME_EXPORTS) / "m2-pilot.csv",
         help="the M2 pilot's batch file, with Video_Games' timing runs",
     )  # fmt: skip
     ext.add_argument(
-        "--overview", type=Path, default=Path("results/runs/overview.csv"),
+        "--overview", type=Path, default=Path(FIRST_VOLUME_EXPORTS) / "overview.csv",
         help="the overview with Video_Games' M3 tuning and final batches",
     )  # fmt: skip
 
@@ -221,7 +221,7 @@ def main(argv=None) -> int:
     lat.add_argument("--rounds", type=int, default=3)
     rq4_an = rq4_sub.add_parser("analyze", help="the hypothesis and the tables of results/rq4")
     rq4_an.add_argument("--rq4-dir", type=Path, default=Path("results/rq4"))
-    rq4_an.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
+    rq4_an.add_argument("--runs-dir", type=Path, default=Path(FIRST_VOLUME_EXPORTS))
     rq4_an.add_argument("--out-dir", type=Path, default=Path("results/rq4"))
 
     args = parser.parse_args(argv)

@@ -22,7 +22,7 @@ def copy(tmp_path):
         if (REPO / name).exists():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / name, tmp_path / name)
-    for name in ("analysis", "runs", "data", "report", "rq4"):
+    for name in ("analysis", "volume-g2f1edjgjj", "data", "report", "rq4"):
         shutil.copytree(REPO / "results" / name, tmp_path / "results" / name)
     return tmp_path
 

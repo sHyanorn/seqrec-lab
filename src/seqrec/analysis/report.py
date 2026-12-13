@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from seqrec.analysis import families
+from seqrec.data.registry import FIRST_VOLUME_EXPORTS
 from seqrec.data.stats import _check_aggregate as check_aggregate
 from seqrec.runner.final_plan import H2A_ARMS, H2A_SEEDS
 
@@ -96,8 +97,9 @@ class Results:
                             for c in read(analysis / "conclusions.csv")}  # fmt: skip
         self.times = read(analysis / "times.csv")
         self.arms = read(analysis / "arms.csv")
-        self.overview = read(root / "results" / "runs" / "overview.csv")
-        self.batches = {d: read(root / "results" / "runs" / f"m3-final-{d}.csv") for d in STUDIED}
+        runs = root / FIRST_VOLUME_EXPORTS
+        self.overview = read(runs / "overview.csv")
+        self.batches = {d: read(runs / f"m3-final-{d}.csv") for d in STUDIED}
         self.published = root / "results" / "data" / "published_quality.csv"
         rq4 = root / "results" / "rq4"
         self.rq4 = {name: read(rq4 / f"{name}.csv") for name in RQ4_TABLES}

@@ -27,6 +27,7 @@ TOYS = "toys-and-games"
 TUNE, FINAL = f"rq4-tune-{TOYS}", f"rq4-final-{TOYS}"
 QUIET = {"log": lambda _: None}
 REPO = Path(__file__).resolve().parents[1]
+FIRST_VOLUME = REPO / "results" / "volume-g2f1edjgjj"
 
 
 def best(shares=None):
@@ -280,7 +281,7 @@ def test_the_analysis_and_the_bootstrap_refuse_its_runs(trained_and_read, tmp_pa
     """D085: the extension enters no RQ1 or RQ2 family, nor the clock median that flags a run
     (METHODS 8), so a batch file of it stops `seqrec analyze` even beside the M3 files."""
     runs, out = trained_and_read
-    m3 = [REPO / "results" / "runs" / f"m3-{p}-{d}.csv"
+    m3 = [FIRST_VOLUME / f"m3-{p}-{d}.csv"
           for d in ("ml-1m", "video-games", "steam") for p in ("tune", "final")]  # fmt: skip
     with pytest.raises(ValueError, match="RQ4's large catalogue"):
         confirm.report([*m3, out / f"{FINAL}.csv"], tmp_path)
@@ -295,7 +296,7 @@ def test_the_analysis_and_the_bootstrap_refuse_its_runs(trained_and_read, tmp_pa
 def _pilot(path: Path, small: float, large: float, drop: str = "") -> Path:
     """Toys_and_Games timing runs whose epoch parts are those of Video_Games' M2 pilot runs
     times `small` or `large`."""
-    with (REPO / "results" / "runs" / "m2-pilot.csv").open(encoding="utf-8", newline="") as f:
+    with (FIRST_VOLUME / "m2-pilot.csv").open(encoding="utf-8", newline="") as f:
         rows = [r for r in csv.DictReader(f) if r["dataset"] == "video-games"
                 and r["arm"] in EXTENSION_ARMS and r["tag"].startswith("time-")]  # fmt: skip
     out = []

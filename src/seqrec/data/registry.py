@@ -76,6 +76,10 @@ RQ5_ARMS = ("hstu", "esasrec")
 # RQ5's datasets with the number of A2's final seeds on each (D053, D062, D067), which the
 # two arms' final runs take (docs/RQ5-NEW-ARMS.md, section 4.4).
 RQ5_SEEDS = {"ml-1m": 10, "video-games": 6, "steam": 5}
+# The batch files of the first network volume, g2f1edjgjj: M2 on the rented machine and all of
+# M3. That volume was deleted after the copy of 2026-11-28 (D084), so its exports were set
+# aside as D045 says; results/runs holds those of the volume in use.
+FIRST_VOLUME_EXPORTS = "results/volume-g2f1edjgjj"
 _SECONDS = {"s": (1, 1), "d": (86_400, 1), "ms": (1, 1000)}  # multiply, then divide
 
 

@@ -53,7 +53,7 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); t
 
 M3, the RQ1 and RQ2 runs and their confirmatory analysis, is done. For M4, RQ3 efficiency, the harness code and its decisions D071 to D079 are committed, and its timing sessions and the strict-fp32 quality runs of H3c are still to run ([tasks](docs/TASKS.md)). The [methods](docs/METHODS.md) were registered at commit 569676f, before any model code; section 9.4 was added in 50f0df7, and deviations are recorded in the [decisions](docs/DECISIONS.md). The arms are `sasrec-bce`, `sasrec-ce`, `sasrec-ss`, `gsasrec` and `bert4rec`, with `mostpop` and `transition` as floor baselines, tuned with equal budgets and evaluated by full ranking. Two further arms, `hstu` and `esasrec`, are registered for RQ5 ([registration](docs/RQ5-NEW-ARMS.md), D087, D089) and not trained: they have run only on generated data in the tests. Test data are read only by `seqrec test`, through a logged reader: once per final run, and, before M3, twice for each of four arms on MovieLens-1M for the anchor checks of METHODS 11.5 (D032, D048). `export` recounts the reads, lists any count that breaks the protocol (METHODS 11.6) and then exits with status 1.
 
-GPU runs happen on a rented machine through the manual `batch` workflow (D045, D046, D047). `scripts/cloud/` holds the machine's setup and `configs/cloud/pod.json` the request a batch's machine is created from. Exports are in `results/runs/`; those of the laptop used up to the M2 pilot are in `results/laptop/`. The [specification](docs/SPEC.md) and [tasks](docs/TASKS.md) give the scope and progress.
+GPU runs happen on a rented machine through the manual `batch` workflow (D045, D046, D047). `scripts/cloud/` holds the machine's setup and `configs/cloud/pod.json` the request a batch's machine is created from. Exports of the volume in use go to `results/runs/`. Those of the first volume, the M2 runs on the rented machine and all of M3, are in `results/volume-g2f1edjgjj/` (D045), and those of the laptop used up to the M2 pilot are in `results/laptop/`. The [specification](docs/SPEC.md) and [tasks](docs/TASKS.md) give the scope and progress.
 
 ## Run it
 
@@ -76,8 +76,8 @@ uv run seqrec test configs/plans/<plan>.toml   # read test data once per run, af
 uv run seqrec tune configs/plans/<plan>.toml   # Optuna studies; resumable
 uv run seqrec export                           # aggregate to results/runs/
 uv run seqrec seeds results/runs/<batch>.csv   # seed count from pilot validation scores
-uv run seqrec anchors results/runs/m2-anchor.csv  # anchors against their bands (D032)
-uv run seqrec budget results/runs/m2-pilot.csv   # GPU-hour projection (D034)
+uv run seqrec anchors results/volume-g2f1edjgjj/m2-anchor.csv  # anchors against their bands (D032)
+uv run seqrec budget results/volume-g2f1edjgjj/m2-pilot.csv   # GPU-hour projection (D034)
 ```
 
 `seeds`, `budget` and `anchors --pilot` accept several exports; runs in a later file replace earlier runs with the same tag, dataset, split, shuffle and arm (D035). If training raises, the run is retried once; if the GPU stops responding, the command exits with status 1 and rerunning it continues (D031).

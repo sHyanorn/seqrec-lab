@@ -70,7 +70,7 @@ Added in S1, with the checks of the committed results and the report (D081, D082
 
 | Mutation | Test | Caught by |
 |---|---|---|
-| A cell of `results/runs/overview.csv` changed | `tests/test_committed_results.py::test_the_run_summaries_follow_from_the_batch_files` | summaries rewritten from the batch files, byte for byte |
+| A cell of `results/volume-g2f1edjgjj/overview.csv` changed | `tests/test_committed_results.py::test_the_run_summaries_follow_from_the_batch_files` | summaries rewritten from the batch files, byte for byte |
 | A bootstrap estimate shifted by 1e-6 | `tests/test_committed_results.py::test_each_bootstrap_table_agrees_with_the_tests_and_the_runs` | estimate against `tests.csv` within 1e-9 |
 | A number edited inside a generated block | `tests/test_report.py::test_an_edited_number_in_a_block_fails_the_check` | `seqrec report --check` |
 | A figure data value changed | `tests/test_report.py::test_a_changed_figure_value_fails_the_check` | `seqrec report --check` |

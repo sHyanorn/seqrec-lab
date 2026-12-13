@@ -70,7 +70,7 @@ def final_rows(
 
 # The batch files of the three studied datasets, as the command of D069 reads them.
 COMMITTED_RUNS = [
-    REPO / "results" / "runs" / f"m3-{p}-{d}.csv"
+    REPO / "results" / "volume-g2f1edjgjj" / f"m3-{p}-{d}.csv"
     for d in ("ml-1m", "video-games", "steam")
     for p in ("tune", "final")
 ]
@@ -431,7 +431,7 @@ def registered_columns(path: Path) -> bytes:
 
 
 def test_the_movielens_1m_tables_keep_every_registered_column_byte_for_byte(tmp_path):
-    runs = REPO / "results" / "runs"
+    runs = REPO / "results" / "volume-g2f1edjgjj"
     confirm.report([runs / "m3-tune-ml-1m.csv", runs / "m3-final-ml-1m.csv"], tmp_path)
     for name, digest in ML_1M_TABLES.items():
         assert hashlib.sha256(registered_columns(tmp_path / f"{name}.csv")).hexdigest() == digest

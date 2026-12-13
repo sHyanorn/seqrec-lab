@@ -454,7 +454,7 @@ Made after the results above were seen, this check decides nothing. It covers se
 
 ## 9. Limits
 
-- **Steam BERT4Rec.** Its test NDCG@10 of 0.0718 lies between the values of [5] (0.0662) and [4] (0.0746). A BERT4Rec at [4]'s value would be above our SASRec-CE (0.0739) and gSASRec (0.0730), so both Steam reversals would change sign. In its tuning study 5 of the 15 trials that stopped were truncated, 5 of 20 trials in all (`results/runs/tuning_best.csv`): each ran 300 epochs without passing the start threshold (D066). The other Steam studies had 4 or 5 such trials each, and every Steam arm doubled the limits of its final runs, so truncation does not single out this arm; its position between the two published values does.
+- **Steam BERT4Rec.** Its test NDCG@10 of 0.0718 lies between the values of [5] (0.0662) and [4] (0.0746). A BERT4Rec at [4]'s value would be above our SASRec-CE (0.0739) and gSASRec (0.0730), so both Steam reversals would change sign. In its tuning study 5 of the 15 trials that stopped were truncated, 5 of 20 trials in all (`results/volume-g2f1edjgjj/tuning_best.csv`): each ran 300 epochs without passing the start threshold (D066). The other Steam studies had 4 or 5 such trials each, and every Steam arm doubled the limits of its final runs, so truncation does not single out this arm; its position between the two published values does.
 - **MovieLens-1M** has every directional and equivalence comparison underpowered, and its test targets were read for anchor checks (D032). A non-rejection there does not show the absence of an effect.
 - **Three datasets.** MovieLens-20M was dropped (D070); H1a rests on MovieLens-1M alone.
 - **Seeds.** Five to ten seeds per arm; the bootstrap's seed resampling understates the variation between runs (D056).
@@ -468,7 +468,7 @@ Made after the results above were seen, this check decides nothing. It covers se
 
 ## 10. All runs
 
-Every M3 run, tuning and final, as `results/runs/overview.csv` groups them (METHODS 7.7). No run failed or was left unfinished; ten tuning trials diverged, and no final run diverged or was truncated.
+Every M3 run, tuning and final, as `results/volume-g2f1edjgjj/overview.csv` groups them (METHODS 7.7). No run failed or was left unfinished; ten tuning trials diverged, and no final run diverged or was truncated.
 
 <!-- BEGIN generated:runs -->
 | Batch | Split | Order | Arm | Runs | Unfinished or failed | Pruned | Truncated | GPU hours |
@@ -540,7 +540,7 @@ Every M3 run, tuning and final, as `results/runs/overview.csv` groups them (METH
 
 ```
 uv sync --locked --extra cpu
-uv run seqrec analyze results/runs/m3-tune-ml-1m.csv results/runs/m3-final-ml-1m.csv results/runs/m3-tune-video-games.csv results/runs/m3-final-video-games.csv results/runs/m3-tune-steam.csv results/runs/m3-final-steam.csv --out-dir results/analysis
+uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
 uv run seqrec rq4 analyze      # the RQ4 tables of results/rq4 from runs.csv, reproduction.csv and latency.csv
 uv run seqrec report           # rewrite the tables of this report, the figure data and the figures
 uv run seqrec report --check   # as CI runs it: fail if a table or figure data file differs
