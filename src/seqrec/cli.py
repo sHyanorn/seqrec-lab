@@ -157,6 +157,19 @@ def main(argv=None) -> int:
     )  # fmt: skip
     final.add_argument("--out", type=Path, required=True, help="the plan file, named <batch>.toml")
 
+    proj = sub.add_parser("rq5-project", help="RQ5's re-projection (docs/RQ5-NEW-ARMS.md, 7)")
+    proj.add_argument("--charges", type=float, required=True, help="USD of this part so far")
+    proj.add_argument("--price", type=float, required=True, help="USD per hour, read just before")
+    proj.add_argument(
+        "--storage-price", type=float, required=True, help="USD per GB and month, read just before"
+    )
+    proj.add_argument("--cap", type=float, required=True, help="the cap of this part in USD")
+    proj.add_argument(
+        "--given-up", nargs="*", default=[], choices=list(RQ5_SEEDS),
+        help="datasets given up by earlier amendments of D089",
+    )  # fmt: skip
+    proj.add_argument("--runs-dir", type=Path, default=Path("results/runs"))
+
     rq5 = sub.add_parser("rq5-plan", help="write a plan of RQ5 by rule (docs/RQ5-NEW-ARMS.md, 4)")
     rq5.add_argument("kind", choices=["pilot", "tune", "final"])
     rq5.add_argument("--dataset", choices=list(RQ5_SEEDS), help="for tune and final")
@@ -306,6 +319,15 @@ def main(argv=None) -> int:
         )
         print(text)
         return 0 if within else 1
+    if args.command == "rq5-project":
+        from seqrec.analysis import rq5_budget
+
+        inputs = rq5_budget.read_inputs(
+            args.runs_dir, args.charges, args.price, args.storage_price, args.cap,
+            tuple(args.given_up),
+        )  # fmt: skip
+        print(rq5_budget.report(inputs))
+        return 0 if rq5_budget.project(inputs)["within"] else 1
     if args.command == "rq5-plan":
         import csv
 
