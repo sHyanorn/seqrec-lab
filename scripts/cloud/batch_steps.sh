@@ -147,6 +147,12 @@ machine() {
         die "DELETE_AT is not a time in seconds: this machine has no hard limit; asked for its deletion"
     fi
     echo "delete at $(date -u -d "@$DELETE_AT" +%FT%TZ)"
+    # The watchdog starts the runner up to one check before it first sees the limit pass. A job
+    # on a machine at or past it would be cut, and a test read cut short counts as used.
+    if [ "$(date +%s)" -ge "$DELETE_AT" ]; then
+        touch "${STOP_REQUEST:?}"
+        die "DELETE_AT has passed: this machine is at or past its hard limit; asked for its deletion"
+    fi
     # How full the volume is before this job adds to it. For the log only: never fails the step.
     df -h "$SEQREC_HOME" || true
     timeout 300 du -sh "$SEQREC_HOME/data" "$SEQREC_HOME/runs" || true

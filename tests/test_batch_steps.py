@@ -7,6 +7,7 @@ import os
 import shutil
 import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -975,9 +976,9 @@ def test_the_machine_step_refuses_a_machine_without_a_pod_id(tmp_path):
 
 
 def test_the_machine_step_shows_the_machines_hard_limit(tmp_path):
-    result = machine_step(tmp_path, "580.95.05", delete_at="1797171300")
+    result = machine_step(tmp_path, "580.95.05", delete_at="4102496100")
     assert result.returncode == 0, result.stderr
-    assert "delete at 2026-12-13T14:15:00Z" in result.stdout.splitlines()
+    assert "delete at 2100-01-01T14:15:00Z" in result.stdout.splitlines()
 
 
 @pytest.mark.parametrize("delete_at", ["", "soon", "2026-12-13T14:15:00Z", "-1", "1" * 13])
@@ -987,6 +988,17 @@ def test_the_machine_step_refuses_a_machine_without_a_hard_limit(tmp_path, delet
     result = machine_step(tmp_path, "580.95.05", delete_at=delete_at)
     assert result.returncode == 1
     assert "DELETE_AT is not a time in seconds" in result.stderr
+    assert (tmp_path / "stop-request").exists()
+
+
+@pytest.mark.parametrize("ago", [0, 60, 10**9])
+def test_the_machine_step_refuses_a_machine_past_its_hard_limit(tmp_path, ago):
+    """The watchdog starts the runner up to one check before it first sees the limit pass, so
+    a job can reach a machine at or past it. That job would be cut, and a test read cut short
+    counts as used (D046): it runs nothing, and the machine is deleted."""
+    result = machine_step(tmp_path, "580.95.05", delete_at=str(int(time.time()) - ago))
+    assert result.returncode == 1
+    assert "DELETE_AT has passed" in result.stderr
     assert (tmp_path / "stop-request").exists()
 
 
