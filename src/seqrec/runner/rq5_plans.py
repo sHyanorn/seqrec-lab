@@ -2,9 +2,10 @@
 
 - `rq5-pilot` (section 4.1): on each of RQ5's datasets, A6, A7 and A2 at the two timing sizes
   that `configs/plans/m2-pilot.toml` gives A2, eSASRec with feed-forward multiplier 4 at both;
-  seed 0, phase `tune`, 3 epochs, each with full validation. The order is shuffled, so that no
-  arm always runs first or last on a dataset and a drift of the Pod over the batch does not
-  enter the ratios of epoch times that section 7 reads.
+  seed 0, phase `tune`, 3 epochs, each with full validation. The 18 runs go in one random
+  permutation (`order = "shuffled"`, `order_seed = 0`, drawn by `load_plan`), which balances
+  no arm's place on a dataset: a drift of the Pod over the batch can enter the ratios of epoch
+  times that section 7 reads.
 - `rq5-tune-<dataset>` (section 4.3): one study of 20 trials per new arm, as A2 had it.
 - `rq5-final-<dataset>` (section 4.4): each new arm's best trial trained again with seeds 1 to
   n, n being A2's final seed count on the dataset; seeds as rounds and the two arms in an order
