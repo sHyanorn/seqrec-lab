@@ -30,9 +30,10 @@ def test_the_estimate_before_any_run_is_the_table_of_section_7():
     both = estimate(base, ("ml-1m", "video-games"))
     assert [round(h, 1) for h, _ in both.values()] == [8.2, 12.9, 22.1]
     assert [round(usd, 1) for _, usd in both.values()] == [7.8, 12.3, 21.0]
-    # The worst case of the first row, 22.0968 GPU hours and 21.0472 USD; the cap of 21.05
-    # USD is this rounded up to the cent.
+    # The worst case of the first row, 22.0968 GPU hours and 21.0472 USD; the cap of 25.25
+    # USD is this plus two months of the volume, rounded to the cent (D089).
     assert both["worst"] == pytest.approx((22.0968, 21.0472), abs=5e-5)
+    assert round(both["worst"][1] + 2 * rq5_budget.VOLUME_GB * 0.07, 2) == 25.25
     steam = estimate(base, ("steam",))
     assert [round(h, 1) for h, _ in steam.values()] == [23.3, 38.1, 66.4]
     assert [round(usd, 1) for _, usd in steam.values()] == [22.1, 36.3, 63.2]
@@ -63,7 +64,7 @@ def pilot(datasets=("ml-1m", "video-games", "steam")) -> list[dict]:
     ]
 
 
-def inputs(batches, cap=21.05, best=(), **more) -> Inputs:
+def inputs(batches, cap=25.25, best=(), **more) -> Inputs:
     fields = {"charges": 1.0, "price": 0.89, "storage_price": 0.07, "given_up": ("steam",)}
     fields |= more
     return Inputs(list(batches), list(best), overview(), cap=cap, **fields)
@@ -83,15 +84,16 @@ def test_after_the_pilot_each_dataset_counts_its_ratios_times_a2s_hours():
 
 
 def test_the_rule_gives_up_datasets_from_the_end_of_the_order():
-    """At a cap of 21.05 USD these ratios give up Video_Games (worst about 21.77 USD) and keep
-    MovieLens-1M; with Steam not given up before, Steam goes first."""
-    p = project(inputs(pilot()))
+    """With 5 USD charged so far, at the cap of 25.25 USD these ratios give up Video_Games
+    (worst about 25.77 USD) and keep MovieLens-1M; with Steam not given up before, Steam goes
+    first."""
+    p = project(inputs(pilot(), charges=5.0))
     assert (p["given_up"], p["kept"], p["within"]) == (["video-games"], ["ml-1m"], True)
-    worst = 1.0 + 1.1 * G * (6.0 * 0.710 + 0.5 + 0.5) + 2 * 2.10
+    worst = 5.0 + 1.1 * G * (6.0 * 0.710 + 0.5 + 0.5) + 2 * 2.10
     assert p["worst"] == pytest.approx(worst)
-    p = project(inputs(pilot(), given_up=()))
+    p = project(inputs(pilot(), charges=5.0, given_up=()))
     assert (p["given_up"], p["kept"]) == (["steam", "video-games"], ["ml-1m"])
-    p = project(inputs(pilot(), given_up=(), cap=60.0))
+    p = project(inputs(pilot(), charges=5.0, given_up=(), cap=60.0))
     assert (p["given_up"], p["kept"]) == (["steam"], ["ml-1m", "video-games"])
 
 
@@ -169,9 +171,9 @@ def test_the_command_prints_the_projection_and_fails_when_nothing_is_left_to_giv
                 | {"split": "loo", "seed": 0, "phase": "tune", "shuffle": "none", "failures": 0,
                    "reads_completed": 0, "params": "{}"}
             )  # fmt: skip
-    common = ["rq5-project", "--runs-dir", str(runs), "--charges", "1.0", "--price", "0.89",
+    common = ["rq5-project", "--runs-dir", str(runs), "--charges", "5.0", "--price", "0.89",
               "--storage-price", "0.07", "--given-up", "steam"]  # fmt: skip
-    assert cli_main([*common, "--cap", "21.05"]) == 0
+    assert cli_main([*common, "--cap", "25.25"]) == 0
     out = capsys.readouterr().out
     assert "given up by the rule now: video-games; kept: ml-1m" in out
     assert cli_main([*common, "--cap", "5"]) == 1
