@@ -131,8 +131,9 @@ def test_a_checkpoint_saved_from_the_gpu_loads_on_the_cpu(trained, tmp_path, mon
     with monkeypatch.context() as m:
         m.setattr(torch.serialization, "location_tag", lambda storage: "cuda:0")
         torch.save(weights, run_dir / "best.pt")
-    with pytest.raises(RuntimeError, match="CUDA"):  # what loading without a device does
-        torch.load(run_dir / "best.pt", weights_only=True)
+    with monkeypatch.context() as m, pytest.raises(RuntimeError, match="CUDA"):
+        m.setattr(torch.cuda, "is_available", lambda: False)  # a machine without CUDA
+        torch.load(run_dir / "best.pt", weights_only=True)  # fails there without a device
     summary = json.loads((run_dir / "summary.json").read_text())
     digest = hashlib.sha256((run_dir / "best.pt").read_bytes()).hexdigest()[:16]
     (run_dir / "summary.json").write_text(json.dumps(summary | {"checkpoint_hash": digest}))
