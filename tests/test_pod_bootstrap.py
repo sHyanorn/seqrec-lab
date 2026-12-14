@@ -22,6 +22,7 @@ pytestmark = pytest.mark.skipif(shutil.which("flock") is None, reason="needs bas
 
 def fake(bin_dir: Path, name: str, body: str) -> None:
     path = bin_dir / name
+    path.unlink(missing_ok=True)  # a link to a real tool: writing through it would replace the tool
     path.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
     path.chmod(0o755)
 
@@ -145,7 +146,6 @@ def test_the_runner_is_unpacked_on_a_volume_that_keeps_no_owner_and_registered(m
 esac"""
     fake(bin_dir, "curl", curl)
     real_tar = shutil.which("tar")
-    (bin_dir / "tar").unlink()
     volume_tar = f"""[[ " $* " == *" --no-same-owner "* ]] && exec {real_tar} "$@"
 echo "tar: Cannot change ownership to uid 1001, gid 1001: Operation not permitted" >&2
 exit 2"""
