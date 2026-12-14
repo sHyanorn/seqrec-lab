@@ -1,13 +1,15 @@
-"""The first steps of scripts/cloud/pod_bootstrap.sh, up to the registration token, against
-fakes."""
+"""scripts/cloud/pod_bootstrap.sh against fakes: its checks up to the registration token, and
+the steps from the token to the runner's registration."""
 
 from __future__ import annotations
 
 import fcntl
+import io
 import os
 import shutil
 import signal
 import subprocess
+import tarfile
 import time
 from pathlib import Path
 
@@ -107,3 +109,54 @@ def test_a_machine_that_could_not_delete_itself_is_not_reported_as_watched(machi
     assert result.returncode == 1
     assert "Watchdog running" not in result.stdout
     assert f"{missing} is not set" in result.stderr
+
+
+def test_the_runner_is_unpacked_on_a_volume_that_keeps_no_owner_and_registered(machine):
+    """The network volume refuses to give a file another owner, and tar run as root keeps the
+    archive's owner (uid 1001) unless told not to; that stopped the script before config.sh.
+    The fake tar fails as the volume does."""
+    tmp_path, bootstrap, watchdog = machine
+    bin_dir = tmp_path / "bin"
+    for tool in "sh basename sha256sum cut rm cp cat chmod gzip".split():
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    installer = tmp_path / "install.sh"
+    installer.write_text(
+        'mkdir -p "$UV_INSTALL_DIR"\n'
+        "printf '#!/bin/sh\\necho uv 0.11.32\\n' > \"$UV_INSTALL_DIR/uv\"\n"
+        'chmod +x "$UV_INSTALL_DIR/uv"\n', encoding="utf-8",
+    )  # fmt: skip
+    archive = tmp_path / "runner.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for name, body in [
+            ("bin/installdependencies.sh", "exit 0"),
+            ("config.sh", 'printf "%s\\n" "$@" "$ACTIONS_RUNNER_INPUT_TOKEN" > registered'),
+        ]:
+            data = f"#!/usr/bin/env bash\n{body}\n".encode()
+            info = tarfile.TarInfo(name)
+            info.size, info.mode, info.uid, info.gid = len(data), 0o755, 1001, 1001
+            tar.addfile(info, io.BytesIO(data))
+    release = "https://github.com/actions/runner/releases"
+    asset = f"{release}/download/v2.330.0/actions-runner-linux-x64-2.330.0.tar.gz"
+    curl = f"""case "$*" in
+    *astral.sh/uv/0.11.32/install.sh*) cat {installer} ;;
+    *{release}/latest*) echo {release}/tag/v2.330.0 ;;
+    *{asset}*) cp {archive} "${{@: -1}}" ;;
+    *) exit 22 ;;
+esac"""
+    fake(bin_dir, "curl", curl)
+    real_tar = shutil.which("tar")
+    (bin_dir / "tar").unlink()
+    volume_tar = f"""[[ " $* " == *" --no-same-owner "* ]] && exec {real_tar} "$@"
+echo "tar: Cannot change ownership to uid 1001, gid 1001: Operation not permitted" >&2
+exit 2"""
+    fake(bin_dir, "tar", volume_tar)
+    watchdog()
+    token = "A" * 29
+    result = bootstrap(RUNNER_TOKEN=token)
+    assert result.returncode == 0, result.stderr
+    runner = tmp_path / "runner"
+    assert (runner / "registered").read_text(encoding="utf-8").splitlines() == [
+        "--unattended", "--url", "https://github.com/sHyanorn/seqrec-lab", "--name", "gpu",
+        "--labels", "gpu", "--replace", token,  # the token through the environment only
+    ]  # fmt: skip
+    assert not (runner / "runner.tar.gz").exists()

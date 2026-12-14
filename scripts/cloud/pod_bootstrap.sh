@@ -56,7 +56,7 @@ main() {
     [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "could not read the latest runner version"
     curl -fsSL "https://github.com/actions/runner/releases/download/$tag/actions-runner-linux-x64-${tag#v}.tar.gz" -o runner.tar.gz
     echo "runner $tag, sha256 $(sha256sum runner.tar.gz | cut -d' ' -f1)"
-    tar xzf runner.tar.gz
+    tar xzf runner.tar.gz --no-same-owner # the network volume refuses the archive's owner
     rm runner.tar.gz
     DEBIAN_FRONTEND=noninteractive ./bin/installdependencies.sh < /dev/null
     rm -f .runner .credentials .credentials_rsaparams # a registration from an earlier run of this script
