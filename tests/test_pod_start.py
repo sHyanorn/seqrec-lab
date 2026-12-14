@@ -21,11 +21,17 @@ def fake(bin_dir: Path, name: str, body: str) -> None:
     path.chmod(0o755)
 
 
+# The watchdog's variables that the fixture sets only when a test asks, and every RUNPOD_ one:
+# a job on a Pod inherits the real watchdog's, whose DELETE_AT made two of these tests fail.
+UNSET = ("DELETE_AT", "BUSY_MINUTES")
+
+
 @pytest.fixture
 def machine(tmp_path):
     """Fakes: `curl` records its arguments and its input in `deleted`; a job is running while
     the file `job` exists, as the process whose id the file holds; the runner is registered
-    and its run.sh records its environment."""
+    and its run.sh records its environment; the container's first process was started with
+    the variables in the file `init`, none unless a test writes them there."""
     bin_dir, home, runner = tmp_path / "bin", tmp_path / "home", tmp_path / "runner"
     for d in (bin_dir, home, runner / "bin"):
         d.mkdir(parents=True)
@@ -38,12 +44,16 @@ def machine(tmp_path):
     fake(bin_dir, "ldd", 'echo "libz.so.1 => $LIBZ"')
     fake(bin_dir, "ldconfig", "echo libicuuc.so.74")
     fake(runner, "run.sh", f"env > {tmp_path}/runner-env; touch {tmp_path}/listening")
-    env = os.environ | {
+    (tmp_path / "init").touch()  # on a Pod, /proc/1/environ holds the real limit and key
+    outside = {
+        k: v for k, v in os.environ.items() if k not in UNSET and not k.startswith("RUNPOD_")
+    }
+    env = outside | {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "SEQREC_HOME": str(home), "RUNNER_DIR": str(runner), "CHECK_SECONDS": "0.1",
         "IDLE_MINUTES": "10", "RUNPOD_POD_ID": "pod1", "RUNPOD_API_KEY": "k3y",
         "STOP_REQUEST": str(tmp_path / "stop-request"), "POD_START_LOCK": str(tmp_path / "lock"),
-        "LIBZ": "/lib/libz.so.1",
+        "INIT_ENVIRON": str(tmp_path / "init"), "LIBZ": "/lib/libz.so.1",
     }  # fmt: skip
     procs = []
 
@@ -93,7 +103,7 @@ def test_the_runner_gets_the_data_centre_the_container_was_started_with(machine)
     """A shell opened later lacks it, and runs started from there would record no data centre."""
     tmp, start = machine
     (tmp / "init").write_bytes(b"A=1\0RUNPOD_DC_ID=DC-9\0")
-    start(RUNPOD_DC_ID="", INIT_ENVIRON=str(tmp / "init"))
+    start()
     assert wait_for(tmp / "runner-env", 3)
     time.sleep(0.1)
     assert "RUNPOD_DC_ID=DC-9\n" in (tmp / "runner-env").read_text(encoding="utf-8")
@@ -102,16 +112,14 @@ def test_the_runner_gets_the_data_centre_the_container_was_started_with(machine)
 @pytest.mark.parametrize("missing", ["RUNPOD_POD_ID", "RUNPOD_API_KEY"])
 def test_a_machine_that_cannot_delete_itself_says_so(machine, missing):
     tmp, start = machine
-    (tmp / "init").touch()
-    start(INIT_ENVIRON=str(tmp / "init"), **{missing: ""})
+    start(**{missing: ""})
     time.sleep(0.5)
     assert f"{missing} IS NOT SET" in (tmp / "log").read_text(encoding="utf-8")
 
 
 def test_a_machine_without_a_hard_limit_says_so(machine):
     tmp, start = machine
-    (tmp / "init").touch()
-    start(INIT_ENVIRON=str(tmp / "init"))
+    start()
     time.sleep(0.5)
     assert "DELETE_AT IS NOT SET" in (tmp / "log").read_text(encoding="utf-8")
 
@@ -143,7 +151,7 @@ def test_the_hard_limit_is_read_from_the_containers_start(machine):
     tmp, start = machine
     past = str(int(time.time()) - 1)
     (tmp / "init").write_bytes(f"RUNPOD_POD_ID=pod1\0DELETE_AT={past}\0".encode())
-    start(INIT_ENVIRON=str(tmp / "init"), IDLE_MINUTES="1000")
+    start(IDLE_MINUTES="1000")
     assert wait_for(tmp / "deleted", 3)
 
 
