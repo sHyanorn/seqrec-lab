@@ -549,10 +549,10 @@ uv run --no-sync pytest -q
 
 `seqrec bootstrap runs/<batch> --out results/analysis/bootstrap-<batch>.csv` needs the per-user ranks, which stay with the run directories and are not committed (SPEC 4); on 2026-12-05 it reproduced the three committed bootstrap tables byte for byte from the archived runs (D081).
 
-## 12. Pending
+## 12. Pending and ended
 
 - **RQ3**, where training time goes: the harness and its decisions D071 to D079 are committed; the timing sessions and the strict-fp32 quality runs of H3c have not run.
 - **RQ4 on a large catalogue**: the Toys_and_Games part is registered (D085, [RQ4-LARGE.md](RQ4-LARGE.md)) and has not run.
-- **RQ5**, HSTU and eSASRec against SASRec-CE: registered, and the registration released, before any run of either arm on real data (D087, D089, [RQ5-NEW-ARMS.md](RQ5-NEW-ARMS.md)). Both arms are implemented and agree with their authors' code on small inputs (D088). Neither has run on real data.
+- **RQ5**, HSTU and eSASRec against SASRec-CE: registered, and the registration released, before any run of either arm on real data (D087, D089, [RQ5-NEW-ARMS.md](RQ5-NEW-ARMS.md)). Both arms are implemented and agree with their authors' code on small inputs (D088). The timing pilot ran on 2026-12-14: at the anchor size and at the most expensive point of the search space, HSTU's epoch time was 35.00 and 20.54 times SASRec-CE's on MovieLens-1M and 7.78 and 8.03 times on Video_Games, and eSASRec's 1.56 and 1.72 times on MovieLens-1M and 1.18 and 1.58 times on Video_Games. The cost projected from these times put the worst case at 74.9950 USD with both datasets and 49.1460 USD with MovieLens-1M alone, above the cap of 26.45 USD, so both datasets were given up (Steam had been given up before the pilot). RQ5 was ended on 2026-12-15 with no comparison, so it has no answer (D089).
 
 References are numbered as in [SPEC section 12](SPEC.md#12-references); HSTU is [38], arXiv 2402.17152v3, and eSASRec [39], arXiv 2508.06450v1.

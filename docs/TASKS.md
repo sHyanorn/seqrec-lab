@@ -120,9 +120,9 @@ Before M3 tuning starts
 - [x] A1 to A5 compared with values recorded at `edcc08c` (`tests/test_golden.py`, D088)
 - [x] Silent-error review and whole-diff review; fixes (D088)
 - [x] Registration `docs/RQ5-NEW-ARMS.md` committed and released before any run of A6 or A7 on real data (D089)
-- [ ] The owner's decision on the money, with the registration's estimate (D087); none is approved
-- [ ] Plans and their writer, and the re-projections, before the pilot (registration, section 9)
-- [ ] Each source's sampled softmax for the anchors, checked against the source's code
-- [ ] Pilot, anchors, then tuning, final runs and test reads per dataset (registration, section 4)
-- [ ] Analysis of the registration's section 5, committed with its tests before the first test read of a final run
-- [ ] Results in `docs/REPORT.md`
+- [x] The owner's decision on the money, with the registration's estimate (D087): a cap of 26.45 USD, then no further money (D089)
+- [x] Plans and their writer, and the re-projections, before the pilot (registration, section 9; D089)
+- [ ] Each source's sampled softmax for the anchors, checked against the source's code: stopped (D089)
+- [ ] Pilot, anchors, then tuning, final runs and test reads per dataset (registration, section 4): pilot done; anchors, tuning, final runs and test reads stopped (D089)
+- [ ] Analysis of the registration's section 5, committed with its tests before the first test read of a final run: stopped (D089)
+- [ ] Results in `docs/REPORT.md`: stopped (D089)
