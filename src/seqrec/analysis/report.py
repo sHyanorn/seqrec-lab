@@ -21,7 +21,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from seqrec.analysis import families
+from seqrec.analysis import confirm, families
 from seqrec.data.registry import FIRST_VOLUME_EXPORTS
 from seqrec.data.stats import _check_aggregate as check_aggregate
 from seqrec.runner.final_plan import H2A_ARMS, H2A_SEEDS
@@ -101,6 +101,7 @@ class Results:
         self.overview = read(runs / "overview.csv")
         self.batches = {d: read(runs / f"m3-final-{d}.csv") for d in STUDIED}
         self.published = root / "results" / "data" / "published_quality.csv"
+        self.stats = read(root / "results" / "data" / "stats.csv")
         rq4 = root / "results" / "rq4"
         self.rq4 = {name: read(rq4 / f"{name}.csv") for name in RQ4_TABLES}
         self.rq4_machine = json.loads((rq4 / "latency_machine.json").read_text(encoding="utf-8"))
@@ -494,24 +495,59 @@ def rq4_summary(r: Results) -> str:
 
 
 def rq4_readme(r: Results) -> str:
-    """RQ4's registered findings in brief, for the README."""
+    """RQ4's registered findings in brief, for the README, and the post hoc check of the
+    lowest HNSW recall (D090)."""
+
+    def primary(kind: str) -> list[dict]:
+        return [p for p in r.rq4["points"] if p["primary"] == "True" and p["index"] == kind]
 
     def recall(kind: str) -> str:
-        values = [float(p["recall@10_mean"]) for p in r.rq4["points"]
-                  if p["primary"] == "True" and p["index"] == kind]  # fmt: skip
+        values = [float(p["recall@10_mean"]) for p in primary(kind)]
         return f"{min(values):.3f} to {max(values):.3f}"
 
     readings = [x["reading"] for x in r.rq4["readings"]]
     holds = readings.count("holds")
     count = "all" if holds == len(readings) else f"{holds} of the"
     n = sum(int(c["runs"]) for c in r.rq4["checks"])
+    low = min(primary("hnsw"), key=lambda p: float(p["recall@10_mean"]))
+    ef = primary_param(r, "hnsw")
+    post_hoc = [x[f"hnsw{ef}_l2_reduction"] for x in r.rq4_indep
+                if (x["arm"], x["dataset"]) == (low["arm"], low["dataset"])]  # fmt: skip
     return (
         f"**RQ4, exploratory** (D083, D084). On the item vectors of the {n} leave-one-out final "
         "runs of the SASRec-backbone arms, mean recall@10 at the primary points is "
         f"{recall('hnsw')} with HNSW and {recall('ivf')} with IVF-Flat. The hypothesis that it "
         f"differs across objectives by more than 0.02 holds in {count} "
         f"{NUMBER_WORDS[len(readings)]} readings, one per dataset and index, between tuned "
-        "configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)).\n"
+        "configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)). "
+        f"The lowest is {ARM_NAMES[low['arm']]}'s on {DATASET_NAMES[low['dataset']]}; in a post "
+        f"hoc check, its {NUMBER_WORDS[len(post_hoc)]} runs there reach {span(post_hoc, '.3f')} "
+        "at the same HNSW point after the standard reduction of inner-product search to "
+        "nearest-neighbour search ([report](docs/REPORT.md#post-hoc-check-of-gsasrecs-recall)).\n"
+    )
+
+
+TEMPORAL_FOCUS = "steam"  # where the README's leave-one-out results reverse published gaps
+
+
+def temporal_readme(r: Results) -> str:
+    """The temporal split beside the README's leave-one-out results (METHODS 7.4, D090): the
+    comparisons with BERT4Rec where those results reverse published gaps, each dataset's share
+    of test targets outside the vocabulary, and Kendall's tau as `seqrec analyze` prints it."""
+    d = TEMPORAL_FOCUS
+    ce, g = (r.test("temporal split", "F1", d, a, families.A5) for a in (families.A2, families.A4))
+    oov = {x["dataset"]: float(x["test_oov_target_share"]) for x in r.stats if x["split"] == "gts"}
+    shares = [f"{100 * oov[x]:.1f}%" for x in STUDIED]
+    shares[0] += " of the test targets"
+    tau = [f"{confirm.rank_agreement(r.batches[x], x):.2f} on {DATASET_NAMES[x]}" for x in STUDIED]
+    return (
+        "On the temporal split, a secondary analysis, SASRec-CE and gSASRec against BERT4Rec on "
+        f"{DATASET_NAMES[d]} are {interval(ce)} and {interval(g)}. On that split, "
+        f"{listing([f'{s} on {DATASET_NAMES[x]}' for s, x in zip(shares, STUDIED, strict=True)])} "
+        "are outside the vocabulary of the training period and count as misses. Kendall's τ "
+        "between the leave-one-out and temporal rankings of the "
+        f"{NUMBER_WORDS[len(NEURAL)]} neural arms is {listing(tau)} "
+        "([report](docs/REPORT.md#7-robustness)).\n"
     )
 
 
@@ -623,6 +659,7 @@ def blocks(r: Results) -> dict[str, Callable[[], str]]:
         "arms": lambda: arms_table(r),
         "times": lambda: times_table(r),
         "rq4-readme": lambda: rq4_readme(r),
+        "temporal-readme": lambda: temporal_readme(r),
         "rq4-summary": lambda: rq4_summary(r) + "\n",
         "rq4-checks": lambda: rq4_checks(r),
         "rq4-machine": lambda: rq4_machine(r),

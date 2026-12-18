@@ -1,8 +1,8 @@
 name: ci
 
 # Tests and lint on every push, on a GitHub-hosted runner without a GPU. The tests build their
-# own synthetic data, so no prepared dataset is needed. The cross-check against ranx is
-# skipped: its dependency group is not installed here.
+# own synthetic data, so no prepared dataset is needed. The `crosscheck` group is installed,
+# so the cross-check against ranx runs (D090).
 on:
   push:
 
@@ -26,7 +26,7 @@ jobs:
             env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Sync
-        run: uv sync --locked --extra cpu
+        run: uv sync --locked --extra cpu --group crosscheck
       - name: Lint
         run: |
           uv run --no-sync ruff check .

@@ -60,7 +60,7 @@ Freeze
 - [x] Silent-error review and whole-diff review; fixes (D049)
 
 Before M3 tuning starts
-- [x] CPU continuous integration: tests and lint on every push (`ci.yml`). No test needs prepared data; the cross-check against ranx is skipped there, and the workflow says so. Commits pushed by a batch job start no run
+- [x] CPU continuous integration: tests and lint on every push (`ci.yml`). No test needs prepared data; CI installs the `crosscheck` group, so the cross-check against ranx runs there (D090). Commits pushed by a batch job start no run
 - [x] Invariant checks run once per process and are cached with the splits (`load_splits`), so a dataset rebuilt while a batch runs is not checked again; key the cache on the stored file, or rerun the checks per run (left as it is, D049: no job rebuilds data while a batch runs)
 - [x] No check that `seqs.items` equals `full.items[seqs.pos]` in every split; add it to the invariants (METHODS 11.1, D049)
 - [x] bf16 training is checked only by the output dtype; also check an intermediate activation (`test_training_under_autocast_runs_the_encoder_in_bf16`)
