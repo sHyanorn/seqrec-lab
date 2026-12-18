@@ -22,7 +22,13 @@ import numpy as np
 
 from seqrec.analysis.power import NEURAL_ARMS, Exports, read_exports, seed_count, sigma_from_export
 from seqrec.analysis.table import format_table
-from seqrec.data.registry import EXTENSION_ARMS, EXTENSION_SEEDS, EXTENSION_TRIALS
+from seqrec.data.registry import (
+    EXTENSION_ARMS,
+    EXTENSION_CAP_USD,
+    EXTENSION_REGISTERED_CAP_USD,
+    EXTENSION_SEEDS,
+    EXTENSION_TRIALS,
+)
 from seqrec.runner.config import default_limits
 
 DATASETS = ("ml-1m", "video-games", "steam", "ml-20m")  # also the seed priority (METHODS 7.5)
@@ -250,8 +256,7 @@ TIMING_SIZES = ("time-small", "time-large")
 EXTENSION_FIXED_HOURS = 2.3  # setup job, pilot and test reads
 USD_PER_GPU_HOUR = 0.9525  # 0.8969 USD per Pod hour x 1.062 Pod hours per GPU hour (D070)
 LISTED_PRICE = 0.89  # USD per hour, RTX 4090 Secure Cloud, read 2026-12-05
-VOLUME_USD = 2.10  # per month, 30 GB
-EXTENSION_CAP_USD = 93.73
+VOLUME_GB = 30
 
 
 def epoch_time(row: dict) -> float:
@@ -261,13 +266,20 @@ def epoch_time(row: dict) -> float:
 
 
 def extension_projection(
-    pilot: list[dict], m2_pilot: list[dict], overview: list[dict], dataset: str, price: float
+    pilot: list[dict],
+    m2_pilot: list[dict],
+    overview: list[dict],
+    dataset: str,
+    price: float,
+    storage_price: float,
 ) -> dict[str, tuple[float, float]]:
     """Central and worst (GPU hours, USD) of RQ4's large catalogue from its pilot. Per arm,
     the ratio of the pilot's epoch time to Video_Games' at the same timing size scales
     Video_Games' GPU hours per tuning trial (10 trials) and per final run (5 seeds); central
     takes the mean of the two sizes' ratios, worst the larger, 1.5 times the epochs and 10%
-    more. `price` is the RTX 4090 Secure Cloud price per hour read just before."""
+    more. `price` is the RTX 4090 Secure Cloud price per hour and `storage_price` the network
+    volume's per GB and month, both read just before; the volume counts one month centrally
+    and two in the worst case."""
 
     def times(rows: list[dict], d: str) -> dict:
         return {(r["arm"], r["tag"]): epoch_time(r) for r in rows
@@ -276,6 +288,8 @@ def extension_projection(
 
     if price <= 0:
         raise ValueError(f"the price read must be positive, got {price}")
+    if storage_price <= 0:
+        raise ValueError(f"the storage price read must be positive, got {storage_price}")
     toys, base = times(pilot, dataset), times(m2_pilot, "video-games")
     key = ("video-games", "loo", "none")
     base_rows = [r for r in overview if (r["dataset"], r["split"], r["shuffle"]) == key]
@@ -301,19 +315,29 @@ def extension_projection(
     }
     months = {"central": 1, "worst": 2}
     usd_per_hour = USD_PER_GPU_HOUR * price / LISTED_PRICE
-    return {k: (h, h * usd_per_hour + VOLUME_USD * months[k]) for k, h in gpu.items()}
+    volume = VOLUME_GB * storage_price
+    return {k: (h, h * usd_per_hour + volume * months[k]) for k, h in gpu.items()}
 
 
 def extension_report(
-    pilot_csv: Path, m2_pilot_csv: Path, overview_csv: Path, dataset: str, price: float
+    pilot_csv: Path,
+    m2_pilot_csv: Path,
+    overview_csv: Path,
+    dataset: str,
+    price: float,
+    storage_price: float,
+    cap: float = EXTENSION_CAP_USD,
 ) -> tuple[str, bool]:
     """The re-projection as text, and whether its worst case stays within the cap."""
+    if not 0 < cap <= EXTENSION_REGISTERED_CAP_USD:
+        top = EXTENSION_REGISTERED_CAP_USD
+        raise ValueError(f"the cap must lie above 0 and at most {top}, got {cap}")
     tables = []
     for path in (pilot_csv, m2_pilot_csv, overview_csv):
         with path.open(encoding="utf-8", newline="") as f:
             tables.append(list(csv.DictReader(f)))
-    result = extension_projection(*tables, dataset, price)
+    result = extension_projection(*tables, dataset, price, storage_price)
     lines = [f"{k}: {h:.1f} GPU hours, {usd:.2f} USD" for k, (h, usd) in result.items()]
-    within = result["worst"][1] <= EXTENSION_CAP_USD
-    lines.append(f"cap {EXTENSION_CAP_USD} USD: {'within' if within else 'EXCEEDED, stop'}")
+    within = result["worst"][1] <= cap
+    lines.append(f"cap {cap:.2f} USD: {'within' if within else 'EXCEEDED, stop'}")
     return "\n".join(lines), within

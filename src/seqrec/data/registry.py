@@ -71,6 +71,10 @@ EXTENSION = tuple(name for name, spec in DATASETS.items() if spec.extension)
 EXTENSION_ARMS = ("sasrec-bce", "sasrec-ce", "sasrec-ss", "gsasrec")  # A1 to A4 (D085)
 EXTENSION_SEEDS = (1, 2, 3, 4, 5)
 EXTENSION_TRIALS = 10
+# Runpod charges of the part in USD: the owner's approval until he raises it, and section 7's
+# worst case, above which no cap is accepted (D085 amendment of 2026-12-18).
+EXTENSION_CAP_USD = 22.20
+EXTENSION_REGISTERED_CAP_USD = 93.73
 # A6 and A7 (D087): RQ5 only, outside every RQ1 and RQ2 family and RQ4.
 RQ5_ARMS = ("hstu", "esasrec")
 # RQ5's datasets with the number of A2's final seeds on each (D053, D062, D067), which the

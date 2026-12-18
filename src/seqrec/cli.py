@@ -15,6 +15,7 @@ from seqrec.data.registry import (
     CORE_DATASETS,
     DATASETS,
     EXTENSION,
+    EXTENSION_CAP_USD,
     FIRST_VOLUME_EXPORTS,
     RQ5_SEEDS,
 )
@@ -110,6 +111,14 @@ def main(argv=None) -> int:
     )
     ext.add_argument("pilot", type=Path, help="the pilot's batch file")
     ext.add_argument("--price", type=float, required=True, help="USD per hour, read just before")
+    ext.add_argument(
+        "--storage-price", type=float, required=True,
+        help="network volume, USD per GB and month, read just before",
+    )  # fmt: skip
+    ext.add_argument(
+        "--cap", type=float, default=EXTENSION_CAP_USD,
+        help=f"USD; default the cap in force, {EXTENSION_CAP_USD:.2f} (D085)",
+    )  # fmt: skip
     ext.add_argument("--dataset", default=EXTENSION[0], choices=EXTENSION)
     ext.add_argument(
         "--m2-pilot", type=Path, default=Path(FIRST_VOLUME_EXPORTS) / "m2-pilot.csv",
@@ -315,8 +324,9 @@ def main(argv=None) -> int:
         from seqrec.analysis.budget import extension_report
 
         text, within = extension_report(
-            args.pilot, args.m2_pilot, args.overview, args.dataset, args.price
-        )
+            args.pilot, args.m2_pilot, args.overview, args.dataset, args.price,
+            args.storage_price, args.cap,
+        )  # fmt: skip
         print(text)
         return 0 if within else 1
     if args.command == "rq5-project":

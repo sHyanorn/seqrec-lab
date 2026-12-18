@@ -317,27 +317,65 @@ def test_the_pilot_re_projection_follows_the_registered_rule(tmp_path, capsys):
     """Video_Games' GPU hours per arm (`overview.csv`) at 10 trials and 5 seeds sum to
     3.455 + 1.665833 = 5.120833 h. With every epoch 2 times Video_Games' at the small size and
     3 times at the large one: central 2.5 * 5.120833 + 2.3, worst (1.5 * 3 * 5.120833 + 2.3)
-    * 1.1; 0.9525 USD per GPU hour at the listed price, and one or two months of volume."""
+    * 1.1; 0.9525 USD per GPU hour at the listed price, and one or two months of the 30 GB
+    volume, 2.10 USD a month at the 0.07 USD per GB of section 7."""
     pilot = _pilot(tmp_path / "pilot.csv", 2.0, 3.0)
-    assert cli_main(["extension-budget", str(pilot), "--price", "0.89"]) == 0
+    args = ["extension-budget", str(pilot), "--storage-price", "0.07", "--cap", "93.73"]
+    assert cli_main([*args, "--price", "0.89"]) == 0
     lines = capsys.readouterr().out.splitlines()
     central, worst = 2.5 * 5.120833 + 2.3, (4.5 * 5.120833 + 2.3) * 1.1
     assert lines[0] == f"central: {central:.1f} GPU hours, {central * 0.9525 + 2.10:.2f} USD"
     assert lines[1] == f"worst: {worst:.1f} GPU hours, {worst * 0.9525 + 4.20:.2f} USD"
     assert lines[2] == "cap 93.73 USD: within"
-    doubled = cli_main(["extension-budget", str(pilot), "--price", "1.78"])
+    doubled = cli_main([*args, "--price", "1.78"])
     assert doubled == 0 and f"{worst * 0.9525 * 2 + 4.20:.2f} USD" in capsys.readouterr().out
 
 
+def test_the_volume_is_counted_at_the_storage_price_read_just_before(tmp_path, capsys):
+    """D085 amendment of 2026-12-18: EU-RO-1 bills network volumes at 0.09 USD per GB and
+    month, so 30 GB count 2.70 USD centrally and 5.40 in the worst case."""
+    pilot = _pilot(tmp_path / "pilot.csv", 2.0, 3.0)
+    args = ["extension-budget", str(pilot), "--price", "0.89", "--cap", "93.73"]
+    assert cli_main([*args, "--storage-price", "0.09"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    central, worst = 2.5 * 5.120833 + 2.3, (4.5 * 5.120833 + 2.3) * 1.1
+    assert lines[0] == f"central: {central:.1f} GPU hours, {central * 0.9525 + 2.70:.2f} USD"
+    assert lines[1] == f"worst: {worst:.1f} GPU hours, {worst * 0.9525 + 5.40:.2f} USD"
+    with pytest.raises(ValueError, match="must be positive"):
+        cli_main([*args, "--storage-price", "0"])
+
+
+def test_the_cap_in_force_is_the_owners_22_20_usd_and_never_above_the_registered_cap(
+    tmp_path, capsys
+):
+    """D085 amendment of 2026-12-18: the re-projection stops the part above 22.20 USD unless
+    a higher cap is given, and no cap above the registered 93.73 USD is accepted."""
+    base = ["--price", "0.89", "--storage-price", "0.09"]
+    slow = _pilot(tmp_path / "slow.csv", 2.0, 3.0)  # worst 31.95 USD
+    assert cli_main(["extension-budget", str(slow), *base]) == 1
+    assert capsys.readouterr().out.splitlines()[2] == "cap 22.20 USD: EXCEEDED, stop"
+    fast = _pilot(tmp_path / "fast.csv", 1.0, 1.0)  # worst (1.5 * 5.120833 + 2.3) * 1.1 h
+    assert cli_main(["extension-budget", str(fast), *base]) == 0
+    worst = (1.5 * 5.120833 + 2.3) * 1.1 * 0.9525 + 5.40
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        f"worst: {(1.5 * 5.120833 + 2.3) * 1.1:.1f} GPU hours, {worst:.2f} USD",
+        "cap 22.20 USD: within",
+    ]
+    for cap in ("93.74", "0"):
+        with pytest.raises(ValueError, match="cap"):
+            cli_main(["extension-budget", str(slow), *base, "--cap", cap])
+
+
 def test_the_re_projection_stops_above_the_cap_or_without_a_pilot_run(tmp_path, capsys):
+    base = ["--price", "0.89", "--storage-price", "0.09", "--cap", "93.73"]
     slow = _pilot(tmp_path / "p.csv", 5, 20)
-    assert cli_main(["extension-budget", str(slow), "--price", "0.89"]) == 1
+    assert cli_main(["extension-budget", str(slow), *base]) == 1
     assert "EXCEEDED, stop" in capsys.readouterr().out
     lacking = _pilot(tmp_path / "q.csv", 2, 3, drop="gsasrec time-large")
     with pytest.raises(ValueError, match="lacks finished runs: gsasrec time-large"):
-        cli_main(["extension-budget", str(lacking), "--price", "0.89"])
+        cli_main(["extension-budget", str(lacking), *base])
     with pytest.raises(ValueError, match="must be positive"):
-        cli_main(["extension-budget", str(slow), "--price", "0"])
+        cli_main(["extension-budget", str(slow), "--price", "0", *base[2:]])
 
 
 def test_a_tuning_plan_with_another_arm_is_refused_when_loaded(tmp_path):
