@@ -70,7 +70,7 @@ Only download and preprocessing code is committed. Raw and processed data stay o
 | Amazon Reviews 2023, Video_Games [19] | Recent data, short sequences, largest catalogue in the core set | 94.8k users, 25.6k items, 815k (official 5-core) | No license stated; citation requested | Milliseconds |
 | MovieLens-20M [18] | Dropped for cost before any tuning trial or final run on it (D070); chosen for strong sequential structure [11] and the most interactions | 138,493 users, 18,345 items, 20M (5-core, [12]); [2] filters users only and keeps 26,744 items | Research use, no redistribution, citation required | Seconds |
 
-Statistics produced by our own preprocessing are compared with the published ones; any difference above 1% is explained in DECISIONS (D006). RQ4's large-catalogue part uses Amazon Reviews 2023 Toys_and_Games, registered as an extension that has not run (D085).
+Statistics produced by our own preprocessing are compared with the published ones; any difference above 1% is explained in DECISIONS (D006). RQ4's large-catalogue part uses Amazon Reviews 2023 Toys_and_Games, registered as an extension whose timing pilot ran on 2026-12-18 and which was then ended before any tuning trial (D085).
 
 ## 6. Models, objectives and arms
 

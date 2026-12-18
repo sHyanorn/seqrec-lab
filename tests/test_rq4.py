@@ -344,6 +344,9 @@ def test_the_search_points_of_d084():
     }
     assert [p for k, p in search.search_points(3416) if k == "hnsw"] == [16, 32, 64, 128, 256]
     assert search.primary_point("hnsw", 3416) == 16
+    index = search.build("hnsw", _vectors(n=100, queries=1)[0])  # index.hnsw points into it
+    assert index.hnsw.nb_neighbors(1) == 32  # M: links per node above level 0, which keeps 2M
+    assert index.hnsw.efConstruction == 40
 
 
 def test_masked_ndcg_drops_history_and_counts_ties_against_the_target():

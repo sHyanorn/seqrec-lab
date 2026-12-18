@@ -298,7 +298,7 @@ On the item vectors of the 84 leave-one-out final runs of the four SASRec-backbo
 <!-- END generated:rq4-summary -->
 
 <!-- BEGIN generated:rq4-checks -->
-84 runs count. Each checkpoint hashes to its training record, the data and split fingerprints match, and validation NDCG@10 recomputed on CPU differs from the record by 0 on MovieLens-1M, at most 3.1e-06 on Video_Games and at most 2.5e-07 on Steam (`results/rq4/reproduction.csv`). On every run IndexFlatIP's NDCG@10 lies within 3.1e-06 of the exact value and its recall@10 is at least 0.999983. On the first 1,024 validation users of every run (D084), the query vectors give the model's own scores within 6.9e-07 of the largest absolute score, as a share of it. No run is left out.
+84 runs count. Each checkpoint hashes to its training record, the data and split fingerprints match, and validation NDCG@10 recomputed on CPU differs from the record by 0 on MovieLens-1M, at most 3.1e-06 on Video_Games and at most 2.5e-07 on Steam (`results/rq4/reproduction.csv`). On every run IndexFlatIP's NDCG@10 lies within 3.1e-06 of the exact value and its recall@10 is at least 0.999983. On the first 1,024 validation users of every run (D084), the query vectors give the model's own scores within 7.0e-07 of the largest absolute score, as a share of it. No run is left out.
 <!-- END generated:rq4-checks -->
 
 ### Recall@10 and ΔNDCG@10 at the primary points
@@ -373,7 +373,7 @@ At fixed index parameters, recall@10 differs across training objectives by more 
 | Steam | IVF-Flat | SASRec-BCE | SASRec-CE | 5, 5 | +0.0323 (+0.0189 to +0.0456) | crosses |
 | Steam | IVF-Flat | SASRec-BCE | SASRec-SS | 5, 5 | +0.0188 (+0.0142 to +0.0235) | crosses |
 | Steam | IVF-Flat | SASRec-BCE | gSASRec | 5, 5 | +0.2282 (+0.2115 to +0.2449) | above |
-| Steam | IVF-Flat | SASRec-CE | SASRec-SS | 5, 5 | -0.0134 (-0.0268 to +0.0000) | crosses |
+| Steam | IVF-Flat | SASRec-CE | SASRec-SS | 5, 5 | -0.0134 (-0.0268 to -0.0000) | crosses |
 | Steam | IVF-Flat | SASRec-CE | gSASRec | 5, 5 | +0.1960 (+0.1778 to +0.2141) | above |
 | Steam | IVF-Flat | SASRec-SS | gSASRec | 5, 5 | +0.2094 (+0.1926 to +0.2261) | above |
 <!-- END generated:rq4-intervals -->
@@ -389,7 +389,7 @@ Recall@10 and ΔNDCG@10 at each point of the grid of D084, as the lowest and hig
 | MovieLens-1M | HNSW | efSearch 32 | 0.9564 to 0.9947 | -0.0011 to +0.0000 | 0.0000 |
 | MovieLens-1M | HNSW | efSearch 64 | 0.9839 to 0.9989 | -0.0005 to +0.0000 | 0.0000 |
 | MovieLens-1M | HNSW | efSearch 128 | 0.9957 to 0.9998 | -0.0002 to +0.0000 | 0.0000 |
-| MovieLens-1M | HNSW | efSearch 256 | 0.9993 to 1.0000 | +0.0000 to +0.0000 | 0.0000 |
+| MovieLens-1M | HNSW | efSearch 256 | 0.9993 to 1.0000 | -0.0000 to +0.0000 | 0.0000 |
 | MovieLens-1M | IVF-Flat | nprobe 1 | 0.4006 to 0.4388 | -0.0894 to -0.0574 | 0.0475 |
 | MovieLens-1M | IVF-Flat | nprobe 2 | 0.5538 to 0.6113 | -0.0662 to -0.0385 | 0.0003 |
 | MovieLens-1M | IVF-Flat | nprobe 4 | 0.6975 to 0.7542 | -0.0444 to -0.0260 | 0.0000 |
@@ -408,7 +408,7 @@ Recall@10 and ΔNDCG@10 at each point of the grid of D084, as the lowest and hig
 | Video_Games | IVF-Flat | nprobe 8 | 0.8833 to 0.9347 | -0.0021 to -0.0007 | 0.0000 |
 | Video_Games | IVF-Flat | nprobe 16 (primary) | 0.9517 to 0.9791 | -0.0007 to -0.0001 | 0.0000 |
 | Video_Games | IVF-Flat | nprobe 32 | 0.9812 to 0.9952 | -0.0002 to +0.0000 | 0.0000 |
-| Video_Games | IVF-Flat | nprobe 64 | 0.9959 to 0.9995 | +0.0000 to +0.0000 | 0.0000 |
+| Video_Games | IVF-Flat | nprobe 64 | 0.9959 to 0.9995 | -0.0000 to +0.0000 | 0.0000 |
 | Steam | HNSW | efSearch 16 (primary) | 0.0389 to 0.9146 | -0.0650 to -0.0017 | 0.0000 |
 | Steam | HNSW | efSearch 32 | 0.0727 to 0.9409 | -0.0585 to -0.0011 | 0.0000 |
 | Steam | HNSW | efSearch 64 | 0.1410 to 0.9564 | -0.0479 to -0.0008 | 0.0000 |
