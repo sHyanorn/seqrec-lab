@@ -102,7 +102,7 @@ Before M3 tuning starts
 - [x] Recall@10 against exact search, NDCG@10 change, latency (`results/rq4/`, `seqrec rq4 analyze`, REPORT section 8)
 - [ ] Silent-error review and whole-diff review
 - [x] Large-catalogue part registered on Toys_and_Games (D085), its statistics checked (D086)
-- [ ] Large-catalogue part: training and RQ4 on Toys_and_Games (not run)
+- [ ] Large-catalogue part: training and RQ4 on Toys_and_Games: pilot done; tuning, final runs and RQ4 ended (D085)
 
 ## M6 Analysis and report (12 h / 0 h / 0)
 
