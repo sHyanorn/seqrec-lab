@@ -185,6 +185,16 @@ def test_the_published_table_has_a_line_per_row():
     assert "| Steam | BERT4Rec | BERT4Rec | 0.0746 | 0.0718 | context |" in text
 
 
+def test_signed_keeps_the_sign_of_a_nonzero_value_that_rounds_to_zero():
+    values = (-1.9e-05, 0.0, 1.9e-05, -0.01344)
+    assert [report.signed(v) for v in values] == ["-0.0000", "+0.0000", "+0.0000", "-0.0134"]
+
+
+def test_small_rounds_an_upper_bound_up_to_two_significant_figures():
+    values = ("6.913e-07", "3.05e-06", "2.47e-07", "0.0")
+    assert [report.small(v) for v in values] == ["7.0e-07", "3.1e-06", "2.5e-07", "0"]
+
+
 def test_every_block_renders_from_the_committed_results():
     """Blocks no committed document uses yet are still built from the committed files, so a
     change to those files cannot break them unseen."""

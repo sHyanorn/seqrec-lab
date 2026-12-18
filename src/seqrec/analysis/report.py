@@ -19,6 +19,7 @@ import json
 import math
 import re
 from collections.abc import Callable
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
 from seqrec.analysis import confirm, families
@@ -297,8 +298,9 @@ def in_order(rows: list[dict]) -> list[dict]:
 
 
 def signed(value: float) -> str:
-    """Four decimals with a sign; a value that rounds to zero is +0.0000, never -0.0000."""
-    return f"{round(value, 4) + 0.0:+.4f}"
+    """Four decimals with a sign; a nonzero value that rounds to zero keeps its sign, so
+    -1.9e-05 is -0.0000, and zero is +0.0000."""
+    return f"{value + 0.0:+.4f}"
 
 
 def mean_sd(mean: str, sd: str, with_sign: bool = False) -> str:
@@ -408,8 +410,11 @@ def rq4_latency_table(r: Results) -> str:
 
 
 def small(value: str) -> str:
-    v = float(value)
-    return "0" if v == 0 else f"{v:.1e}"
+    """Two significant figures rounded up, since every caller states an upper bound."""
+    v = Decimal(value)
+    if v == 0:
+        return "0"
+    return f"{float(v.quantize(Decimal(1).scaleb(v.adjusted() - 1), ROUND_CEILING)):.1e}"
 
 
 def listing(names: list[str]) -> str:
