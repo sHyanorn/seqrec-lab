@@ -6,6 +6,7 @@ import functools
 import gc
 import hashlib
 import json
+import os
 import shutil
 import time
 import weakref
@@ -146,6 +147,80 @@ def test_rq4_takes_leave_one_out_final_runs_of_the_four_arms_only(trained, tmp_p
     (run_dir / "config.json").write_text(json.dumps(config | {"phase": "anchor"}))
     with pytest.raises(ValueError, match="leave-one-out final runs"):
         runs.load(run_dir, trained["data"])
+
+
+# The published checkpoints (D091)
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECKPOINTS = os.environ.get("SEQREC_CHECKPOINTS")  # the directory `fetch` unpacked
+REPRODUCED = 3.1e-6  # above 3.05e-06, the largest GPU-to-CPU difference in reproduction.csv
+NUMBERS = ("validation_ndcg@10", "summary_ndcg@10", "difference")
+
+
+def _records(path: Path) -> dict[str, dict]:
+    with path.open(encoding="utf-8") as f:
+        return {r["run_id"]: r for r in csv.DictReader(f)}
+
+
+def _differences(found: Path, committed: Path) -> list[str]:
+    """Each value of `committed` that `found` does not give again: a number off by more
+    than REPRODUCED, any other value at all."""
+    ours, out = _records(found), []
+    for run_id, row in _records(committed).items():
+        got = ours.get(run_id, {"error": "not recomputed"})
+        for key, value in row.items():
+            mine = got.get(key, "")
+            if not (
+                abs(float(mine) - float(value)) <= REPRODUCED
+                if key in NUMBERS and mine
+                else mine == value
+            ):
+                out.append(f"{run_id} {key}: {mine or got.get('error')} against {value}")
+    return out
+
+
+@pytest.mark.skipif(not CHECKPOINTS, reason="SEQREC_CHECKPOINTS names no unpacked checkpoints")
+def test_the_published_checkpoints_give_the_committed_reproduction(tmp_path):
+    """Each run of results/rq4/reproduction.csv from the release's files, on CPU, with the
+    data that `seqrec data prepare` writes to data/."""
+    committed = ROOT / "results" / "rq4" / "reproduction.csv"
+    dirs = [
+        Path(CHECKPOINTS) / f"m3-final-{r['dataset']}" / run_id
+        for run_id, r in _records(committed).items()
+    ]
+    stats = ROOT / "results" / "data" / "stats.csv"
+    runs.verify_runs(dirs, ROOT / "data", stats, stats, tmp_path / "reproduction.csv")
+    assert _differences(tmp_path / "reproduction.csv", committed) == []
+
+
+def test_the_same_checkpoint_gives_the_same_reproduction(trained, tmp_path):
+    args = (trained["data"], trained["stats"], trained["stats"])
+    runs.verify_runs(trained["dirs"][:1], *args, tmp_path / "committed.csv")
+    runs.verify_runs(trained["dirs"][:1], *args, tmp_path / "found.csv")
+    assert _differences(tmp_path / "found.csv", tmp_path / "committed.csv") == []
+
+
+def test_one_wrong_tensor_fails_the_reproduction(trained, tmp_path):
+    """Seed 1's item table shifted by one row: the file differs from its record, and with the
+    record's hash made to match, the recomputed NDCG@10 tells."""
+    args = (trained["data"], trained["stats"], trained["stats"])
+    committed, found = tmp_path / "committed.csv", tmp_path / "found.csv"
+    runs.verify_runs(trained["dirs"][:1], *args, committed)
+    run_dir = _copy(trained["dirs"][0], tmp_path)
+    weights = torch.load(run_dir / "best.pt", weights_only=True)
+    weights["net"]["item.weight"] = weights["net"]["item.weight"].roll(1, dims=0)
+    torch.save(weights, run_dir / "best.pt")
+    runs.verify_runs([run_dir], *args, found)
+    wrong_file = _differences(found, committed)
+    assert any("checkpoint_hash" in d and "best.pt should hash to" in d for d in wrong_file)
+    summary = json.loads((run_dir / "summary.json").read_text())
+    digest = run_mod.file_hash(run_dir / "best.pt")
+    (run_dir / "summary.json").write_text(json.dumps(summary | {"checkpoint_hash": digest}))
+    found.unlink()
+    runs.verify_runs([run_dir], *args, found)
+    assert {d.split()[1].rstrip(":") for d in _differences(found, committed)} >= {
+        "checkpoint_hash", "validation_ndcg@10", "difference"
+    }  # fmt: skip
 
 
 # Vectors and the two run checks

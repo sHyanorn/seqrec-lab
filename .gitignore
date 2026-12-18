@@ -8,6 +8,7 @@ __pycache__/
 # Raw and processed datasets, run artifacts and checkpoints stay local
 /data/
 /runs/
+/checkpoints/
 *.pt
 *.ckpt
 *.parquet
