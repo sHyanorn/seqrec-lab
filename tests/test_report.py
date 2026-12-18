@@ -47,6 +47,29 @@ def test_an_edited_number_in_a_block_fails_the_check(copy, capsys):
     assert readme.read_text(encoding="utf-8").count("+34.4%") == 1  # the check writes nothing
 
 
+@pytest.mark.parametrize(
+    "figure, edited",
+    [
+        ("-1.7% (-4.6% to +1.2%)", "-1.8% (-4.6% to +1.2%)"),  # SASRec-CE, temporal split
+        ("-1.9% (-3.8% to +0.1%)", "-1.9% (-3.8% to +0.2%)"),  # gSASRec, temporal split
+        ("1.2% of the test targets on MovieLens-1M", "1.3% of the test targets on MovieLens-1M"),
+        ("48.2% on Video_Games", "42.8% on Video_Games"),  # test targets outside the vocabulary
+        ("13.3% on Steam", "13.4% on Steam"),
+        ("0.40 on Steam", "0.60 on Steam"),  # Kendall's tau
+        ("0.906 to 0.934", "0.906 to 0.943"),  # gSASRec on HNSW, post hoc
+    ],
+)
+def test_the_readme_figures_beside_the_results_are_generated(copy, capsys, figure, edited):
+    """The temporal split beside the leave-one-out results and the post hoc check beside RQ4's
+    HNSW recall: each figure is in the README once, and an edit by hand fails the check."""
+    readme = copy / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    assert text.count(figure) == 1
+    readme.write_text(text.replace(figure, edited), encoding="utf-8")
+    assert cli_main(["report", "--check", "--root", str(copy)]) == 1
+    assert "README.md (generated)" in capsys.readouterr().err
+
+
 def test_a_changed_figure_value_fails_the_check(copy, capsys):
     data = copy / "results" / "report" / "differences.csv"
     lines = data.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -165,7 +188,8 @@ def test_the_published_table_has_a_line_per_row():
 def test_every_block_renders_from_the_committed_results():
     """Blocks no committed document uses yet are still built from the committed files, so a
     change to those files cannot break them unseen."""
-    prose = {"rq4-readme", "rq4-summary", "rq4-checks", "rq4-machine", "rq4-post-hoc"}
+    prose = {"rq4-readme", "rq4-summary", "rq4-checks", "rq4-machine", "rq4-post-hoc",
+             "temporal-readme"}  # fmt: skip
     for name, generate in report.blocks(report.Results(REPO)).items():
         text = generate()
         if name in prose:

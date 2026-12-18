@@ -8,6 +8,10 @@ Its methods were registered at commit 569676f, before any model code: equal tuni
 - **SASRec with full cross-entropy ranks above BERT4Rec and gSASRec in NDCG@10 on all three**, by registered directional tests, 2.9% to 22.8% above BERT4Rec. On MovieLens-1M these comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs.
 - **Two published gaps reverse on Steam:** SASRec-CE and gSASRec both score above BERT4Rec, where the published sign has BERT4Rec ahead. On MovieLens-1M, with the same labels, the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed.
 
+<!-- BEGIN generated:temporal-readme -->
+On the temporal split, a secondary analysis, SASRec-CE and gSASRec against BERT4Rec on Steam are -1.7% (-4.6% to +1.2%) and -1.9% (-3.8% to +0.1%), so neither is separated from BERT4Rec. On that split, 1.2% of the test targets on MovieLens-1M, 48.2% on Video_Games and 13.3% on Steam are outside the vocabulary of the training period and count as misses. Kendall's τ between the leave-one-out and temporal rankings of the five neural arms is 0.60 on MovieLens-1M, 0.80 on Video_Games and 0.40 on Steam ([report](docs/REPORT.md#7-robustness)).
+<!-- END generated:temporal-readme -->
+
 ```mermaid
 flowchart LR
     reg["methods registered<br>569676f"]
@@ -46,7 +50,7 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); t
 - Holm's correction keeps the registered family sizes, and the tests of the dropped MovieLens-20M count as not rejected (D070). This decides H1b and the gap of BERT4Rec over SASRec-BCE on MovieLens-1M.
 
 <!-- BEGIN generated:rq4-readme -->
-**RQ4, exploratory** (D083, D084). On the item vectors of the 84 leave-one-out final runs of the SASRec-backbone arms, mean recall@10 at the primary points is 0.039 to 0.980 with HNSW and 0.731 to 0.979 with IVF-Flat. The hypothesis that it differs across objectives by more than 0.02 holds in all six readings, one per dataset and index, between tuned configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)).
+**RQ4, exploratory** (D083, D084). On the item vectors of the 84 leave-one-out final runs of the SASRec-backbone arms, mean recall@10 at the primary points is 0.039 to 0.980 with HNSW and 0.731 to 0.979 with IVF-Flat. The hypothesis that it differs across objectives by more than 0.02 holds in all six readings, one per dataset and index, between tuned configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)). The lowest is gSASRec's on Steam; in a post hoc check, its five runs there reach 0.906 to 0.934 at the same HNSW point after the standard reduction of inner-product search to nearest-neighbour search ([report](docs/REPORT.md#post-hoc-check-of-gsasrecs-recall)).
 <!-- END generated:rq4-readme -->
 
 ## How it works
@@ -62,7 +66,7 @@ Requires [uv](https://docs.astral.sh/uv/). Linux locks two torch builds, so the 
 ```
 uv sync --locked                  # Windows
 uv sync --locked --extra cu132    # Linux with an NVIDIA GPU
-uv sync --locked --extra cpu      # Linux without a GPU; as CI runs it
+uv sync --locked --extra cpu      # Linux without a GPU; CI adds --group crosscheck
 uv run --no-sync pytest -q        # tests
 uv run python scripts/check_env.py   # on the GPU machine; --quick runs tiny shapes, also on CPU
 uv run seqrec data prepare        # download, preprocess and summarise all four datasets
