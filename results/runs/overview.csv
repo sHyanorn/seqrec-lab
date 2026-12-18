@@ -1,0 +1,9 @@
+batch,dataset,split,shuffle,arm,phase,tag,runs,unfinished_or_failed,pruned,diverged,stopped,truncated,truncated_share,gpu_hours
+rq4-pilot-toys-and-games,toys-and-games,loo,none,gsasrec,tune,time-large,1,0,0,0,1,1,1.0,0.052
+rq4-pilot-toys-and-games,toys-and-games,loo,none,gsasrec,tune,time-small,1,0,0,0,1,1,1.0,0.032
+rq4-pilot-toys-and-games,toys-and-games,loo,none,sasrec-bce,tune,time-large,1,0,0,0,1,1,1.0,0.047
+rq4-pilot-toys-and-games,toys-and-games,loo,none,sasrec-bce,tune,time-small,1,0,0,0,1,1,1.0,0.021
+rq4-pilot-toys-and-games,toys-and-games,loo,none,sasrec-ce,tune,time-large,1,0,0,0,1,1,1.0,0.069
+rq4-pilot-toys-and-games,toys-and-games,loo,none,sasrec-ce,tune,time-small,1,0,0,0,1,1,1.0,0.039
+rq4-pilot-toys-and-games,toys-and-games,loo,none,sasrec-ss,tune,time-large,1,0,0,0,1,1,1.0,0.047
+rq4-pilot-toys-and-games,toys-and-games,loo,none,sasrec-ss,tune,time-small,1,0,0,0,1,1,1.0,0.021
