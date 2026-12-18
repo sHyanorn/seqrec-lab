@@ -47,7 +47,12 @@ past_limit() {
 }
 
 listener() { pgrep -f "$RUNNER_DIR/(run\.sh|run-helper|bin[^/]*/Runner\.Listener)" > /dev/null; }
-worker() { pgrep -of "$RUNNER_DIR/bin[^/]*/Runner\.Worker"; } # prints the pid of a running job
+# Prints the pid of a running job: one of the runner's, or a batch that pod_job.sh runs on a
+# machine without the runner (D085).
+worker() {
+    pgrep -of "$RUNNER_DIR/bin[^/]*/Runner\.Worker" ||
+        pgrep -of "^bash /run/seqrec-pod-job\.sh( |\$)"
+}
 
 # The check of the runner's own config.sh: a library its binaries need is not on this machine.
 libraries_missing() {

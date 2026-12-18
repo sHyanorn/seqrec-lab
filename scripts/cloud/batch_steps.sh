@@ -132,7 +132,8 @@ machine() {
     nproc
     uname -r
     uv --version
-    echo "runner $("${RUNNER_DIR:-/workspace/actions-runner}/bin/Runner.Listener" --version)"
+    local listener=${RUNNER_DIR:-/workspace/actions-runner}/bin/Runner.Listener
+    if [ -x "$listener" ]; then echo "runner $("$listener" --version)"; else echo "runner none"; fi
     uv run --no-sync python -c "import torch; assert torch.cuda.is_available(), 'no CUDA device'; print(torch.__version__, torch.cuda.get_device_name(0))"
     uv run --no-sync python -c "import torch; from seqrec.runner.run import cpu_allocation, host_signature; print('host', host_signature(torch.device('cuda'))); print('cpus', *cpu_allocation())"
     # The signature does not use the platform's count; it is printed for comparison.
@@ -169,6 +170,7 @@ machine() {
 # Commit status "batch/<run id>" on the commit the job runs from. The job log is readable
 # only after the job ends; this is readable while it runs. Never fails the step.
 status() {
+    [ -n "${GITHUB_API_URL:-}" ] || return 0 # outside a workflow job (pod_job.sh): no job, no token
     local text
     text=$(printf '%s' "$2" | tr -cd 'A-Za-z0-9 ._:,/-' | cut -c1-140)
     curl -fsS -m 20 -o /dev/null -H @- \

@@ -29,7 +29,8 @@ UNSET = ("DELETE_AT", "BUSY_MINUTES")
 @pytest.fixture
 def machine(tmp_path):
     """Fakes: `curl` records its arguments and its input in `deleted`; a job is running while
-    the file `job` exists, as the process whose id the file holds; the runner is registered
+    the file `job` exists, as the process whose id the file holds, and a job started without
+    the runner (pod_job.sh) likewise with the file `pod-job`; the runner is registered
     and its run.sh records its environment; the container's first process was started with
     the variables in the file `init`, none unless a test writes them there."""
     bin_dir, home, runner = tmp_path / "bin", tmp_path / "home", tmp_path / "runner"
@@ -38,6 +39,7 @@ def machine(tmp_path):
     fake(bin_dir, "curl", f'{{ echo "$@"; cat; }} >> {tmp_path}/deleted; '
                           'sleep "${CURL_SECONDS:-0}"; exit "${CURL_EXIT:-0}"')  # fmt: skip
     fake(bin_dir, "pgrep", f'case "$*" in *Worker*) cat {tmp_path}/job 2> /dev/null ;; '
+                           f'*seqrec-pod-job*) cat {tmp_path}/pod-job 2> /dev/null ;; '
                            f'*Listener*) test -e {tmp_path}/listening ;; esac')  # fmt: skip
     (runner / ".runner").write_text("{}", encoding="utf-8")
     fake(runner / "bin", "installdependencies.sh", f"touch {tmp_path}/installed")
@@ -171,6 +173,21 @@ def test_a_running_job_is_never_interrupted_and_a_stop_request_waits_for_it(mach
     assert not wait_for(tmp / "deleted", 1.5)  # past the idle limit, still running
     (tmp / "job").unlink()
     assert wait_for(tmp / "deleted", 1)
+
+
+def test_a_job_started_without_the_runner_counts_as_a_job(machine):
+    """pod_job.sh runs a batch on a Pod without the runner (D085 amendment of 2026-12-18): it
+    is never cut at the idle limit, and its stop request waits for it to end."""
+    tmp, start = machine
+    (tmp / "pod-job").write_text("21", encoding="utf-8")
+    start()
+    time.sleep(0.5)
+    (tmp / "stop-request").touch()
+    assert not wait_for(tmp / "deleted", 1.5)  # past the idle limit, still running
+    (tmp / "pod-job").unlink()
+    assert wait_for(tmp / "deleted", 1)
+    log = (tmp / "log").read_text(encoding="utf-8")
+    assert "deleting the machine: a job asked for it" in log
 
 
 def test_a_stop_request_is_honoured_after_two_checks_without_a_job(machine):

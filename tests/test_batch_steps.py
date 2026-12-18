@@ -357,6 +357,15 @@ def test_status_posts_one_commit_status(tmp_path):
     assert "t0ken" not in result.stdout + result.stderr
 
 
+def test_status_outside_a_workflow_job_reports_nothing(tmp_path):
+    """pod_job.sh runs the plan step on a Pod without the runner (D085 amendment of
+    2026-12-18): there is no job to report to and no token."""
+    fake(tmp_path / "bin", "curl", f"touch {tmp_path}/called")
+    result = steps("status", "pending", "x", path_prefix=tmp_path / "bin")
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "called").exists()
+
+
 def test_a_failing_status_call_does_not_fail_the_step(tmp_path):
     fake(tmp_path / "bin", "curl", "exit 22")
     result = steps("status", "pending", "x", env=STATUS_ENV, path_prefix=tmp_path / "bin")
@@ -883,10 +892,10 @@ def test_the_summaries_are_computed_without_the_push_token(clone, tmp_path):
 # --- machine ------------------------------------------------------------------------------
 
 
-def machine_step(tmp_path, driver, pod="pod1", cpu="", delete_at="4102444800"):
+def machine_step(tmp_path, driver, pod="pod1", cpu="", delete_at="4102444800", runner=True):
     """`batch_steps.sh machine` on a fake machine whose GPU driver is `driver`, for a job that
     requires the CPU model `cpu`, on a machine whose hard limit is `delete_at` (by default
-    2100-01-01T00:00:00Z)."""
+    2100-01-01T00:00:00Z), with the runner installed or, for pod_job.sh, without it."""
     bin_dir = tmp_path / "bin"
     table = f'echo "RTX 5090, {driver}, 32607 MiB"'
     fake(bin_dir, "nvidia-smi", f'[[ "$*" == *=driver_version* ]] && echo {driver} || {table}')
@@ -895,7 +904,8 @@ def machine_step(tmp_path, driver, pod="pod1", cpu="", delete_at="4102444800"):
     fake(bin_dir, "uname", "echo 6.8.0-fake")
     fake(bin_dir, "uv", '[ "$1" = --version ] && echo "uv 0.11.32" || echo "2.9.0+cu132 RTX 5090"')
     (tmp_path / "runner").mkdir()
-    fake(tmp_path / "runner" / "bin", "Runner.Listener", "echo 2.330.0")
+    if runner:
+        fake(tmp_path / "runner" / "bin", "Runner.Listener", "echo 2.330.0")
     (tmp_path / "runner.log").write_text("starting the runner\n", encoding="utf-8")
     env = {"RUNNER_DIR": str(tmp_path / "runner"), "SEQREC_HOME": str(tmp_path)}
     env |= {"RUNPOD_POD_ID": pod, "CPU": cpu, "STOP_REQUEST": str(tmp_path / "stop-request")}
@@ -916,6 +926,15 @@ def test_the_machine_step_describes_a_machine_with_a_new_enough_driver(tmp_path)
                  "uv 0.11.32", "runner 2.330.0", "2.9.0+cu132 RTX 5090", "pod pod1"):  # fmt: skip
         assert text in result.stdout.splitlines()
     assert result.stdout.endswith("starting the runner\n")  # the end of the watchdog's log
+
+
+def test_the_machine_step_says_when_the_machine_has_no_runner(tmp_path):
+    """pod_job.sh runs the step on a machine without the runner (D085 amendment of
+    2026-12-18); the log says so plainly."""
+    result = machine_step(tmp_path, "580.95.05", runner=False)
+    assert result.returncode == 0, result.stderr
+    assert "runner none" in result.stdout.splitlines()
+    assert "Runner.Listener" not in result.stderr
 
 
 def test_the_machine_step_shows_the_space_left_on_the_volume(tmp_path):
