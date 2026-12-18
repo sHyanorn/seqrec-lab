@@ -27,11 +27,11 @@ def test_the_run_summaries_follow_from_the_batch_files(tmp_path):
     """`summarize` on a copy of the batch files writes exactly the committed summaries of every
     directory of exports, byte for byte (tuning_best.csv only after tuning), and finds no
     test-access problem: results/laptop alone, the first volume's with the laptop's as earlier
-    exports, and results/runs, once a batch of the volume in use is there, with both, as
-    `seqrec export` gives them. The laptop's overview was written before D061 added the
-    `shuffle` column, and no job writes it again; it holds no shuffled run, so it is compared
-    without that column."""
-    names = ["laptop", "volume-g2f1edjgjj"] + ["runs"] * (RESULTS / "runs").is_dir()
+    exports, RQ5's volume with both, and results/runs, once a batch of the volume in use is
+    there, with all three, as `seqrec export` gives them. The laptop's overview was written
+    before D061 added the `shuffle` column, and no job writes it again; it holds no shuffled
+    run, so it is compared without that column."""
+    names = ["laptop", "volume-g2f1edjgjj", RQ5_VOLUME] + ["runs"] * (RESULTS / "runs").is_dir()
     copies = {}
     for name in names:
         copies[name] = tmp_path / name
@@ -123,6 +123,36 @@ def test_the_first_volume_exports_are_set_aside_byte_for_byte():
     assert found == FIRST_VOLUME_FILES
 
 
+# RQ5's volume, 9wcg0a9w2z, deleted on 2026-12-15 (D089): its exports as they were in
+# results/runs at 5b2f9c6 before they were set aside (D089 amendment of 2026-12-18).
+RQ5_VOLUME = "volume-9wcg0a9w2z"
+RQ5_VOLUME_FILES = {
+    "overview.csv": "072169826edb450bb831940200a95ceaf425b3b264a39329e882f27ffd3cd1e7",
+    "rq5-pilot.csv": "7622f9badf0778515bb57a7a53a3b5b1dc3f5e6ea6105a43f08b0027f295b022",
+}
+
+
+def test_the_exports_of_rq5s_volume_are_set_aside_byte_for_byte():
+    """The volume of the next part starts with an empty results/runs, which holds the exports
+    of the volume in use only (D045); RQ5's pilot and its overview moved unchanged."""
+    directory = RESULTS / RQ5_VOLUME
+    found = {
+        p.name: hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        for p in directory.iterdir()
+    }
+    assert found == RQ5_VOLUME_FILES
+
+
+def test_no_run_of_rq5s_volume_is_among_the_exports_of_the_volume_in_use():
+    if not (RESULTS / "runs").is_dir():
+        return
+    earlier = read_batch_files(RESULTS / RQ5_VOLUME)
+    here = read_batch_files(RESULTS / "runs")
+    assert not {r["batch"] for r in earlier} & {r["batch"] for r in here}
+    for name in RQ5_VOLUME_FILES.keys() - set(SUMMARIES):
+        assert not (RESULTS / "runs" / name).exists(), name
+
+
 def test_no_run_of_the_first_volume_is_among_the_exports_of_the_volume_in_use():
     """A batch file of the first volume in results/runs would record test reads that the
     volume in use never made, and every job of the batch workflow would stop at its read
@@ -143,3 +173,4 @@ def test_the_first_volume_counts_as_an_earlier_export():
     there is not read again (D045)."""
     assert RESULTS.parent / FIRST_VOLUME_EXPORTS in earlier_exports(RESULTS)
     assert RESULTS / "laptop" in earlier_exports(RESULTS)
+    assert RESULTS / RQ5_VOLUME in earlier_exports(RESULTS)
