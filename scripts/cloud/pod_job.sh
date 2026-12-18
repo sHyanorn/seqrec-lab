@@ -8,8 +8,10 @@
 # DATASETS, then its run task for PLAN with HOURS, step for step as .github/workflows/batch.yml
 # runs them, with the same environment and checks. It pushes nothing: the environment report
 # and the export stay on the volume under $SEQREC_HOME/out/COMMIT, where `status` says how the
-# job ended and at which step. The watchdog counts the job as one while it runs (pod_start.sh),
-# and whenever the job ends it asks the watchdog to delete the machine.
+# job ended and at which step. They are read through exec while the machine runs: once the job
+# has ended, it waits until a file `fetched` appears there, at most HOLD_SECONDS, and then asks
+# the watchdog to delete the machine, whatever happened. The watchdog counts the job as one
+# while it runs or waits (pod_start.sh).
 set -euo pipefail
 
 POD_JOB=${POD_JOB:-/run/seqrec-pod-job.sh} # the path pod_start.sh looks for
@@ -22,6 +24,7 @@ export UV_PROJECT_ENVIRONMENT=$SEQREC_HOME/venv UV_CACHE_DIR=$SEQREC_HOME/uv-cac
 export UV_PYTHON_INSTALL_DIR=$SEQREC_HOME/uv-python
 export STOP_REQUEST=${STOP_REQUEST:-/run/seqrec-stop-request} MACHINE=gpu
 export CPU=${CPU-Ryzen 9 7950X} # the workflow's default (METHODS 9.4)
+HOLD_SECONDS=${HOLD_SECONDS:-1800} HOLD_CHECK_SECONDS=${HOLD_CHECK_SECONDS:-10}
 export PATH="$SEQREC_HOME/bin:$PATH"
 
 log() { echo "$(date -u +%FT%TZ) $*"; }
@@ -44,8 +47,13 @@ out=$SEQREC_HOME/out/$commit step=start
 finish() {
     local code=$?
     { mkdir -p "$out" && echo "$([ "$code" -eq 0 ] && echo success || echo failure) $step" > "$out/status"; } || true
+    log "ended with status $code at step $step; waiting for $out/fetched"
+    if [ "$HOLD_SECONDS" != 0 ]; then # a timeout of 0 would never end
+        timeout "$HOLD_SECONDS" bash -c 'until [ -e "$1" ]; do sleep "$2"; done' _ \
+            "$out/fetched" "$HOLD_CHECK_SECONDS" || true
+    fi
     touch "$STOP_REQUEST"
-    log "ended with status $code at step $step; asked for the machine's deletion"
+    log "asked for the machine's deletion"
 }
 rm -f "$STOP_REQUEST" # a request left by an earlier job
 rm -rf "$out"

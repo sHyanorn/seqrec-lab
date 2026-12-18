@@ -8,6 +8,7 @@ import fcntl
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -73,11 +74,15 @@ def pod(tmp_path):
         "SEQREC_HOME": str(home), "REPO_URL": str(origin), "POD_JOB": str(job),
         "POD_JOB_LOCK": str(tmp_path / "lock"), "STOP_REQUEST": str(tmp_path / "stop-request"),
         "INIT_ENVIRON": str(tmp_path / "init"), "CALLS": str(tmp_path / "calls"),
-        "RUNPOD_API_KEY": "k3y",
+        "RUNPOD_API_KEY": "k3y", "HOLD_SECONDS": "0",
     }  # fmt: skip
 
-    def start(commit=on_main, *, path=job, **more):
+    def start(commit=on_main, *, path=job, background=False, **more):
         args = [commit, "rq4-pilot-toys-and-games.toml", "2", "toys-and-games"]
+        if background:
+            quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+            return subprocess.Popen(["bash", str(path), *args], env=env | more, cwd=tmp_path,
+                                    **quiet)  # fmt: skip
         return subprocess.run(["bash", str(path), *args], env=env | more, cwd=tmp_path,
                               capture_output=True, text=True, timeout=60)  # fmt: skip
 
@@ -120,6 +125,28 @@ def test_a_batch_runs_the_workflows_setup_and_run_steps_in_order(pod):
     assert (out / "env" / "check_env_x.json").exists()
     assert (out / "runs" / "b1.csv").read_text(encoding="utf-8") == "run_id\n"
     assert (tmp / "stop-request").exists()
+
+
+def test_the_machine_is_kept_until_the_outputs_have_been_read(pod):
+    """The outputs are on the volume and are read through exec while the machine runs: the
+    job asks for its deletion once `fetched` appears beside them, or after HOLD_SECONDS."""
+    tmp, start, commit, _ = pod
+    out = tmp / "home" / "out" / commit
+    job = start(background=True, HOLD_SECONDS="60", HOLD_CHECK_SECONDS="0.1")
+    try:
+        end = time.monotonic() + 30
+        while not (out / "status").exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        assert (out / "status").read_text(encoding="utf-8") == "success done\n"
+        time.sleep(1)
+        assert job.poll() is None and not (tmp / "stop-request").exists()
+        (out / "fetched").touch()
+        assert job.wait(timeout=10) == 0
+        assert (tmp / "stop-request").exists()
+    finally:
+        job.kill()
+    held = start(HOLD_SECONDS="0.3", HOLD_CHECK_SECONDS="0.1")  # nobody reads: it stops anyway
+    assert held.returncode == 0 and (tmp / "stop-request").exists()
 
 
 def test_a_failing_step_ends_the_job_there_and_asks_for_the_machines_deletion(pod):
