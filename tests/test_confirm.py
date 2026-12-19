@@ -196,6 +196,18 @@ def test_the_committed_tables_follow_from_the_committed_runs(tmp_path):
     assert {d for _, _, d, _, _ in tests} == {d for _, d in result} == set(families.STUDIED)
 
 
+def test_the_clock_that_flags_a_run_needs_the_tuning_and_final_runs_of_each_dataset(tmp_path):
+    """METHODS 8 flags a run against the median SM clock of the M3 runs, tuning trials
+    included, so inputs whose tuning and final runs cover different datasets would flag
+    against another clock. The analysis stops instead of writing tables from it."""
+    finals = [path for path in COMMITTED_RUNS if "-final-" in path.name]
+    with pytest.raises(ValueError, match="tuning runs of none and final runs of ml-1m, steam"):
+        confirm.report(finals, tmp_path)
+    with pytest.raises(ValueError, match="tuning runs of ml-1m, steam, video-games and final"):
+        confirm.report([p for p in COMMITTED_RUNS if p.name != "m3-final-steam.csv"], tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
 def test_every_holm_correction_takes_the_whole_registered_family(tmp_path, monkeypatch):
     """D068, D070: on the committed runs each of the 15 Holm corrections gets every registered
     comparison of its family, none of them missing. Those of MovieLens-20M, and in the timing

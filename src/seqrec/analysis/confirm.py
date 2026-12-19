@@ -427,9 +427,10 @@ def times_table(rows: list[dict], clock: float | None = None) -> list[dict]:
 def report(paths: Sequence[Path], out_dir: Path) -> str:
     """Analyze the final runs in exported batch files; write tests.csv, conclusions.csv,
     arms.csv and times.csv to `out_dir` and return the conclusions as text. Runs of other
-    phases in the files enter only the median SM clock that flags a run. Runs of RQ4's large
-    catalogue enter neither, so their files stop the analysis (D085), and so do runs of the
-    RQ5 arms (D087)."""
+    phases in the files enter only the median SM clock that flags a run, so the files must
+    hold the tuning runs of every dataset whose final runs they hold, and no other. Runs of
+    RQ4's large catalogue enter neither, so their files stop the analysis (D085), and so do
+    runs of the RQ5 arms (D087)."""
     every = read_runs(paths)
     if extension := sorted({r["dataset"] for r in every} & set(EXTENSION)):
         raise ValueError(
@@ -440,6 +441,15 @@ def report(paths: Sequence[Path], out_dir: Path) -> str:
         raise ValueError(
             f"runs of {', '.join(later)}, RQ5's arms, which enter no RQ1 or RQ2 family and not "
             "the clock that flags a run (D087)"
+        )
+    tuned, final = (
+        sorted({r["dataset"] for r in every if r["phase"] == p}) for p in ("tune", "final")
+    )
+    if tuned != final:
+        raise ValueError(
+            f"tuning runs of {', '.join(tuned) or 'none'} and final runs of "
+            f"{', '.join(final) or 'none'}: the clock that flags a run is the median over the "
+            "tuning and final runs (METHODS 8), so pass both batch files of each dataset"
         )
     clocks = [float(r["sm_mhz_median"]) for r in every if r["sm_mhz_median"]]
     clock = statistics.median(clocks) if clocks else None
