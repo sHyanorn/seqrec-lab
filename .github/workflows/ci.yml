@@ -3,7 +3,8 @@ name: ci
 # Tests and lint on every push, on a GitHub-hosted runner without a GPU. The tests build their
 # own synthetic data, so no prepared dataset is needed. The `crosscheck` group is installed,
 # so the cross-check against ranx runs (D090). A second job installs on a Mac with Apple silicon
-# and checks the published numbers there.
+# and runs the README's check of the published numbers there: `analyze` must rewrite the
+# committed analysis tables unchanged, and `report --check` must pass.
 on:
   push:
 
@@ -52,5 +53,9 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Sync
         run: uv sync --locked
+      - name: Rebuild the analysis tables from the committed runs
+        run: |
+          uv run --no-sync seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
+          git diff --exit-code
       - name: Check the published numbers
         run: uv run --no-sync seqrec report --check
