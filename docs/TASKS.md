@@ -110,7 +110,7 @@ Before M3 tuning starts
 - [ ] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082); RQ4's first part done (REPORT section 8)
 - [ ] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082); RQ4's first part done
 - [ ] Checkpoints of the M3 final runs as the release `checkpoints-v1` (D091): the list, `scripts/checkpoints.py` and the recompute test committed; the release is still to be made
-- [ ] Final whole-repository review
+- [x] Final whole-repository review (D093)
 
 ## M7 RQ5 HSTU and eSASRec (not estimated / 31.4 h low, 51.0 h central, 88.5 h worst case, registration section 7 / the owner's decision on the money)
 
