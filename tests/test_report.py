@@ -41,13 +41,23 @@ def test_the_readme_table_is_the_approved_one():
 TYPED = ("README.md", "docs/REPORT.md", "docs/RESULTS.md")
 PERCENT = r"[+\-−]?\d+(?:\.\d+)?%"
 GROUP = re.compile(rf"{PERCENT} \({PERCENT} to {PERCENT}\)")
+# Outside the generated blocks of the README and the report, every such number must lie in a
+# sentence that `typed_errors` builds from the committed results.
+DECIMAL = re.compile(r"(?<![\d.])\d+\.\d{4}(?!\d)")
+ABOVE_OR_BELOW = re.compile(r"\d+(?:\.\d+)?% (?:above|below)")
+# RQ5's re-projection (D089) priced the pilot's GPU hours at a rate read on the day, which no
+# results file holds.
+UNTRACED = "worst case at 74.9950 USD with both datasets and 49.1460 USD with MovieLens-1M"
 
 
 def typed_errors(root: Path) -> list[str]:
     """The typed numbers of the README, the report and RESULTS that the committed results do
     not give (D095). Every "X% (Y% to Z%)" group must be a row of `tests.csv` or of a bootstrap
     table, and the headline sentences must give the span and the Steam values of the results
-    table rows they summarise, and [4]'s gap on Steam."""
+    table rows they summarise, and [4]'s gap on Steam. In the README and the report, every
+    other number of four decimals and every "N% above" or "N% below" must lie in one of these
+    sentences or in one built from `arms.csv`, `tests.csv`, the published values or the runs
+    of `ndcg_per_seed.csv`."""
     analysis = root / "results" / "analysis"
     rows = [
         *report.read(analysis / "tests.csv"),
@@ -98,11 +108,80 @@ def typed_errors(root: Path) -> list[str]:
             "(" + ", ".join(report.relative(x) for x in row(A4, A2)) + ")",
         ],
     }
+
+    def mean(d: str, a: str) -> float:  # test NDCG@10, leave-one-out
+        key = (d, "loo", "none", a)
+        (x,) = [float(x["test_ndcg@10_mean"]) for x in r.arms
+                if (x["dataset"], x["split"], x["shuffle"], x["arm"]) == key]  # fmt: skip
+        return x
+
+    def pub(source: str, d: str, a: str) -> str:
+        (x,) = [p["published"] for p in report.read(r.published)
+                if (p["source"], p["dataset"], p["arm"]) == (source, d, a)]  # fmt: skip
+        return x
+
+    def versus(a: str, source: str) -> str:  # our Steam mean against a published value
+        return gap(math.log(mean("steam", a) / float(pub(source, "steam", a))))
+
+    ml, st = ({a: f"{mean(d, a):.4f}" for a in (A1, A2, A4, A5)} for d in ("ml-1m", "steam"))
+    p4, p5 = (
+        {a: pub(s, "steam", a) for a in arms} for s, arms in (("[4]", (A4, A5)), ("[5]", (A2, A5)))
+    )
+    runs = {x["seed"]: float(x["test_ndcg@10"])
+            for x in report.read(root / "results" / "report" / "ndcg_per_seed.csv")
+            if (x["dataset"], x["arm"]) == ("ml-1m", A5)}  # fmt: skip
+    worst = min(runs, key=runs.get)
+    rest = sorted(v for seed, v in runs.items() if seed != worst)
+    nine, ten = (report.NUMBER_WORDS[len(x)] for x in (rest, runs))
+    within = f"{rest[0]:.4f} to {rest[-1]:.4f}"
+    me = r.test("primary", "F1-ME", "ml-1m", A5, A1)
+    earlier = sum(float(t["p"]) < float(me["p"]) for t in r.tests
+                  if (t["variant"], t["family"]) == ("primary", "F1-ME"))  # fmt: skip
+    holm = 0.05 / (len(families.family("F1-ME")) - earlier)
+    orders = math.comb(10, 5)  # of two arms' five runs each
+    steam_bert = f"[5] ({p5[A5]}) and [4] ({p4[A5]})"
+    above_it = f"would be above our SASRec-CE ({st[A2]}) and gSASRec ({st[A4]})"
+    traced = {
+        "README.md": [
+            f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
+            f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
+        ],
+        "docs/REPORT.md": [
+            f"scores {st[A5]}, between the values of {steam_bert}; a BERT4Rec at [4]'s value "
+            f"{above_it}",
+            f"(p = {float(me['p']):.4f} against a Holm threshold of {holm:.4f})",
+            f"BERT4Rec's seed {worst} scores {runs[worst]:.4f} on test data; its other {nine} runs "
+            f"lie between {rest[0]:.4f} and {rest[-1]:.4f}",
+            f"the smallest attainable p is 1/{orders}, about {1 / orders:.4f}",
+            f"our SASRec-CE ({ml[A2]}) and gSASRec ({ml[A4]}) are above every published value "
+            f"for those arms; so is our SASRec-BCE ({ml[A1]}) for its arm. Our BERT4Rec's mean "
+            f"({ml[A5]}) equals [4]'s {pub('[4]', 'ml-1m', A5)}, but {nine} of its {ten} runs "
+            f"score {within} and seed {worst} scores {runs[worst]:.4f}",
+            f"our gSASRec ({st[A4]}) is {versus(A4, '[4]')} its {p4[A4]} and our BERT4Rec "
+            f"({st[A5]}) {versus(A5, '[4]')} its {p4[A5]}",
+            f"our SASRec-CE ({st[A2]}) is {versus(A2, '[5]')} its {p5[A2]} and our BERT4Rec "
+            f"{versus(A5, '[5]')} its {p5[A5]}",
+            f"NDCG@10 of {st[A5]} lies between the values of {steam_bert}. A BERT4Rec at [4]'s "
+            f"value {above_it}",
+            f"scores {runs[worst]:.4f} on test data, against {within} for the other {nine}",
+            UNTRACED,
+        ],
+    }
     errors = []
     for name in TYPED:
         text = (root / name).read_text(encoding="utf-8")
         errors += [f"{name}: {g} is in no row" for g in GROUP.findall(text) if g not in known]
         errors += [f"{name}: no '{h}'" for h in headlines[name] if h not in text]
+        if name not in traced:
+            continue
+        rest_of_text = report.BLOCK.sub("", text)
+        for sentence in traced[name]:
+            if sentence not in text:
+                errors.append(f"{name}: no '{sentence}'")
+        for sentence in [*headlines[name], *traced[name]]:
+            rest_of_text = rest_of_text.replace(sentence, "")
+        found = [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text)]
+        errors += [f"{name}: {n} follows from no committed result" for n in found]
     return errors
 
 
@@ -119,6 +198,9 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("docs/REPORT.md", "gSASRec is 1.3% to 8.0% below", "gSASRec is 1.3% to 8.1% below"),
         ("docs/RESULTS.md", "(-4.1%, -8.0%, -1.3%)", "(-4.1%, -8.0%, -1.4%)"),
         ("docs/RESULTS.md", "+13.8% (+11.5% to +16.2%) |", "+13.8% (+11.5% to +16.3%) |"),
+        ("README.md", "NDCG@10 of 0.0718 lies", "NDCG@10 of 0.0781 lies"),
+        ("docs/REPORT.md", "is 15.3% above its 0.0641", "is 13.5% above its 0.0641"),
+        ("docs/REPORT.md", "These are context rows", "BCE is 3.1% below. These are context rows"),
     ],
 )
 def test_an_edited_typed_number_fails(copy, name, typed, edited):
@@ -126,7 +208,8 @@ def test_an_edited_typed_number_fails(copy, name, typed, edited):
     text = path.read_text(encoding="utf-8")
     assert text.count(typed) == 1
     path.write_text(text.replace(typed, edited), encoding="utf-8")
-    assert len(typed_errors(copy)) == 1
+    errors = typed_errors(copy)
+    assert errors and all(e.startswith(f"{name}: ") for e in errors)
 
 
 def test_an_edited_number_in_a_block_fails_the_check(copy, capsys):

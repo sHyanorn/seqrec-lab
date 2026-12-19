@@ -211,3 +211,6 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | A span of the README's results edited: 39.7% to 37.9%, 22.8% to 28.2% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the largest value of the results table row |
 | gSASRec's gap on Steam in the README edited, 1.5% to 1.9% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam value of `tests.csv` |
 | An end of an interval typed in RESULTS edited | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the rows of `tests.csv` and the bootstrap tables |
+| BERT4Rec's Steam NDCG@10 in the README's limits edited, 0.0718 to 0.0781 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam mean of `arms.csv` (D095, amendment of 2026-12-19) |
+| SASRec-CE's gap to [5] on Steam in the report edited, 15.3% to 13.5% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam mean of `arms.csv` against `published_quality.csv` |
+| A sentence with a number no results file gives added to the report | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the sweep of four-decimal numbers and of "N% above" or "N% below" |
