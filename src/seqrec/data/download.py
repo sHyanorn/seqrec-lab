@@ -83,7 +83,8 @@ def _manual_download_hint(url: str, path: Path, name: str) -> str:
 
 
 def download(spec: DatasetSpec, raw_dir: Path, log=print, attempts: int = 4) -> dict:
-    """Fetch `spec` into raw_dir/<name>/ unless a verified copy is already there.
+    """Fetch `spec` into raw_dir/<name>/ unless a copy is already there, and check the file
+    against its pinned SHA-256 on every call.
 
     A file placed there by hand (for example when a proxy blocks downloads) is adopted.
     """
@@ -91,11 +92,6 @@ def download(spec: DatasetSpec, raw_dir: Path, log=print, attempts: int = 4) -> 
     target_dir.mkdir(parents=True, exist_ok=True)
     path = target_dir / spec.filename
     meta_path = target_dir / "source.json"
-    if path.exists() and meta_path.exists():
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        if meta["bytes"] == path.stat().st_size:
-            return meta
-
     if not path.exists():
         part = path.with_name(path.name + ".part")
         log(f"[data] downloading {spec.url}")
@@ -123,6 +119,10 @@ def download(spec: DatasetSpec, raw_dir: Path, log=print, attempts: int = 4) -> 
         bad = path.with_name(path.name + ".bad")
         path.replace(bad)
         raise ValueError(f"{spec.filename}: SHA-256 {digest} does not match the pinned value")
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if meta["sha256"] == digest:
+            return meta
     meta = {
         "dataset": spec.name,
         "url": spec.url,

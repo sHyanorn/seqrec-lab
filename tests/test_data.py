@@ -262,6 +262,24 @@ def test_download_adopts_placed_files_and_checks_pins(tmp_path):
         download(pinned, tmp_path / "raw3", log=lambda _: None)
 
 
+def test_a_raw_file_downloaded_before_is_checked_against_its_pin(tmp_path):
+    """README: every raw file is checked against a pinned SHA-256, so a file with its
+    `source.json` from an earlier call is hashed again before it is used."""
+    import json
+    from dataclasses import replace
+
+    from seqrec.data.download import download
+    from seqrec.data.registry import DATASETS
+
+    spec = replace(DATASETS["ml-1m"], url=(tmp_path / "absent").as_uri())
+    raw = tmp_path / "raw" / spec.name
+    raw.mkdir(parents=True)
+    (raw / spec.filename).write_bytes(b"x" * 100)
+    (raw / "source.json").write_text(json.dumps({"bytes": 100, "sha256": "0" * 64}))
+    with pytest.raises(ValueError, match="does not match the pinned value"):
+        download(spec, tmp_path / "raw", log=lambda _: None)
+
+
 def test_certificate_errors_fall_back_to_curl_then_to_instructions(tmp_path, monkeypatch):
     import ssl
     import subprocess
