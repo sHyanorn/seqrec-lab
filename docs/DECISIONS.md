@@ -1341,5 +1341,5 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 ## D096 The README's Steam sentence names its source
 
 - Date: 2026-12-19. Status: accepted. No registered rule, test, family, threshold or committed result changes.
-- Problem: "reversing the published order" read as the order of the literature, though it is [5]'s alone and comes mostly from our SASRec-CE scoring 15.3% above [5]'s value (REPORT section 6). "Both gaps are under the study's 2% smallest effect of interest" read as the two gaps just named, +2.9% and +1.5%, though it meant gSASRec's and [4]'s.
+- Problem: "reversing the published order" read as the order of the literature, though G3's registered source is [5] (METHODS 7.3), and the reversal of [5]'s order comes mostly from our SASRec-CE scoring 15.3% above [5]'s value (REPORT section 6). "Both gaps are under the study's 2% smallest effect of interest" read as the two gaps just named, +2.9% and +1.5%, though it meant gSASRec's and [4]'s.
 - Decision: the sentence names [5], the gap sentence names gSASRec's and [4]'s gaps, and Limits says where the reversal comes from. The `temporal-readme` block of D090 no longer gives Kendall's τ, which stays in REPORT section 7 and in RESULTS, and the README's first screen drops decision numbers that its links or Limits already give.
