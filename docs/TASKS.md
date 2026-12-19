@@ -107,8 +107,8 @@ Before M3 tuning starts
 ## M6 Analysis and report (12 h / 0 h / 0)
 
 - [x] Statistical analysis exactly as in METHODS 7 to 10; deviations listed (REPORT section 3). RQ3 was not run (D094)
-- [ ] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082); RQ4's first part done (REPORT section 8)
-- [ ] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082); RQ4's first part done
+- [x] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082); RQ4's first part done (REPORT section 8). RQ3 was not run (D094)
+- [x] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082); RQ4's first part done. RQ3 was not run (D094)
 - [ ] Checkpoints of the M3 final runs as the release `checkpoints-v1` (D091): the list, `scripts/checkpoints.py` and the recompute test committed; the release is still to be made
 - [x] Final whole-repository review (D093)
 
