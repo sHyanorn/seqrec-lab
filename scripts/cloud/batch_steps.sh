@@ -245,8 +245,8 @@ profile() {
     return "$failed"
 }
 
-# `seqrec data prepare` on the datasets the input names, or on its default ones (RQ4's large
-# catalogue is prepared only when named, D085).
+# `seqrec data prepare` on the datasets the input names, or on its default ones (MovieLens-20M
+# and RQ4's large catalogue are prepared only when named, D085, D097).
 prepare() {
     local list
     local -a args=()

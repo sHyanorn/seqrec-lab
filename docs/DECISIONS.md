@@ -1343,3 +1343,9 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-19. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: "reversing the published order" read as the order of the literature, though G3's registered source is [5] (METHODS 7.3), and the reversal of [5]'s order comes mostly from our SASRec-CE scoring 15.3% above [5]'s value (REPORT section 6). "Both gaps are under the study's 2% smallest effect of interest" read as the two gaps just named, +2.9% and +1.5%, though it meant gSASRec's and [4]'s.
 - Decision: the sentence names [5], the gap sentence names gSASRec's and [4]'s gaps, and Limits says where the reversal comes from. The `temporal-readme` block of D090 no longer gives Kendall's τ, which stays in REPORT section 7 and in RESULTS, and the README's first screen drops decision numbers that its links or Limits already give.
+
+## D097 `seqrec data prepare` prepares the studied datasets by default
+
+- Date: 2026-12-19. Status: accepted. No registered rule, test, family, threshold or committed result changes.
+- Problem: `seqrec data prepare` without `--datasets` still prepared MovieLens-20M, which D070 dropped from the study, so a first try downloaded 1.65 GB, and the README gave the size of no download.
+- Decision: the default is the three datasets of the analysis (`STUDIED` in `src/seqrec/analysis/families.py`), 1.45 GB in all. MovieLens-20M is prepared only when named, as RQ4's large catalogue is (D085). The README gives each download's size from `results/data/sources.csv` and suggests `--datasets ml-1m`, 5.9 MB, for a first try; `test_data_prepare_by_default_prepares_the_studied_datasets_only` fails if MovieLens-20M returns to the default.

@@ -69,10 +69,11 @@ uv sync --locked --extra cu132    # Linux with an NVIDIA GPU
 uv sync --locked --extra cpu      # Linux without a GPU; CI adds --group crosscheck
 uv run --no-sync pytest -q        # tests
 uv run python scripts/check_env.py   # on the GPU machine; --quick runs tiny shapes, also on CPU
-uv run seqrec data prepare        # download, preprocess and summarise all four datasets
+uv run seqrec data prepare --datasets ml-1m   # MovieLens-1M only, a 5.9 MB download: try this first
+uv run seqrec data prepare        # the three datasets of the analysis: 5.9 MB, 115 MB (Video_Games) and 1.33 GB (Steam)
 ```
 
-The environment report goes to `results/env/`; git ignores the reports of `--quick`. Raw and processed data go to `data/` (not committed), and aggregate statistics to `results/data/`. Every raw file is checked against a pinned SHA-256. If Python cannot verify a server's certificate chain (seen with files.grouplens.org on Windows), the download retries with `curl`; failing that, the error message gives the manual download command. Save the file into `data/raw/<dataset>/` and rerun with `--datasets <dataset>`.
+The environment report goes to `results/env/`; git ignores the reports of `--quick`. `data prepare` downloads, preprocesses and summarises each dataset it is given; MovieLens-20M (199 MB, D070) and Toys_and_Games (387 MB, D085) are prepared only when named. Raw and processed data go to `data/` (not committed), and aggregate statistics to `results/data/`. Every raw file is checked against a pinned SHA-256. If Python cannot verify a server's certificate chain (seen with files.grouplens.org on Windows), the download retries with `curl`; failing that, the error message gives the manual download command. Save the file into `data/raw/<dataset>/` and rerun with `--datasets <dataset>`.
 
 The published numbers can be checked after the sync, on a CPU and without the datasets:
 

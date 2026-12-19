@@ -33,7 +33,8 @@ def main(argv=None) -> int:
         nargs="+",
         choices=list(DATASETS),
         default=list(CORE_DATASETS),
-        help="default: every dataset but RQ4's large catalogue, which is prepared when named",
+        help="default: the three datasets of the analysis; MovieLens-20M and RQ4's large "
+        "catalogue are prepared when named",
     )
     prep.add_argument("--data-dir", type=Path, default=Path("data"))
     prep.add_argument("--results-dir", type=Path, default=Path("results/data"))

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from seqrec.analysis.families import DROPPED
+
 
 @dataclass(frozen=True)
 class DatasetSpec:
@@ -65,8 +67,11 @@ DATASETS: dict[str, DatasetSpec] = {
         ),
     )
 }
-# Prepared by `seqrec data prepare` unless datasets are named.
-CORE_DATASETS = tuple(name for name, spec in DATASETS.items() if not spec.extension)
+# Prepared by `seqrec data prepare` unless datasets are named: those the analysis uses, without
+# MovieLens-20M, dropped from the study (D070, D097).
+CORE_DATASETS = tuple(
+    name for name, spec in DATASETS.items() if not spec.extension and name not in DROPPED
+)
 EXTENSION = tuple(name for name, spec in DATASETS.items() if spec.extension)
 EXTENSION_ARMS = ("sasrec-bce", "sasrec-ce", "sasrec-ss", "gsasrec")  # A1 to A4 (D085)
 EXTENSION_SEEDS = (1, 2, 3, 4, 5)

@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 from conftest import frame, random_frame
 
+from seqrec.analysis import families
+from seqrec.cli import main as cli_main
 from seqrec.data import prepare as prepare_mod
 from seqrec.data import readers
 from seqrec.data import splits as splits_mod
@@ -335,9 +337,17 @@ def test_result_files_do_not_depend_on_the_order_of_preparation(tmp_path, monkey
         assert _datasets_in_file_order(backward / file) == names
 
 
+def test_data_prepare_by_default_prepares_the_studied_datasets_only(monkeypatch):
+    """MovieLens-20M left the study (D070), so the default skips its 199 MB download (D097)."""
+    called = []
+    monkeypatch.setattr(prepare_mod, "prepare", lambda names, *a: called.append(names))
+    assert cli_main(["data", "prepare"]) == 0
+    assert called == [[d for d in DATASETS if d in families.STUDIED]]
+
+
 def test_committed_data_files_are_in_registry_order():
-    """Every dataset `seqrec data prepare` prepares by default, and RQ4's large catalogue once
-    it has been prepared (D085), in registry order."""
+    """Every dataset `seqrec data prepare` prepares by default, and MovieLens-20M and RQ4's
+    large catalogue once they have been prepared (D085), in registry order."""
     committed = Path(__file__).resolve().parents[1] / "results" / "data"
     for file in ("sources.csv", "stats.csv"):
         found = _datasets_in_file_order(committed / file)
