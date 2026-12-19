@@ -173,6 +173,20 @@ def test_a_changed_figure_value_fails_the_check(copy, capsys):
     assert "results/report/differences.csv (generated)" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("factor, status", [(1 + 4e-16, 0), (1 + 1e-9, 1)])
+def test_the_check_reads_figure_values_to_a_relative_1e_12(copy, factor, status):
+    """D003: on a Mac `analyze` changes about the last of 16 significant digits of some values
+    of tests.csv, which the figure data copy; such a change passes, a larger one fails."""
+    data = copy / "results" / "report" / "differences.csv"
+    lines = data.read_text(encoding="utf-8").splitlines(keepends=True)
+    cells = lines[1].split(",")
+    changed = repr(float(cells[5]) * factor)  # the interval's lower end
+    assert changed != cells[5]
+    cells[5] = changed
+    data.write_text("".join([lines[0], ",".join(cells), *lines[2:]]), encoding="utf-8")
+    assert cli_main(["report", "--check", "--root", str(copy)]) == status
+
+
 def test_writing_restores_what_the_check_found(copy):
     readme = copy / "README.md"
     approved = readme.read_text(encoding="utf-8")

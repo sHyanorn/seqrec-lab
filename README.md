@@ -81,7 +81,7 @@ uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume
 uv run seqrec report --check
 ```
 
-`analyze` rebuilds the tests and summaries in `results/analysis/` from the committed per-run CSVs; an empty `git status` afterwards shows that the committed ones come from those runs. `report --check` exits with status 1 if a table or figure data file of this README or the [report](docs/REPORT.md) differs from what those summaries give. Each takes under ten seconds on a laptop CPU.
+`analyze` rebuilds the tests and summaries in `results/analysis/` from the committed per-run CSVs. On Linux they match the committed ones byte for byte, so an empty `git status` afterwards shows that the committed ones come from those runs. On a Mac they match to about the last of 16 significant digits, so `git status` lists those files and `report --check` is the check. `report --check` exits with status 1 if a table of this README or the [report](docs/REPORT.md) differs from what those summaries give, or a number of a figure data file differs by more than a relative 1e-12. Each takes under ten seconds on a laptop CPU.
 
 ```
 uv run seqrec run configs/plans/<plan>.toml    # train; resumable, finished runs are skipped

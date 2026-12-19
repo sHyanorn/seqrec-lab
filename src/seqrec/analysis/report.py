@@ -756,9 +756,38 @@ def fill(text: str, generated: dict[str, Callable[[], str]], where: str) -> str:
     )
 
 
+# On a Mac `analyze` changes about the last of 16 significant digits of some values (D003).
+RELATIVE_TOLERANCE = 1e-12
+
+
+def same_numbers(current: str, text: str) -> bool:
+    """Whether two CSV texts differ only in numbers within RELATIVE_TOLERANCE of each other,
+    taken as absolute where either number is zero."""
+    a, b = current.splitlines(), text.splitlines()
+    if len(a) != len(b):
+        return False
+    for x, y in zip(a, b, strict=True):
+        cells = x.split(","), y.split(",")
+        if len(cells[0]) != len(cells[1]):
+            return False
+        for u, v in zip(*cells, strict=True):
+            if u == v:
+                continue
+            try:
+                fu, fv = float(u), float(v)
+            except ValueError:
+                return False
+            scale = max(abs(fu), abs(fv)) if fu and fv else 1.0
+            if not abs(fu - fv) <= RELATIVE_TOLERANCE * scale:
+                return False
+    return True
+
+
 def run(root: Path, check: bool) -> list[str]:
     """Rewrite or, with `check`, compare every generated block and figure data file; return
-    a unified diff per file that differs. Without `check` the figures are rendered too."""
+    a unified diff per file that differs. A figure data file whose numbers are within
+    RELATIVE_TOLERANCE of the generated ones counts as the same and is not rewritten. Without
+    `check` the figures are rendered too."""
     if not check:
         import matplotlib  # noqa: F401  (in the dev group; fail before anything is written)
     r = Results(root)
@@ -774,7 +803,7 @@ def run(root: Path, check: bool) -> list[str]:
     diffs = []
     for path, text in expected.items():
         current = path.read_text(encoding="utf-8") if path.exists() else ""
-        if current == text:
+        if current == text or (path.suffix == ".csv" and same_numbers(current, text)):
             continue
         if check:
             rel = path.relative_to(root).as_posix()
