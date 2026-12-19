@@ -72,7 +72,7 @@ uv run python scripts/check_env.py   # on the GPU machine; --quick runs tiny sha
 uv run seqrec data prepare        # download, preprocess and summarise all four datasets
 ```
 
-The environment report goes to `results/env/`. Raw and processed data go to `data/` (not committed), and aggregate statistics to `results/data/`. Every raw file is checked against a pinned SHA-256. If Python cannot verify a server's certificate chain (seen with files.grouplens.org on Windows), the download retries with `curl`; failing that, the error message gives the manual download command. Save the file into `data/raw/<dataset>/` and rerun with `--datasets <dataset>`.
+The environment report goes to `results/env/`; git ignores the reports of `--quick`. Raw and processed data go to `data/` (not committed), and aggregate statistics to `results/data/`. Every raw file is checked against a pinned SHA-256. If Python cannot verify a server's certificate chain (seen with files.grouplens.org on Windows), the download retries with `curl`; failing that, the error message gives the manual download command. Save the file into `data/raw/<dataset>/` and rerun with `--datasets <dataset>`.
 
 The published numbers can be checked after the sync, on a CPU and without the datasets:
 

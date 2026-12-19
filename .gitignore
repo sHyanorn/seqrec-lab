@@ -14,6 +14,9 @@ __pycache__/
 *.parquet
 *.db
 
+# Reports of `check_env.py --quick`; results/env keeps the full runs of the GPU machine
+/results/env/check_env_quick_*
+
 # OS and editors
 .DS_Store
 Thumbs.db

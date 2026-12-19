@@ -837,7 +837,8 @@ def write_report(report: dict, out_dir: Path) -> tuple[Path, Path]:
     slug = re.sub(r"[^a-z0-9]+", "-", gpu.lower()).strip("-")
     stamp = report["created_utc"].replace("-", "").replace(":", "")
     out_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / f"check_env_{slug}_{stamp}.json"
+    quick = "quick_" if report["mode"] == "quick" else ""  # ignored by git: see .gitignore
+    json_path = out_dir / f"check_env_{quick}{slug}_{stamp}.json"
     text_path = json_path.with_suffix(".txt")
     json_path.write_text(payload + "\n", encoding="utf-8")
     text_path.write_text(summary, encoding="utf-8")

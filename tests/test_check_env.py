@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -55,6 +57,29 @@ def test_short_user_name_leaves_keys_and_summary_intact(monkeypatch, tmp_path):
     (json_path,) = tmp_path.glob("check_env_*.json")
     report = json.loads(json_path.read_text(encoding="utf-8"))
     assert "median_ms" in report["matmul"][0]
+
+
+def test_git_ignores_quick_reports_and_keeps_full_ones(tmp_path):
+    """The README runs `--quick` before it asks for an empty `git status`, and only full runs on
+    the GPU machine are committed (`batch.yml`), so a quick report in results/env is ignored."""
+    crashed = {"error": "Traceback ..."}
+    names = {}
+    for mode in ("quick", "full"):
+        report = {"mode": mode, "created_utc": "2026-01-01T00:00:00Z", "device": "cpu"}
+        probes = ("environment", "thermal", "matmul", "sdpa", "model", "compile")
+        report |= {"durations_s": {}} | dict.fromkeys(probes, crashed)
+        paths = check_env.write_report(report, tmp_path / mode)
+        names[mode] = [f"results/env/{path.name}" for path in paths]
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    shutil.copy(check_env.REPO_ROOT / ".gitignore", repo)
+    ignored = subprocess.run(
+        ["git", "check-ignore", *names["quick"], *names["full"]],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    assert ignored.stdout.split() == names["quick"]
 
 
 def test_summary_survives_crashed_probes():
