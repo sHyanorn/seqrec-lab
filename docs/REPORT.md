@@ -236,7 +236,7 @@ Full-ranking NDCG@10 values from [3], [4], [5] and HSTU, next to our leave-one-o
 | MovieLens-1M | SASRec-SS | SASRec (2023) | 0.1603 | 0.1834 | context | HSTU arXiv 2402.17152v3, Table 4 | not stated | not stated | not stated | 128 | not stated |
 <!-- END generated:published -->
 
-- On MovieLens-1M our SASRec-CE (0.1913) and gSASRec (0.1836) are above every published value for those arms; so is our SASRec-BCE (0.1425) for its arm, and our BERT4Rec (0.1611) matches [4]'s 0.161 to the digits printed.
+- On MovieLens-1M our SASRec-CE (0.1913) and gSASRec (0.1836) are above every published value for those arms; so is our SASRec-BCE (0.1425) for its arm. Our BERT4Rec's mean (0.1611) equals [4]'s 0.161, but nine of its ten runs score 0.1632 to 0.1695 and seed 2 scores 0.1138.
 - On Steam, against [4], the source of G2, our gSASRec (0.0730) is 0.7% below its 0.0735 and our BERT4Rec (0.0718) 3.7% below its 0.0746, so the G2 reversal comes from the BERT4Rec arm. Against [5], the source of G3, our SASRec-CE (0.0739) is 15.3% above its 0.0641 and our BERT4Rec 8.5% above its 0.0662, so the G3 reversal comes mostly from SASRec-CE. These are context rows: the catalogues differ by 9%.
 
 ## 7. Robustness
@@ -459,7 +459,10 @@ Made after the results above were seen, this check decides nothing. It covers se
 ## 9. Limits
 
 - **Steam BERT4Rec.** Its test NDCG@10 of 0.0718 lies between the values of [5] (0.0662) and [4] (0.0746). A BERT4Rec at [4]'s value would be above our SASRec-CE (0.0739) and gSASRec (0.0730), so both Steam reversals would change sign. In its tuning study 5 of the 15 trials that stopped were truncated, 5 of 20 trials in all (`results/volume-g2f1edjgjj/tuning_best.csv`): each ran 300 epochs without passing the start threshold (D066). The other Steam studies had 4 or 5 such trials each, and every Steam arm doubled the limits of its final runs, so truncation does not single out this arm; its position between the two published values does.
+- **Steam catalogue.** Our Steam has 11,961 items against 13,044 in [3], [4] and [5] (D022), so the Steam published gaps compare signs across differently filtered data.
 - **MovieLens-1M** has every directional and equivalence comparison underpowered, and its test targets were read for anchor checks (D032). A non-rejection there does not show the absence of an effect.
+- **MovieLens-1M gSASRec tuning.** 11 of its 13 stopped trials were truncated: 8 never passed the start threshold and 3 stopped at the epoch cap (D052), so its tuning explored fewer working configurations than the other arms'.
+- **One BERT4Rec run on MovieLens-1M.** Seed 2 set its best validation value at epoch 22 and scores 0.1138 on test data, against 0.1632 to 0.1695 for the other nine. It stays in by the registered rule (D053); without it H1b on MovieLens-1M would be supported and G1 confirmed.
 - **Three datasets.** MovieLens-20M was dropped (D070); H1a rests on MovieLens-1M alone.
 - **Seeds.** Five to ten seeds per arm; the bootstrap's seed resampling understates the variation between runs (D056).
 - **Time to target** is measured on one host type and mostly measures launch overhead on small configurations (D048). On Steam the repeat without flagged runs is not run (D068).
