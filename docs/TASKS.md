@@ -100,7 +100,7 @@ Before M3 tuning starts
 - [x] Embedding export from final runs: item and query vectors from the checkpoints of the 84 leave-one-out final runs of A1 to A4, each reproducing its training record (D084, `results/rq4/reproduction.csv`)
 - [x] faiss exact, HNSW and IVF indices with parameters fixed in advance (D084)
 - [x] Recall@10 against exact search, NDCG@10 change, latency (`results/rq4/`, `seqrec rq4 analyze`, REPORT section 8)
-- [ ] Silent-error review and whole-diff review
+- [x] Silent-error review and whole-diff review; fixes (D092)
 - [x] Large-catalogue part registered on Toys_and_Games (D085), its statistics checked (D086)
 - [ ] Large-catalogue part: training and RQ4 on Toys_and_Games: pilot done; tuning, final runs and RQ4 ended (D085)
 
