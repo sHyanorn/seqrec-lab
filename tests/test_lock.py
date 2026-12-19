@@ -18,10 +18,12 @@ def _has(wheels, platform_tag):
     return any(name.endswith(f"{platform_tag}.whl") for name in wheels)
 
 
-def test_lock_pins_both_linux_torch_builds():
-    """Linux resolves to the CPU or the CUDA build by extra; without both, a GPU host gets CPU."""
+def test_lock_pins_the_torch_build_of_each_platform():
+    """Linux resolves to the CPU or the CUDA build by extra; without both, a GPU host gets CPU.
+    Macs take PyPI's build, which exists for Apple silicon only."""
     wheels = _torch_wheels()
-    assert set(wheels) == {"2.15.0+cpu", "2.15.0+cu132"}
+    assert set(wheels) == {"2.15.0", "2.15.0+cpu", "2.15.0+cu132"}
+    assert _has(wheels["2.15.0"], "macosx_14_0_arm64")
     assert _has(wheels["2.15.0+cpu"], "manylinux_2_28_x86_64")
     assert _has(wheels["2.15.0+cu132"], "manylinux_2_28_x86_64")
     assert _has(wheels["2.15.0+cu132"], "win_amd64")

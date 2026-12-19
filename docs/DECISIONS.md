@@ -31,6 +31,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
   - all outputs and gradients match the fp32 math backend within tolerance;
   - the default dispatch picks memory-efficient attention whenever a padding mask is present.
 - Amendment 2026-11-10: on Linux the lock file carries two mutually exclusive extras, `cpu` (development) and `cu132` (GPU runs, D045); a Linux sync without an extra installs no torch, so a GPU run cannot fall back to a CPU build unnoticed (`tests/test_lock.py`). `triton-windows` is not used on Linux.
+- Amendment 2026-12-19: the lock also resolves for macOS 15 or later on Apple silicon, with torch 2.15.0 from PyPI (CPU and MPS), so a reader on a Mac can install the project and check the published numbers; `uv sync` failed there before. Intel Macs are left out because PyTorch no longer publishes wheels for them, and macOS 14 because faiss-cpu 1.16.1 has Mac wheels for 15 and later only. The Linux and Windows resolutions are unchanged. CI's `macos` job syncs on `macos-15` and runs `seqrec report --check`. No run of the study uses a Mac.
 
 ## D004 Own implementation of models, losses and evaluation
 

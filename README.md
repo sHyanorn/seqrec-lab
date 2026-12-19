@@ -61,10 +61,10 @@ GPU runs happen on a rented machine through the manual `batch` workflow (D045, D
 
 ## Run it
 
-Requires [uv](https://docs.astral.sh/uv/). Linux locks two torch builds, so the sync names one; Windows has only the CUDA build:
+Requires [uv](https://docs.astral.sh/uv/). Linux locks two torch builds, so the sync names one; Windows has only the CUDA build, and macOS the CPU and MPS build from PyPI:
 
 ```
-uv sync --locked                  # Windows
+uv sync --locked                  # Windows, or macOS 15 or later on Apple silicon (PyTorch has no wheels for Intel Macs)
 uv sync --locked --extra cu132    # Linux with an NVIDIA GPU
 uv sync --locked --extra cpu      # Linux without a GPU; CI adds --group crosscheck
 uv run --no-sync pytest -q        # tests
