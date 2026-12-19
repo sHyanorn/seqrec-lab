@@ -1,12 +1,14 @@
 """`seqrec report`: generated blocks, figure data and figures (D082)."""
 
 import hashlib
+import math
+import re
 import shutil
 from pathlib import Path
 
 import pytest
 
-from seqrec.analysis import report
+from seqrec.analysis import families, report
 from seqrec.cli import main as cli_main
 
 REPO = Path(__file__).resolve().parents[1]
@@ -18,7 +20,7 @@ APPROVED_TABLE = "17a162e1af7d711066a7d9ea4817501706174c53003379ba2f12d68adaa4de
 @pytest.fixture
 def copy(tmp_path):
     """The files `seqrec report` reads and writes, copied from the repository."""
-    for name in ("README.md", "docs/REPORT.md"):
+    for name in ("README.md", "docs/REPORT.md", "docs/RESULTS.md"):
         if (REPO / name).exists():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / name, tmp_path / name)
@@ -34,6 +36,97 @@ def test_the_committed_blocks_and_figure_data_follow_from_the_committed_results(
 def test_the_readme_table_is_the_approved_one():
     table = report.results_table(report.Results(REPO))
     assert hashlib.sha256(table.encode()).hexdigest() == APPROVED_TABLE
+
+
+TYPED = ("README.md", "docs/REPORT.md", "docs/RESULTS.md")
+PERCENT = r"[+\-−]?\d+(?:\.\d+)?%"
+GROUP = re.compile(rf"{PERCENT} \({PERCENT} to {PERCENT}\)")
+
+
+def typed_errors(root: Path) -> list[str]:
+    """The typed numbers of the README, the report and RESULTS that the committed results do
+    not give (D095). Every "X% (Y% to Z%)" group must be a row of `tests.csv` or of a bootstrap
+    table, and the headline sentences must give the span and the Steam values of the results
+    table rows they summarise, and [4]'s gap on Steam."""
+    analysis = root / "results" / "analysis"
+    rows = [
+        *report.read(analysis / "tests.csv"),
+        *(x for f in sorted(analysis.glob("bootstrap-*.csv")) for x in report.read(f)),
+    ]
+    known = {report.interval(x) for x in rows if x["low"]}  # times to target have no interval
+    r = report.Results(root)
+    A1, A2, A4, A5 = families.A1, families.A2, families.A4, families.A5
+
+    def row(a: str, b: str) -> list[float]:  # a row of the results table, as log differences
+        return [float(r.test("primary", "F1", d, a, b)["estimate"]) for d in report.STUDIED]
+
+    def size(x: float) -> str:
+        return report.relative(x).lstrip("+-")
+
+    def span(a: str, b: str) -> str:
+        low, *_, high = sorted(row(a, b), key=abs)
+        return f"{size(low)} to {size(high)}"
+
+    def gap(x: float) -> str:
+        return f"{size(x)} {'above' if x > 0 else 'below'}"
+
+    steam = report.STUDIED.index("steam")
+    published = {p["arm"]: float(p["published"]) for p in report.read(r.published)
+                 if (p["source"], p["dataset"]) == ("[4]", "steam")}  # fmt: skip
+    steam_sentences = [
+        f"SASRec-CE scores {gap(row(A2, A5)[steam])} BERT4Rec",
+        f"gSASRec scores {gap(row(A4, A5)[steam])} BERT4Rec",
+        f"has it {gap(math.log(published[A4] / published[A5]))}",
+    ]
+    ce, bert = ([size(x) for x in row(a, b)] for a, b in ((A2, A1), (A2, A5)))
+    headlines = {
+        "README.md": [
+            f"beats BCE with one negative by {span(A2, A1)}",
+            f"{span(A2, A5)} above BERT4Rec",
+            *steam_sentences,
+        ],
+        "docs/REPORT.md": [
+            f"above SASRec-BCE by {span(A2, A1)} and above BERT4Rec by {span(A2, A5)}, and "
+            f"gSASRec is {span(A4, A2)} below it",
+            *steam_sentences,
+        ],
+        "docs/RESULTS.md": [
+            f"by {ce[0]} on MovieLens-1M, {ce[1]} on Video_Games and {ce[2]} on Steam",
+            f"above BERT4Rec by {bert[0]}, {bert[1]} and {bert[2]}",
+            f"the observed difference is {report.relative(row(A2, A5)[steam])}",
+            f"(gSASRec against BERT4Rec, {report.relative(row(A4, A5)[steam])})",
+            "(" + ", ".join(report.relative(x) for x in row(A4, A2)) + ")",
+        ],
+    }
+    errors = []
+    for name in TYPED:
+        text = (root / name).read_text(encoding="utf-8")
+        errors += [f"{name}: {g} is in no row" for g in GROUP.findall(text) if g not in known]
+        errors += [f"{name}: no '{h}'" for h in headlines[name] if h not in text]
+    return errors
+
+
+def test_the_typed_numbers_follow_from_the_committed_results():
+    assert typed_errors(REPO) == []
+
+
+@pytest.mark.parametrize(
+    "name, typed, edited",
+    [
+        ("README.md", "by 26.5% to 39.7%", "by 26.5% to 37.9%"),
+        ("README.md", "2.9% to 22.8% above", "2.9% to 28.2% above"),
+        ("README.md", "gSASRec scores 1.5% above", "gSASRec scores 1.9% above"),
+        ("docs/REPORT.md", "gSASRec is 1.3% to 8.0% below", "gSASRec is 1.3% to 8.1% below"),
+        ("docs/RESULTS.md", "(-4.1%, -8.0%, -1.3%)", "(-4.1%, -8.0%, -1.4%)"),
+        ("docs/RESULTS.md", "+13.8% (+11.5% to +16.2%) |", "+13.8% (+11.5% to +16.3%) |"),
+    ],
+)
+def test_an_edited_typed_number_fails(copy, name, typed, edited):
+    path = copy / name
+    text = path.read_text(encoding="utf-8")
+    assert text.count(typed) == 1
+    path.write_text(text.replace(typed, edited), encoding="utf-8")
+    assert len(typed_errors(copy)) == 1
 
 
 def test_an_edited_number_in_a_block_fails_the_check(copy, capsys):

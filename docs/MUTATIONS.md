@@ -203,3 +203,11 @@ Added with the tests of gradient clipping and of each arm's LayerNorm epsilon (D
 |---|---|---|
 | Epsilon of SASRec's last LayerNorm doubled | `tests/test_trainer.py::test_each_layer_norm_takes_the_epsilon_of_the_arms_source` | an epsilon of 2e-8 in A1 to A4, where 1e-8 is required |
 | Gradient clipping moved after Adam's step | `tests/test_trainer.py::test_adam_steps_on_gradients_clipped_to_norm_5` | a gradient norm of 82 to 61,964 at Adam's step in all seven neural arms, where 5 is required |
+
+Added with the check of the typed numbers (D095). Each break was made once in the repository; `tests/test_report.py::test_an_edited_typed_number_fails` keeps them as tests:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| A span of the README's results edited: 39.7% to 37.9%, 22.8% to 28.2% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the largest value of the results table row |
+| gSASRec's gap on Steam in the README edited, 1.5% to 1.9% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam value of `tests.csv` |
+| An end of an interval typed in RESULTS edited | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the rows of `tests.csv` and the bootstrap tables |
