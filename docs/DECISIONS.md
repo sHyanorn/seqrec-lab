@@ -1337,3 +1337,9 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-19. Status: accepted. No registered rule, test, family, threshold or committed result changes; every typed number checked matches.
 - Problem: `seqrec report --check` covers the generated blocks only. The README's headline results and most numbers of the report and of RESULTS are typed, so an edit of 39.7% to 37.9% in the README's first result passed every check.
 - Decision: `test_the_typed_numbers_follow_from_the_committed_results` requires every "X% (Y% to Z%)" group of the README, the report and RESULTS to be a row of `tests.csv` or of a bootstrap table. It also requires the headline sentences of the three documents to give the span and the Steam values of the results table rows they summarise, and [4]'s gap on Steam from `results/data/published_quality.csv`. `test_an_edited_typed_number_fails` keeps six edits that it catches, among them 39.7% to 37.9%, 22.8% to 28.2% and 1.5% to 1.9% in the README. Typed numbers outside these, such as the p-values of RESULTS, stay unchecked.
+
+## D096 The README's Steam sentence names its source
+
+- Date: 2026-12-19. Status: accepted. No registered rule, test, family, threshold or committed result changes.
+- Problem: "reversing the published order" read as the order of the literature, though it is [5]'s alone and comes mostly from our SASRec-CE scoring 15.3% above [5]'s value (REPORT section 6). "Both gaps are under the study's 2% smallest effect of interest" read as the two gaps just named, +2.9% and +1.5%, though it meant gSASRec's and [4]'s.
+- Decision: the sentence names [5], the gap sentence names gSASRec's and [4]'s gaps, and Limits says where the reversal comes from. The `temporal-readme` block of D090 no longer gives Kendall's τ, which stays in REPORT section 7 and in RESULTS, and the README's first screen drops decision numbers that its links or Limits already give.

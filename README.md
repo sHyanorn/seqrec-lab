@@ -6,10 +6,10 @@ Its methods were registered at commit 569676f, before any model code: equal tuni
 
 - **Full cross-entropy beats BCE with one negative by 26.5% to 39.7%** for SASRec (relative differences of mean log NDCG@10); registered minimum-effect tests find BCE worse by more than 2% on all three datasets.
 - **SASRec with full cross-entropy ranks above BERT4Rec and gSASRec in NDCG@10 on all three**, by registered directional tests, 2.9% to 22.8% above BERT4Rec. On MovieLens-1M these comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs.
-- **On Steam, SASRec-CE scores 2.9% above BERT4Rec, reversing the published order.** gSASRec scores 1.5% above BERT4Rec where [[4]](docs/SPEC.md#12-references) has it 1.5% below; both gaps are under the study's 2% smallest effect of interest. On MovieLens-1M, with the same labels, the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed.
+- **On Steam, SASRec-CE scores 2.9% above BERT4Rec, reversing the order [[5]](docs/SPEC.md#12-references) reports.** gSASRec scores 1.5% above BERT4Rec where [[4]](docs/SPEC.md#12-references) has it 1.5% below; gSASRec's gap, like [4]'s, is under the study's 2% smallest effect of interest. On MovieLens-1M, with the same labels, the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed.
 
 <!-- BEGIN generated:temporal-readme -->
-On the temporal split, a secondary analysis, SASRec-CE and gSASRec against BERT4Rec on Steam are -1.7% (-4.6% to +1.2%) and -1.9% (-3.8% to +0.1%), so neither is separated from BERT4Rec. On that split, 1.2% of the test targets on MovieLens-1M, 48.2% on Video_Games and 13.3% on Steam are outside the vocabulary of the training period and count as misses. Kendall's τ between the leave-one-out and temporal rankings of the five neural arms is 0.60 on MovieLens-1M, 0.80 on Video_Games and 0.40 on Steam ([report](docs/REPORT.md#7-robustness)).
+On the temporal split, a secondary analysis, SASRec-CE and gSASRec against BERT4Rec on Steam are -1.7% (-4.6% to +1.2%) and -1.9% (-3.8% to +0.1%), so neither is separated from BERT4Rec. On that split, 1.2% of the test targets on MovieLens-1M, 48.2% on Video_Games and 13.3% on Steam are outside the vocabulary of the training period and count as misses ([report](docs/REPORT.md#7-robustness)).
 <!-- END generated:temporal-readme -->
 
 ```mermaid
@@ -28,7 +28,7 @@ Write-up: [Paper, PDF, not peer-reviewed](paper/training-objectives.pdf) ([detai
 
 ## Results
 
-Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); the [report](docs/REPORT.md) adds figures, the published values and the limits. Every row but the first is the leave-one-out analysis. Differences are in mean log NDCG@10, shown as relative differences with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is a 2% relative difference.
+Confirmatory results, from [docs/RESULTS.md](docs/RESULTS.md); the [report](docs/REPORT.md) adds figures, the published values and the limits. Every row but the first is the leave-one-out analysis. Differences are in mean log NDCG@10, shown as relative differences with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is a 2% relative difference.
 
 <!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
@@ -47,10 +47,10 @@ Confirmatory results of milestone M3, from [docs/RESULTS.md](docs/RESULTS.md); t
 - On MovieLens-1M the published gap of BERT4Rec over SASRec-BCE is inconclusive: neither its directional nor its equivalence test is rejected.
 - On Steam the published gap of BERT4Rec over SASRec-BCE is confirmed.
 - H2a is decided on one kind of host, a Ryzen 9 7950X with 14 CPUs.
-- Holm's correction keeps the registered family sizes, and the tests of the dropped MovieLens-20M count as not rejected (D070). This decides H1b and the gap of BERT4Rec over SASRec-BCE on MovieLens-1M.
+- Holm's correction keeps the registered family sizes, and the tests of the dropped MovieLens-20M count as not rejected. This decides H1b and the gap of BERT4Rec over SASRec-BCE on MovieLens-1M.
 
 <!-- BEGIN generated:rq4-readme -->
-**RQ4, exploratory** (D083, D084). On the item vectors of the 84 leave-one-out final runs of the SASRec-backbone arms, mean recall@10 at the primary points is 0.039 to 0.980 with HNSW and 0.731 to 0.979 with IVF-Flat. The hypothesis that it differs across objectives by more than 0.02 holds in all six readings, one per dataset and index, between tuned configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)). The lowest is gSASRec's on Steam; in a post hoc check, its five runs there reach 0.906 to 0.934 at the same HNSW point after the standard reduction of inner-product search to nearest-neighbour search ([report](docs/REPORT.md#post-hoc-check-of-gsasrecs-recall)).
+**RQ4, exploratory**. On the item vectors of the 84 leave-one-out final runs of the SASRec-backbone arms, mean recall@10 at the primary points is 0.039 to 0.980 with HNSW and 0.731 to 0.979 with IVF-Flat. The hypothesis that it differs across objectives by more than 0.02 holds in all six readings, one per dataset and index, between tuned configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)). The lowest is gSASRec's on Steam; in a post hoc check, its five runs there reach 0.906 to 0.934 at the same HNSW point after the standard reduction of inner-product search to nearest-neighbour search ([report](docs/REPORT.md#post-hoc-check-of-gsasrecs-recall)).
 <!-- END generated:rq4-readme -->
 
 ## How it works
@@ -100,6 +100,7 @@ uv run seqrec budget results/volume-g2f1edjgjj/m2-pilot.csv   # GPU-hour project
 - MovieLens-20M was dropped for cost before any tuning trial or final run on it (D070): RQ1 and RQ2 rest on three datasets, and H1a on MovieLens-1M alone.
 - Before the final runs, the anchor reads of METHODS 11.5 read the MovieLens-1M test targets twice for each of SASRec-CE, SASRec-BCE, BERT4Rec and gSASRec (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated; a BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there, as published ([report](docs/REPORT.md#9-limits)).
+- The Steam reversal of [5]'s order comes mostly from SASRec-CE, which scores 15.3% above [5]'s value on a catalogue that differs from [5]'s by 9% ([report](docs/REPORT.md#6-published-figures)).
 - Resampling seeds with replacement, with five to ten seeds per arm, understates the variation between runs (D056).
 - On small configurations, time to target mostly measures launch overhead (D048).
 - Peak memory and step time of plain against chunked cross-entropy are not reported (D094).

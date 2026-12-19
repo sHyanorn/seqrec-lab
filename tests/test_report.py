@@ -148,7 +148,6 @@ def test_an_edited_number_in_a_block_fails_the_check(copy, capsys):
         ("1.2% of the test targets on MovieLens-1M", "1.3% of the test targets on MovieLens-1M"),
         ("48.2% on Video_Games", "42.8% on Video_Games"),  # test targets outside the vocabulary
         ("13.3% on Steam", "13.4% on Steam"),
-        ("0.40 on Steam", "0.60 on Steam"),  # Kendall's tau
         ("0.906 to 0.934", "0.906 to 0.943"),  # gSASRec on HNSW, post hoc
     ],
 )

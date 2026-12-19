@@ -22,7 +22,7 @@ from collections.abc import Callable
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-from seqrec.analysis import confirm, families
+from seqrec.analysis import families
 from seqrec.data.registry import FIRST_VOLUME_EXPORTS
 from seqrec.data.stats import _check_aggregate as check_aggregate
 from seqrec.runner.final_plan import H2A_ARMS, H2A_SEEDS
@@ -519,7 +519,7 @@ def rq4_readme(r: Results) -> str:
     post_hoc = [x[f"hnsw{ef}_l2_reduction"] for x in r.rq4_indep
                 if (x["arm"], x["dataset"]) == (low["arm"], low["dataset"])]  # fmt: skip
     return (
-        f"**RQ4, exploratory** (D083, D084). On the item vectors of the {n} leave-one-out final "
+        f"**RQ4, exploratory**. On the item vectors of the {n} leave-one-out final "
         "runs of the SASRec-backbone arms, mean recall@10 at the primary points is "
         f"{recall('hnsw')} with HNSW and {recall('ivf')} with IVF-Flat. The hypothesis that it "
         f"differs across objectives by more than 0.02 holds in {count} "
@@ -537,8 +537,8 @@ TEMPORAL_FOCUS = "steam"  # where the README's leave-one-out results reverse pub
 
 def temporal_readme(r: Results) -> str:
     """The temporal split beside the README's leave-one-out results (METHODS 7.4, D090): the
-    comparisons with BERT4Rec where those results reverse published gaps, each dataset's share
-    of test targets outside the vocabulary, and Kendall's tau as `seqrec analyze` prints it."""
+    comparisons with BERT4Rec where those results reverse published gaps and each dataset's
+    share of test targets outside the vocabulary."""
     d = TEMPORAL_FOCUS
     ce, g = (r.test("temporal split", "F1", d, a, families.A5) for a in (families.A2, families.A4))
     oov = {x["dataset"]: float(x["test_oov_target_share"]) for x in r.stats if x["split"] == "gts"}
@@ -550,14 +550,11 @@ def temporal_readme(r: Results) -> str:
         if above
         else "neither is separated from BERT4Rec"
     )  # the directional tests' status
-    tau = [f"{confirm.rank_agreement(r.batches[x], x):.2f} on {DATASET_NAMES[x]}" for x in STUDIED]
     return (
         "On the temporal split, a secondary analysis, SASRec-CE and gSASRec against BERT4Rec on "
         f"{DATASET_NAMES[d]} are {interval(ce)} and {interval(g)}, so {verdict}. On that split, "
         f"{listing([f'{s} on {DATASET_NAMES[x]}' for s, x in zip(shares, STUDIED, strict=True)])} "
-        "are outside the vocabulary of the training period and count as misses. Kendall's τ "
-        "between the leave-one-out and temporal rankings of the "
-        f"{NUMBER_WORDS[len(NEURAL)]} neural arms is {listing(tau)} "
+        "are outside the vocabulary of the training period and count as misses "
         "([report](docs/REPORT.md#7-robustness)).\n"
     )
 
