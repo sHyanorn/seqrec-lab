@@ -1323,3 +1323,9 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
   - Repeated code stays, among it the row-owner array, the fingerprint check, the CSV readers, the A1 to A4 tuple and the SESOI. So do `results_are_aggregate`, used only by tests, and the branches that only run directories written by earlier code reach.
   - `test_pod_bootstrap` links host tools found by `shutil.which`, so a wrapper first on `PATH` makes it fail; it passes in CI.
   - The README sentences that rank SASRec-CE above BERT4Rec and gSASRec on all three datasets and that RQ4's hypothesis holds in all six readings stay: their tests are the registered ones, and the report states their limits.
+
+## D094 RQ3 not run
+
+- Date: 2026-12-18. Status: accepted by the owner. Made after every result of RQ1, RQ2 and RQ4's first part and before any RQ3 measurement. No registered rule, test, family or threshold changes; registered parts are left unrun.
+- Decision: RQ3's timing sessions and the strict-fp32 quality runs of H3c are not run, so H3a, H3b and H3c (METHODS 9, family F3) are untested. With them, METHODS 8's comparison of peak memory and step time between plain and chunked cross-entropy is not made, since METHODS 9.4 times it with RQ3's protocol. The harness and its decisions D071 to D079 stay committed.
+- Reason: the timing sessions were projected at about 14.3 USD, and the largest of the three studied catalogues has 25,612 items (Video_Games, `results/data/stats.csv`); their result would change no choice between the arms studied.

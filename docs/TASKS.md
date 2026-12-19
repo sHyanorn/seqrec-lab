@@ -89,11 +89,11 @@ Before M3 tuning starts
 
 ## M4 RQ3 efficiency (10 h / 15 h / 1 h)
 
-- [ ] Benchmark harness: backends, mask forms, precisions, lengths, catalogue sizes, `torch.compile`
-- [ ] Component timing with CUDA events and profiler attention share
-- [ ] Controlled sessions per METHODS 9, D045 and the timing protocol of D046 (2 to 3 sessions on the rented machine, each within one Pod)
-- [ ] bf16 vs fp32 quality runs for H3c
-- [ ] Export results
+- [ ] Benchmark harness: backends, mask forms, precisions, lengths, catalogue sizes, `torch.compile`: code committed (D071 to D079); ended before any session (D094)
+- [ ] Component timing with CUDA events and profiler attention share: code committed; ended before any session (D094)
+- [ ] Controlled sessions per METHODS 9, D045 and the timing protocol of D046 (2 to 3 sessions on the rented machine, each within one Pod): ended (D094)
+- [ ] bf16 vs fp32 quality runs for H3c: ended (D094)
+- [ ] Export results: ended (D094)
 
 ## M5 RQ4 retrieval, conditional (8 h / 15 h / 15 min)
 
@@ -106,7 +106,7 @@ Before M3 tuning starts
 
 ## M6 Analysis and report (12 h / 0 h / 0)
 
-- [x] Statistical analysis exactly as in METHODS 7 to 10; deviations listed (REPORT section 3). RQ3 was not run
+- [x] Statistical analysis exactly as in METHODS 7 to 10; deviations listed (REPORT section 3). RQ3 was not run (D094)
 - [ ] Figures and tables: RQ1 and RQ2 done (`results/report/`, D082); RQ4's first part done (REPORT section 8)
 - [ ] `docs/REPORT.md` and README: RQ1 and RQ2 done (D082); RQ4's first part done
 - [ ] Checkpoints of the M3 final runs as the release `checkpoints-v1` (D091): the list, `scripts/checkpoints.py` and the recompute test committed; the release is still to be made

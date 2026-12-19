@@ -512,4 +512,4 @@ Step k of a family of registered size m (24 for F1, 12 for F1-ME, 8 for F2) comp
 - Resampling seeds with replacement, with five to ten seeds per arm (ten, six and five here), understates the variation between runs (METHODS 7.6, D056).
 - Time to target mostly measures launch overhead on small configurations (note 4). Conclusions about time hold for this kind of host, a Ryzen 9 7950X with 14 CPUs (METHODS 9.4).
 - The temporal split and the HR@10 repeats support no confirmatory claim and disagree with the primary analysis in places: one of eight HR@10 statuses on MovieLens-1M and two on Steam differ, and on Steam BERT4Rec is first on the temporal split.
-- Peak memory and step time of plain against chunked cross-entropy (METHODS 8) are not reported yet.
+- Peak memory and step time of plain against chunked cross-entropy (METHODS 8) are not reported (D094).
