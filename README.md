@@ -74,6 +74,15 @@ uv run seqrec data prepare        # download, preprocess and summarise all four 
 
 The environment report goes to `results/env/`. Raw and processed data go to `data/` (not committed), and aggregate statistics to `results/data/`. Every raw file is checked against a pinned SHA-256. If Python cannot verify a server's certificate chain (seen with files.grouplens.org on Windows), the download retries with `curl`; failing that, the error message gives the manual download command. Save the file into `data/raw/<dataset>/` and rerun with `--datasets <dataset>`.
 
+The published numbers can be checked after the sync, on a CPU and without the datasets:
+
+```
+uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
+uv run seqrec report --check
+```
+
+`analyze` rebuilds the tests and summaries in `results/analysis/` from the committed per-run CSVs; an empty `git status` afterwards shows that the committed ones come from those runs. `report --check` exits with status 1 if a table or figure data file of this README or the [report](docs/REPORT.md) differs from what those summaries give. Each takes under ten seconds on a laptop CPU.
+
 ```
 uv run seqrec run configs/plans/<plan>.toml    # train; resumable, finished runs are skipped
 uv run seqrec test configs/plans/<plan>.toml   # read test data once per run, after all are trained
