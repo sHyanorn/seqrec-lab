@@ -208,6 +208,23 @@ def test_the_clock_that_flags_a_run_needs_the_tuning_and_final_runs_of_each_data
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize("value", ["nan", "0", ""])
+def test_a_run_without_a_usable_score_is_named(tmp_path, value):
+    """A tested final run whose metric is not a number above 0 stops the analysis with its
+    run_id, the column and the value, before any table is written."""
+    runs = REPO / "results" / "volume-g2f1edjgjj"
+    with (runs / "m3-final-ml-1m.csv").open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    bad = next(r for r in rows if r["status"] == "tested")
+    bad["test_ndcg@10"] = value
+    final = tmp_path / "m3-final-ml-1m.csv"
+    write_csv(final, rows)
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match=rf"^{bad['run_id']}: test_ndcg@10 is '{value}'"):
+        confirm.report([runs / "m3-tune-ml-1m.csv", final], out)
+    assert not out.exists()
+
+
 def test_every_holm_correction_takes_the_whole_registered_family(tmp_path, monkeypatch):
     """D068, D070: on the committed runs each of the 15 Holm corrections gets every registered
     comparison of its family, none of them missing. Those of MovieLens-20M, and in the timing

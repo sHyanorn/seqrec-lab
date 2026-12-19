@@ -73,6 +73,23 @@ def read_runs(paths: Iterable[Path]) -> list[dict]:
     return rows
 
 
+def check_scores(rows: list[dict]) -> None:
+    """Every metric of a tested run is a number above 0 and at most 1, so its log is one."""
+    for r in rows:
+        if r["status"] != "tested" or r["tag"]:
+            continue
+        for column in METRICS:
+            try:
+                usable = 0 < float(r[column]) <= 1
+            except ValueError:
+                usable = False
+            if not usable:
+                raise ValueError(
+                    f"{r['run_id']}: {column} is '{r[column]}', where a number above 0 and at "
+                    "most 1 is needed"
+                )
+
+
 def quality(rows: list[dict], split: str, metric: str) -> dict[tuple, list[float]]:
     """y = log of the test metric (METHODS 7.1) of the tested runs, by (dataset, arm,
     shuffled), in seed order."""
@@ -430,7 +447,8 @@ def report(paths: Sequence[Path], out_dir: Path) -> str:
     phases in the files enter only the median SM clock that flags a run, so the files must
     hold the tuning runs of every dataset whose final runs they hold, and no other. Runs of
     RQ4's large catalogue enter neither, so their files stop the analysis (D085), and so do
-    runs of the RQ5 arms (D087)."""
+    runs of the RQ5 arms (D087). A tested final run without a usable metric stops it with the
+    run's id, the column and the value."""
     every = read_runs(paths)
     if extension := sorted({r["dataset"] for r in every} & set(EXTENSION)):
         raise ValueError(
@@ -454,6 +472,7 @@ def report(paths: Sequence[Path], out_dir: Path) -> str:
     clocks = [float(r["sm_mhz_median"]) for r in every if r["sm_mhz_median"]]
     clock = statistics.median(clocks) if clocks else None
     rows = [r for r in every if r["phase"] == "final"]
+    check_scores(rows)
     datasets = sorted({r["dataset"] for r in rows})
     estimates = {d: sigma_of(rows, "", d, seeds=H2A_SEEDS) for d in datasets}
     sigma = {d: s for d, (s, _) in estimates.items()}
