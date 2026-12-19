@@ -19,7 +19,6 @@ from seqrec.rq3.workload import BACKENDS, FUSED, MODELS, Cell, ce_form
 
 SIZES = (3_416, 13_047, 18_345, 25_600, 100_000)  # METHODS 9.1
 LENGTHS = (50, 100, 200, 400, 800)
-DIMS = (64, 128)
 SWEEP_LENGTHS = (50, 200, 800)  # shortest, H3 length, longest
 BASE = Cell()  # the H3b workload at N = 25,600: bf16, default backend, padding mask
 HEADER = "# Written by `seqrec rq3 grid` from seqrec/rq3/grid.py; do not edit (D079).\n"

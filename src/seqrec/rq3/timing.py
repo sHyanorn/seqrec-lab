@@ -7,7 +7,6 @@ read the end of a block that has already finished.
 
 from __future__ import annotations
 
-import statistics
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -238,7 +237,3 @@ def profile_attention(step: Callable[[], object], steps: int, device: torch.devi
         "kernel_s_per_step": total / steps,
         "attention_share": attention / total if total > 0 else None,
     }
-
-
-def median_or_none(values: list[float]) -> float | None:
-    return statistics.median(values) if values else None

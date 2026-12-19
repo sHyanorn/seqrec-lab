@@ -24,16 +24,15 @@ def _ce_sum(h, w, bias, y):
     return F.cross_entropy(_wide(logits), y, reduction="sum")
 
 
-def full_ce(h, w, y, bias=None, n_items: int | None = None, chunk: int = 0) -> torch.Tensor:
+def full_ce(h, w, y, bias=None, *, n_items: int, chunk: int = 0) -> torch.Tensor:
     """Softmax cross-entropy over items 1..N (padding and mask ids excluded).
 
     With `chunk` > 0, positions are processed in slices whose logits are recomputed in the
     backward pass, so at most `chunk` x N logits exist at once; loss and gradients are
     unchanged.
     """
-    n = n_items if n_items is not None else w.shape[0] - 1
-    w_items = w[1 : n + 1]
-    b_items = bias[1 : n + 1] if bias is not None else None
+    w_items = w[1 : n_items + 1]
+    b_items = bias[1 : n_items + 1] if bias is not None else None
     target = y - 1
     if chunk <= 0:
         return _ce_sum(h, w_items, b_items, target) / len(y)

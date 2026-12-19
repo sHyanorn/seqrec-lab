@@ -255,7 +255,7 @@ class Workload:
                 tick("proxy")
             elif self.cell.loss == "chunked":
                 w, bias = self._table()
-                loss = losses.full_ce(h, w, y, bias, self.cell.n_items, chunk=CE_CHUNK)
+                loss = losses.full_ce(h, w, y, bias, n_items=self.cell.n_items, chunk=CE_CHUNK)
                 tick("scoring+loss")
             else:
                 w, bias = self._table()
