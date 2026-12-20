@@ -227,3 +227,6 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | The Video_Games p of H2a in the report written as p = 0 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | p's first nonzero digit must be among the digits shown |
 | A MovieLens-1M p in RESULTS written as p = 0.0 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the same |
 | The fraction of p = 1/252 = 0.0040 in RESULTS edited to 1/126 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of each row the sentence names |
+| The one gSASRec time to target on MovieLens-1M in RESULTS edited, 63.5 s to 36.5 s | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `times.csv` |
+| The fastest SASRec-CE time on Steam in RESULTS edited, 54.6 s to 45.6 s | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `times.csv` |
+| A duration in minutes added to the report | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the sweep of durations in seconds and minutes |

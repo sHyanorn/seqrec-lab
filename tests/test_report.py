@@ -45,7 +45,9 @@ GROUP = re.compile(rf"{PERCENT} \({PERCENT} to {PERCENT}\)")
 # sentence that `typed_errors` builds from the committed results.
 DECIMAL = re.compile(r"(?<![\d.])\d+\.\d{4}(?!\d)")
 ABOVE_OR_BELOW = re.compile(r"\d+(?:\.\d+)?% (?:above|below)")
-SECONDS = re.compile(r"(?<![\d.])\d+(?:\.\d+)? s\b")
+# A duration, which in all three documents must lie in such a sentence too; code is left out.
+DURATION = re.compile(r"(?<![\d.])\d+(?:\.\d+)? (?:s|min|minutes)\b")
+CODE = re.compile(r"^```.*?^```", re.M | re.S)
 # Every "p = X" of the three documents outside the generated blocks, in order: the words its
 # sentence must hold before it, which name the comparison, and the rows of `tests.csv` it gives,
 # (variant, family, dataset, A, B). "p = 1" is the value of a test that is not run (D070) and
@@ -283,11 +285,18 @@ def typed_errors(root: Path) -> list[str]:
     never = (f"{sum(n - k for k, n in others)} of the {sum(n for _, n in others)} runs of the "
              "other arms never reach")  # fmt: skip
 
+    def finite(d: str, a: str) -> list[str]:  # an arm's times to target, the runs reaching it
+        times = sorted(float(t["time_to_target_s"]) for t in r.times
+                       if (t["dataset"], t["arm"]) == (d, a))  # fmt: skip
+        return [f"{x:.1f}" for x in times if math.isfinite(x)]
+
     def f6(d: str, b: str) -> dict:  # SASRec-CE's time to target against arm b (H2a)
         return r.test("primary", "F6", d, A2, b)
 
     vg_ss, st_ss, st_g = f6("video-games", A3), f6("steam", A3), f6("steam", A4)
     st_g2 = r.test("primary", "F2", "steam", A4, A2)
+    ml_hits = sum(len(finite("ml-1m", a)) for a in (A1, A3, A4))
+    st_ce = finite("steam", A2)
     k, n = reach("video-games", A3)
     tuning = {(x["dataset"], x["arm"]): x for x in
               report.read(root / "results" / "volume-g2f1edjgjj" / "tuning_best.csv")}  # fmt: skip
@@ -342,13 +351,19 @@ def typed_errors(root: Path) -> list[str]:
             f"for SASRec-CE, ratios of {float(st_ss['estimate']):.2f} and "
             f"{float(st_g['estimate']):.2f}",
             f"The gBCE p-value, {float(st_g2['p']):.4f}, is below 0.05",
+            f"{words[ml_hits].capitalize()} run reaches it, a gSASRec run at "
+            f"{finite('ml-1m', A4)[0]} s against {finite('ml-1m', A2)[0]} to "
+            f"{finite('ml-1m', A2)[-1]} s for SASRec-CE",
+            f"all {words[len(st_ce)]} SASRec-CE times, {st_ce[0]} s to {st_ce[-1]} s, are below "
+            f"all {words[len(finite('steam', A3))]} of SASRec-SS ({finite('steam', A3)[0]} s to "
+            f"{finite('steam', A3)[-1]} s) and of gSASRec ({finite('steam', A4)[0]} s to "
+            f"{finite('steam', A4)[-1]} s)",
         ],
     }
     for d in report.STUDIED:  # the tables of times to target in RESULTS
         for a in (A2, A1, A3, A4):
-            times = sorted(float(t["time_to_target_s"]) for t in r.times
-                           if (t["dataset"], t["arm"]) == (d, a))  # fmt: skip
-            hits = [f"{x:.1f}" for x in times if math.isfinite(x)]
+            times = [t for t in r.times if (t["dataset"], t["arm"]) == (d, a)]
+            hits = finite(d, a)
             median = f6(d, A1)["median_a"] if a == A2 else f6(d, a)["median_b"]
             traced["docs/RESULTS.md"].append(
                 f"| {report.ARM_NAMES[a]} | {len(hits)} of {len(times)} | "
@@ -384,12 +399,11 @@ def typed_errors(root: Path) -> list[str]:
                     errors.append(f"{name}: p {bound} {fraction or p} is not the p of {key}")
             errors += [f"{name}: p = {p} follows '{before}', which does not name '{w}'"
                        for w in words if w not in before]  # fmt: skip
-        if name == "docs/RESULTS.md":
-            continue
         for sentence in [*headlines[name], *traced[name]]:
             rest_of_text = rest_of_text.replace(sentence, "")
-        found = [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text),
-                 *SECONDS.findall(rest_of_text)]  # fmt: skip
+        found = DURATION.findall(CODE.sub("", rest_of_text))
+        if name != "docs/RESULTS.md":
+            found += [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text)]
         errors += [f"{name}: {n} follows from no committed result" for n in found]
     return errors
 
@@ -422,6 +436,17 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ),
         ("docs/RESULTS.md", "(SASRec-SS, p = 0.210)", "(SASRec-SS, p = 0.021)"),
         ("README.md", "5 of its 20 tuning trials", "3 of its 20 tuning trials"),
+        ("docs/RESULTS.md", "a gSASRec run at 63.5 s", "a gSASRec run at 36.5 s"),
+        (
+            "docs/RESULTS.md",
+            "all five SASRec-CE times, 54.6 s to 66.2 s",
+            "all five SASRec-CE times, 45.6 s to 66.2 s",
+        ),
+        (
+            "docs/REPORT.md",
+            "against 29.7 s, and the test",
+            "against 29.7 s, a median of 2.1 min over all runs, and the test",
+        ),
         (
             "docs/REPORT.md",
             "sampled softmax is not rejected (p = 0.21)",
