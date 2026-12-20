@@ -222,3 +222,5 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | The same row's status edited, not rejected to rejected | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the status of that row |
 | The gBCE p-value on Steam in RESULTS' prose edited, 0.0258 to 0.0285 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` |
 | A p of the Holm table edited, 0.02584 to 0.02854 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` |
+| The two comparisons named before the Steam HR@10 p-values in RESULTS swapped | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the words its sentence must name before each p |
+| BERT4Rec changed to gSASRec before the MovieLens-1M minimum-effect p in the report | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the words its sentence must name before the p |

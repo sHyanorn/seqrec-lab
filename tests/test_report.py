@@ -46,34 +46,53 @@ GROUP = re.compile(rf"{PERCENT} \({PERCENT} to {PERCENT}\)")
 DECIMAL = re.compile(r"(?<![\d.])\d+\.\d{4}(?!\d)")
 ABOVE_OR_BELOW = re.compile(r"\d+(?:\.\d+)?% (?:above|below)")
 SECONDS = re.compile(r"(?<![\d.])\d+(?:\.\d+)? s\b")
-# Every "p = X" of the three documents outside the generated blocks, in order, with the rows of
-# `tests.csv` it gives: (variant, family, dataset, A, B). "p = 1" is the value of a test that is
-# not run (D070) and has no row.
+# Every "p = X" of the three documents outside the generated blocks, in order: the words its
+# sentence must hold before it, which name the comparison, and the rows of `tests.csv` it gives,
+# (variant, family, dataset, A, B). "p = 1" is the value of a test that is not run (D070) and
+# has no row.
 P_VALUE = re.compile(r"p = (?:\d+/\d+ = )?([\d.]+(?:e[+-]\d+)?)(?: and ([\d.]+(?:e[+-]\d+)?))?")
 A1, A2, A3, A4, A5 = families.A1, families.A2, families.A3, families.A4, families.A5
 P_ROWS = {
     "README.md": [],
     "docs/REPORT.md": [
-        [("primary", "F6", "video-games", A2, A3)],
-        [("primary", "F1-ME", "ml-1m", A5, A1)],
-        [("primary", "F6", "video-games", A2, A3)],
+        (("Video_Games", "against sampled softmax"), [("primary", "F6", "video-games", A2, A3)]),
+        (
+            ("MovieLens-1M", "minimum-effect test of BERT4Rec against SASRec-BCE"),
+            [("primary", "F1-ME", "ml-1m", A5, A1)],
+        ),
+        (("Video_Games", "sampled-softmax"), [("primary", "F6", "video-games", A2, A3)]),
     ],
     "docs/RESULTS.md": [
-        [("primary", "F6", "video-games", A2, A3)],
-        [("primary", "F1", "ml-1m", A5, A1)],
-        [("primary", "F1-NI", "ml-1m", A2, A5)],
-        [("primary", "F1-ME", "ml-1m", A5, A1)],
-        [("primary", "F5", "ml-1m", A5, A1)],
-        [("primary", "F6", "ml-1m", A2, b) for b in (A1, A3, A4)],
-        [("HR@10", "F1", "ml-1m", A4, A5)],
-        [("primary", "F6", "video-games", A2, b) for b in (A1, A4)],
-        [("primary", "F6", "video-games", A2, A3)],
-        [("temporal split", "F1", "video-games", A4, A2)],
-        [("primary", "F1", "steam", A4, A5)],
-        [("primary", "F1", "steam", A2, A5)],
-        [("primary", "F6", "steam", A2, b) for b in (A1, A3, A4)],
-        [("HR@10", "F1", "steam", A4, A2)],
-        [("HR@10", "F1", "steam", A4, A5)],
+        (("Video_Games (SASRec-SS",), [("primary", "F6", "video-games", A2, A3)]),
+        (("BERT4Rec against SASRec-BCE",), [("primary", "F1", "ml-1m", A5, A1)]),
+        (
+            ("non-inferiority test of SASRec-CE against BERT4Rec",),
+            [("primary", "F1-NI", "ml-1m", A2, A5)],
+        ),
+        (("minimum-effect", "BERT4Rec's"), [("primary", "F1-ME", "ml-1m", A5, A1)]),
+        (("G1", "equivalence test (F5"), [("primary", "F5", "ml-1m", A5, A1)]),
+        (
+            ("SASRec-CE against SASRec-BCE, SASRec-SS and gSASRec",),
+            [("primary", "F6", "ml-1m", A2, b) for b in (A1, A3, A4)],
+        ),
+        (("gSASRec against BERT4Rec",), [("HR@10", "F1", "ml-1m", A4, A5)]),
+        (
+            ("SASRec-CE against SASRec-BCE and against gSASRec",),
+            [("primary", "F6", "video-games", A2, b) for b in (A1, A4)],
+        ),
+        (("against SASRec-SS",), [("primary", "F6", "video-games", A2, A3)]),
+        (
+            ("F1 comparison of gSASRec with SASRec-CE",),
+            [("temporal split", "F1", "video-games", A4, A2)],
+        ),
+        (("G2 and G3", "directional tests"), [("primary", "F1", "steam", A4, A5)]),
+        (("G2 and G3", "directional tests"), [("primary", "F1", "steam", A2, A5)]),
+        (
+            ("SASRec-CE against SASRec-BCE, SASRec-SS and gSASRec",),
+            [("primary", "F6", "steam", A2, b) for b in (A1, A3, A4)],
+        ),
+        (("In F1, gSASRec against SASRec-CE",), [("HR@10", "F1", "steam", A4, A2)]),
+        (("against BERT4Rec",), [("HR@10", "F1", "steam", A4, A5)]),
     ],
 }
 
@@ -334,12 +353,19 @@ def typed_errors(root: Path) -> list[str]:
         errors += [f"{name}: no '{h}'" for h in headlines[name] if h not in text]
         errors += [f"{name}: no '{t}'" for t in traced[name] if t not in text]
         rest_of_text = report.BLOCK.sub("", text)
-        typed = [p for m in P_VALUE.finditer(rest_of_text) for p in m.groups() if p and p != "1"]
+        typed, start = [], 0  # (p, the words before it in its sentence)
+        for m in P_VALUE.finditer(rest_of_text):
+            begin = max(rest_of_text.rfind(". ", 0, m.start()) + 2,
+                        rest_of_text.rfind("\n", 0, m.start()) + 1, start)  # fmt: skip
+            typed += [(p, rest_of_text[begin : m.start()]) for p in m.groups() if p and p != "1"]
+            start = m.end()
         if len(typed) != len(P_ROWS[name]):
             errors.append(f"{name}: {len(typed)} typed p-values, {len(P_ROWS[name])} expected")
-        for p, keys in zip(typed, P_ROWS[name], strict=False):
+        for (p, before), (words, keys) in zip(typed, P_ROWS[name], strict=False):
             errors += [f"{name}: p = {p} is not the p of {key}" for key in keys
                        if not typed_p(p, float(r.test(*key)["p"]))]  # fmt: skip
+            errors += [f"{name}: p = {p} follows '{before}', which does not name '{w}'"
+                       for w in words if w not in before]  # fmt: skip
         if name == "docs/RESULTS.md":
             continue
         for sentence in [*headlines[name], *traced[name]]:
@@ -378,6 +404,16 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ),
         ("docs/RESULTS.md", "(SASRec-SS, p = 0.210)", "(SASRec-SS, p = 0.021)"),
         ("README.md", "5 of its 20 tuning trials", "3 of its 20 tuning trials"),
+        (
+            "docs/RESULTS.md",
+            "gSASRec against SASRec-CE (p = 0.0181) and against BERT4Rec (p = 0.0139)",
+            "gSASRec against BERT4Rec (p = 0.0181) and against SASRec-CE (p = 0.0139)",
+        ),
+        (
+            "docs/REPORT.md",
+            "test of BERT4Rec against SASRec-BCE is not rejected (p = 0.0158",
+            "test of gSASRec against SASRec-BCE is not rejected (p = 0.0158",
+        ),
         (
             "docs/RESULTS.md",
             "| +12.4% (+3.1% to +22.6%) | 0.0134 | not rejected |",
