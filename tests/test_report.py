@@ -50,7 +50,9 @@ SECONDS = re.compile(r"(?<![\d.])\d+(?:\.\d+)? s\b")
 # sentence must hold before it, which name the comparison, and the rows of `tests.csv` it gives,
 # (variant, family, dataset, A, B). "p = 1" is the value of a test that is not run (D070) and
 # has no row.
-P_VALUE = re.compile(r"p = (?:\d+/\d+ = )?([\d.]+(?:e[+-]\d+)?)(?: and ([\d.]+(?:e[+-]\d+)?))?")
+P_VALUE = re.compile(
+    r"p ([=<]) (?:(\d+/\d+) = )?([\d.]+(?:e[+-]\d+)?)(?: and ([\d.]+(?:e[+-]\d+)?))?"
+)
 A1, A2, A3, A4, A5 = families.A1, families.A2, families.A3, families.A4, families.A5
 P_ROWS = {
     "README.md": [],
@@ -97,9 +99,15 @@ P_ROWS = {
 }
 
 
-def typed_p(typed: str, p: float) -> bool:
-    """Whether a typed p-value is `p` to the digits it shows, as 0.21, 0.0040 or 2.8e-04."""
-    return typed == (f"{p:.1e}" if "e" in typed else f"{p:.{len(typed.partition('.')[2])}f}")
+def typed_p(typed: str, p: float, bound: str = "=") -> bool:
+    """Whether a typed p-value is `p` to the digits it shows, as 0.21, 0.0040 or 2.8e-04, with
+    p's first nonzero digit among them; after "p <", whether it is above `p`."""
+    if bound == "<":
+        return p < float(typed)
+    if "e" in typed:
+        return typed == f"{p:.1e}"
+    decimals = len(typed.partition(".")[2])
+    return decimals >= -math.floor(math.log10(p)) and typed == f"{p:.{decimals}f}"
 
 
 def results_table_errors(root: Path, r: report.Results) -> list[str]:
@@ -353,17 +361,27 @@ def typed_errors(root: Path) -> list[str]:
         errors += [f"{name}: no '{h}'" for h in headlines[name] if h not in text]
         errors += [f"{name}: no '{t}'" for t in traced[name] if t not in text]
         rest_of_text = report.BLOCK.sub("", text)
-        typed, start = [], 0  # (p, the words before it in its sentence)
+        typed, start = [], 0  # (bound, fraction, p, the words before it in its sentence)
         for m in P_VALUE.finditer(rest_of_text):
             begin = max(rest_of_text.rfind(". ", 0, m.start()) + 2,
                         rest_of_text.rfind("\n", 0, m.start()) + 1, start)  # fmt: skip
-            typed += [(p, rest_of_text[begin : m.start()]) for p in m.groups() if p and p != "1"]
+            bound, fraction, *values = m.groups()
+            if (bound, fraction, values) == ("=", None, ["1", None]):
+                continue  # a test that is not run (D070)
+            typed += [(bound, fraction, p, rest_of_text[begin : m.start()]) for p in values if p]
             start = m.end()
         if len(typed) != len(P_ROWS[name]):
             errors.append(f"{name}: {len(typed)} typed p-values, {len(P_ROWS[name])} expected")
-        for (p, before), (words, keys) in zip(typed, P_ROWS[name], strict=False):
-            errors += [f"{name}: p = {p} is not the p of {key}" for key in keys
-                       if not typed_p(p, float(r.test(*key)["p"]))]  # fmt: skip
+        for (bound, fraction, p, before), (words, keys) in zip(typed, P_ROWS[name], strict=False):
+            for key in keys:
+                exact = float(r.test(*key)["p"])
+                num, _, den = (fraction or "").partition("/")
+                if (
+                    not typed_p(p, exact, bound)
+                    or fraction
+                    and not math.isclose(int(num) / int(den), exact)
+                ):
+                    errors.append(f"{name}: p {bound} {fraction or p} is not the p of {key}")
             errors += [f"{name}: p = {p} follows '{before}', which does not name '{w}'"
                        for w in words if w not in before]  # fmt: skip
         if name == "docs/RESULTS.md":
@@ -404,6 +422,23 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ),
         ("docs/RESULTS.md", "(SASRec-SS, p = 0.210)", "(SASRec-SS, p = 0.021)"),
         ("README.md", "5 of its 20 tuning trials", "3 of its 20 tuning trials"),
+        (
+            "docs/REPORT.md",
+            "sampled softmax is not rejected (p = 0.21)",
+            "sampled softmax is not rejected (p = 0)",
+        ),
+        (
+            "docs/RESULTS.md",
+            "BERT4Rec against SASRec-BCE (p = 0.0134)",
+            "BERT4Rec against SASRec-BCE (p = 0.0)",
+        ),
+        (
+            "docs/RESULTS.md",
+            "p = 1/252 = 0.0040, the smallest attainable value, and are rejected at the strictest"
+            " Holm step (0.05/12). They rest",
+            "p = 1/126 = 0.0040, the smallest attainable value, and are rejected at the strictest"
+            " Holm step (0.05/12). They rest",
+        ),
         (
             "docs/RESULTS.md",
             "gSASRec against SASRec-CE (p = 0.0181) and against BERT4Rec (p = 0.0139)",

@@ -224,3 +224,6 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | A p of the Holm table edited, 0.02584 to 0.02854 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` |
 | The two comparisons named before the Steam HR@10 p-values in RESULTS swapped | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the words its sentence must name before each p |
 | BERT4Rec changed to gSASRec before the MovieLens-1M minimum-effect p in the report | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the words its sentence must name before the p |
+| The Video_Games p of H2a in the report written as p = 0 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | p's first nonzero digit must be among the digits shown |
+| A MovieLens-1M p in RESULTS written as p = 0.0 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the same |
+| The fraction of p = 1/252 = 0.0040 in RESULTS edited to 1/126 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of each row the sentence names |
