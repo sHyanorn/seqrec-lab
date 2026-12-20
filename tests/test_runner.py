@@ -807,7 +807,7 @@ def test_a_failure_is_recorded_when_the_git_commit_cannot_be_read(tmp_path, monk
     def unreadable():
         raise RuntimeError("cannot read the git commit")
 
-    monkeypatch.setattr(attempts, "git_commit", unreadable)
+    monkeypatch.setattr(run_mod, "git_commit", unreadable)
     with pytest.raises(ValueError, match="boom"):
         try:
             raise ValueError("boom")

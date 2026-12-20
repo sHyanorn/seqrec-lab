@@ -9,8 +9,6 @@ import argparse
 import sys
 from pathlib import Path
 
-import torch
-
 from seqrec.data.registry import (
     CORE_DATASETS,
     DATASETS,
@@ -275,6 +273,8 @@ def main(argv=None) -> int:
         prepare(args.datasets, args.data_dir, args.results_dir)
         return 0
     if args.command in ("run", "test", "tune"):
+        import torch
+
         from seqrec import models  # noqa: F401  registers the arms
         from seqrec.runner.batch import run_batch, test_batch, tune_batch
 
@@ -437,6 +437,7 @@ def _rq4(args) -> int:
         run_latency(args.save_dir, args.out_dir, args.rounds)
         return 0
     import faiss
+    import torch
 
     from seqrec.rq4.runs import measure_runs, verify_runs
 

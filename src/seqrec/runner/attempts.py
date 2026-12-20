@@ -15,10 +15,10 @@ import sys
 import traceback
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import torch
-
-from seqrec.runner.run import RunConflict, git_commit, release_device_memory
+if TYPE_CHECKING:
+    import torch
 
 TRAIN_ATTEMPTS = 2
 
@@ -54,6 +54,8 @@ def train_failures(run_dir: Path) -> int:
 
 def record_failure(run_dir: Path, step: str) -> None:
     """Record the exception being handled."""
+    from seqrec.runner.run import git_commit
+
     exc = sys.exception()
     message = str(exc).strip().splitlines()
     try:
@@ -77,6 +79,10 @@ def record_failure(run_dir: Path, step: str) -> None:
 
 def device_usable(device: torch.device) -> bool:
     """Free what the failed attempt held, then check that the device still runs a kernel."""
+    import torch
+
+    from seqrec.runner.run import release_device_memory
+
     try:
         release_device_memory(device)
         if device.type != "cuda":
@@ -90,6 +96,8 @@ def device_usable(device: torch.device) -> bool:
 
 def train_with_retry[T](train: Callable[[], T], run_dir: Path, device: torch.device, log) -> T:
     """Call `train`; after a failure, retry once (training resumes from its last checkpoint)."""
+    from seqrec.runner.run import RunConflict
+
     tried = 0
     while True:
         finished = (run_dir / "summary.json").exists()  # train() returns the summary

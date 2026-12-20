@@ -1357,3 +1357,9 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: the README's one test command ran the whole suite, about 7 minutes on CI's runner and over 30 on a busy 4-CPU machine, most of it in the known-answer tests and two RQ3 tests that train or time end to end.
 - Decision: those tests carry the `slow` marker, and `pytest -m "not slow"` runs the rest. CI runs the quick set first and logs its time, then the whole suite as before. Removing SASRec's causal mask still fails seven quick tests (`tests/test_sasrec.py`, `tests/test_golden.py`).
+
+## D099 The published numbers checked without torch
+
+- Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
+- Problem: `seqrec analyze` and `seqrec report --check` use no torch, but `cli.py` and `runner/attempts.py`, which `analyze` reaches through `runner/export.py`, imported it at load time, so checking the numbers needed a 1.2 GB environment where 416 MB would do.
+- Decision: both modules import torch only inside the functions that use it, and `runner/attempts.py` imports `runner/run.py` the same way. On Linux `uv sync --locked` without an extra is enough to check the numbers, and the CI job `no-torch` runs both commands in such an environment. `tests/test_package.py::test_analyze_and_report_check_run_without_torch` fails if either command imports torch again.

@@ -6,7 +6,7 @@ name: ci
 # README's `analyze` (D003). On Linux they must match the committed ones byte for byte. A second
 # job installs on a Mac with Apple silicon, where they match to about the last of 16 significant
 # digits, so there `report --check` is the check: it compares figure data numbers within a
-# relative 1e-12.
+# relative 1e-12. A third job runs both on Linux without torch, which they do not need (D099).
 on:
   push:
 
@@ -46,6 +46,30 @@ jobs:
         run: |
           uv run --no-sync seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
           git diff --exit-code
+
+  no-torch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv, the version the machine uses
+        shell: bash # with pipefail, so a failed download fails here
+        run: |
+          version=$(sed -n 's/^UV_VERSION=//p' scripts/cloud/pod_bootstrap.sh)
+          [ -n "$version" ]
+          curl -LsSf --retry 3 "https://astral.sh/uv/$version/install.sh" |
+            env UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Sync without torch
+        run: uv sync --locked
+      - name: Rebuild the analysis tables from the committed runs, byte for byte
+        run: |
+          uv run --no-sync seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
+          git diff --exit-code
+      - name: Check the published numbers
+        run: uv run --no-sync seqrec report --check
 
   macos:
     runs-on: macos-15
