@@ -109,6 +109,7 @@ def test_padding_masks_never_leave_a_query_without_keys():
     assert not torch.triu(mask[0, 0], diagonal=1).any()
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(sys.platform == "win32", reason="CPU inductor needs MSVC on Windows")
 def test_compile_probe_runs_in_child_process():
     result = check_env.probe_compile(CPU, check_env.QUICK)

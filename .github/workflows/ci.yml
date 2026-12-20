@@ -1,16 +1,15 @@
 name: ci
 
-# Tests and lint on every push, on a GitHub-hosted runner without a GPU. The tests build their
-# own synthetic data, so no prepared dataset is needed. The `crosscheck` group is installed,
-# so the cross-check against ranx runs (D090). Every job rebuilds the analysis tables with the
-# README's `analyze` (D003). On Linux they must match the committed ones byte for byte. The
-# `test` job runs the quick tests on Python 3.12, 3.13 and 3.14 and then, on 3.12 only, the slow
-# ones, so that each test runs once there (D098, D100).
-# The `no-torch` job checks the numbers without torch, which they do not need, and that the
-# commands that need torch say how to install it (D099). The
-# `macos` job installs on a Mac with Apple silicon, where the tables match to about the last of
-# 16 significant digits, so there `report --check` is the check: it compares figure data
-# numbers within a relative 1e-12.
+# Tests and lint on every push, on a GitHub-hosted runner without a GPU. The tests build their own
+# synthetic data, so no prepared dataset is needed. The `crosscheck` group is installed, so the
+# cross-check against ranx runs, with the slow tests (D090, D098). Every job rebuilds the analysis
+# tables with the README's `analyze` (D003). On Linux they must match the committed ones byte for
+# byte. The `test` job runs the quick tests on Python 3.12, 3.13 and 3.14 and then, on 3.12 only,
+# the slow ones, so that each test runs once there (D098, D100). The `no-torch` job checks the
+# numbers without torch, which they do not need, and that the commands that need torch say how to
+# install it (D099). The `macos` job installs on a Mac with Apple silicon, where the tables match
+# to about the last of 16 significant digits, so there `report --check` is the check: it compares
+# figure data numbers within a relative 1e-12.
 on:
   push:
 

@@ -450,7 +450,7 @@ def typed_errors(root: Path) -> list[str]:
             f"{bt['truncated']} of its {bt['trials']} tuning trials were truncated",
             f"on a catalogue {catalogue} than [5]'s",
             f"H2a is decided on one kind of host, a {cpu} with {cpus} CPUs",
-            f"all but the {slow_tests()} that train or time end to end",
+            f"all but the {slow_tests()} marked slow",
             f"MovieLens-1M only, a {sources['ml-1m']} download",
             f"the three datasets of the analysis: {sources['ml-1m']}, {sources['video-games']} "
             f"(Video_Games) and {sources['steam']} (Steam)",
@@ -682,7 +682,7 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "and 1.33 GB (Steam)", "and 1.03 GB (Steam)"),
         ("README.md", "a 5.9 MB download", "a 5.9 MB download of 1.2 GB"),
         ("README.md", "with 14 CPUs", "with 16 CPUs"),
-        ("README.md", "all but the 18 that", "all but the 12 that"),
+        ("README.md", "all but the 20 marked slow", "all but the 12 marked slow"),
         ("docs/RESULTS.md", "| 0.1913 (0.0024) |", "| 0.1931 (0.0024) |"),
         ("docs/RESULTS.md", "| 0.0739 | 0.1249 |", "| 0.0793 | 0.1249 |"),
         (

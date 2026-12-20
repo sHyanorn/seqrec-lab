@@ -67,7 +67,7 @@ Requires [uv](https://docs.astral.sh/uv/). It runs on Python 3.12, 3.13 and 3.14
 uv sync --locked                  # Windows, or macOS 15 or later on Apple silicon (PyTorch has no wheels for Intel Macs)
 uv sync --locked --extra cu132    # Linux with an NVIDIA GPU
 uv sync --locked --extra cpu      # Linux without a GPU; CI adds --group crosscheck
-uv run --no-sync pytest -q -m "not slow"   # quick tests: all but the 18 that train or time end to end, 3 to 4.5 minutes on CI's runner
+uv run --no-sync pytest -q -m "not slow"   # quick tests: all but the 20 marked slow, 2.5 to 4 minutes on CI's runner
 uv run --no-sync pytest -q        # all tests, about 7 minutes on CI's runner and over 30 on a busy 4-CPU machine
 uv run python scripts/check_env.py   # on the GPU machine; --quick runs tiny shapes, also on CPU
 uv run seqrec data prepare --datasets ml-1m   # MovieLens-1M only, a 5.9 MB download: try this first

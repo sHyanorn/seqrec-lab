@@ -241,7 +241,7 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | The Steam download in the README edited, 1.33 GB to 1.03 GB | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `sources.csv` |
 | A download size added to the README | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the sweep of sizes in MB and GB |
 | The host's CPUs in the README edited, 14 to 16 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the `host` column of the final batch files |
-| The slow tests in the README edited, 18 to 12 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the tests that `pytest -m slow` collects |
+| The slow tests in the README edited, 20 to 12 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the tests that `pytest -m slow` collects |
 | SASRec-CE's MovieLens-1M test NDCG@10 in RESULTS' quality table edited, 0.1913 to 0.1931 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the row of `arms.csv` (D095, amendment of 2026-12-20 on RESULTS' tables) |
 | Transition's temporal-split test NDCG@10 on MovieLens-1M in RESULTS edited, 0.0739 to 0.0793 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the row of `arms.csv` |
 | A row of RESULTS' quality tables removed | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | a row of `arms.csv` with no row in the tables |

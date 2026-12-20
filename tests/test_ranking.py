@@ -144,6 +144,7 @@ def test_batch_size_does_not_change_ranks(validation):
     assert np.array_equal(small.ranks, full.ranks)
 
 
+@pytest.mark.slow
 def test_cross_check_with_ranx():
     ranx = pytest.importorskip("ranx")
     rng = np.random.default_rng(2)
