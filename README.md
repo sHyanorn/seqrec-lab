@@ -61,7 +61,7 @@ GPU runs happen on a rented machine through the manual `batch` workflow (D045, D
 
 ## Run it
 
-Requires [uv](https://docs.astral.sh/uv/). It runs on Python 3.12, 3.13 and 3.14; uv picks 3.12, the version of the recorded runs, unless given `--python`. Linux locks two torch builds, so the sync names one; Windows has only the CUDA build, and macOS the CPU and MPS build from PyPI:
+Requires [uv](https://docs.astral.sh/uv/). It runs on Python 3.12, 3.13 and 3.14, which CI tests on Linux; uv picks 3.12, the version of the recorded runs, unless given `--python`. Linux locks two torch builds, so the sync names one; Windows has only the CUDA build, and macOS the CPU and MPS build from PyPI:
 
 ```
 uv sync --locked                  # Windows, or macOS 15 or later on Apple silicon (PyTorch has no wheels for Intel Macs)
@@ -76,7 +76,7 @@ uv run seqrec data prepare        # the three datasets of the analysis: 5.9 MB, 
 
 The environment report goes to `results/env/`; git ignores the reports of `--quick`. `data prepare` downloads, preprocesses and summarises each dataset it is given; MovieLens-20M (199 MB, D070) and Toys_and_Games (387 MB, D085) are prepared only when named. Raw and processed data go to `data/` (not committed), and aggregate statistics to `results/data/`. Every raw file is checked against a pinned SHA-256. If Python cannot verify a server's certificate chain (seen with files.grouplens.org on Windows), the download retries with `curl`; failing that, the error message gives the manual download command. Save the file into `data/raw/<dataset>/` and rerun with `--datasets <dataset>`.
 
-The published numbers can be checked after the sync, on a CPU and without the datasets. They need no torch, so on Linux `uv sync --locked` without an extra is enough (416 MB against 1.2 GB with `--extra cpu`):
+The published numbers can be checked after the sync, on a CPU and without the datasets. They need no torch, so on Linux `uv sync --locked` without an extra is enough (416 MB against 1.3 GB with `--extra cpu`):
 
 ```
 uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
