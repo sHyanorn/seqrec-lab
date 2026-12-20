@@ -2,6 +2,7 @@
 
 import functools
 import hashlib
+import json
 import math
 import re
 import shutil
@@ -152,10 +153,33 @@ def results_table_errors(root: Path, r: report.Results) -> list[str]:
     """Each row of RESULTS' tables of comparisons, of bootstrap intervals and of Holm steps
     against the committed result it gives (D095): its test, n, interval, p at the digits shown
     and status, and in the Holm table its step, threshold and outcome in the registered and in
-    the shrunk family."""
+    the shrunk family. Each cell of the quality tables must be that of `arms.csv`, with a row
+    for every row of it; the power table must give each dataset's pooled σ and seeds from its
+    seed record and the power and labels of `tests.csv`; and each batch's runs, GPU hours and
+    tuning runs must be those of its batch files."""
     arms = {v: k for k, v in report.ARM_NAMES.items()}
     arms |= {f"shuffled {v}": f"C1-{k}" for k, v in report.ARM_NAMES.items()}
     datasets = {v: k for k, v in report.DATASET_NAMES.items()}
+    volume = root / report.FIRST_VOLUME_EXPORTS
+    quality = {(x["dataset"], x["split"], x["shuffle"], x["arm"]): x for x in r.arms
+               if x["dataset"] in report.STUDIED}  # fmt: skip
+    splits = {"Leave-one-out:": ("loo", "none"), "Temporal split (secondary):": ("gts", "none")}
+    shown, batches, split = [], set(), None
+
+    def power(variant: str, d: str, test: str) -> str:
+        (p,) = {float(t["power"]) for t in r.tests if (t["variant"], t["dataset"], t["test"])
+                == (variant, d, test)}  # fmt: skip
+        return f"{p:.3f}"
+
+    def labelled(d: str) -> str:
+        found = [(v, test) for v in ("primary", "temporal split")
+                 for test in ("directional", "equivalence")
+                 if any(t["underpowered"] == "True" for t in r.tests
+                        if (t["variant"], t["dataset"], t["test"]) == (v, d, test))]  # fmt: skip
+        if len(found) == 4:
+            return "every directional and equivalence comparison"
+        named = {"primary": "leave-one-out", "temporal split": "temporal-split"}
+        return ", ".join(f"{named[v]} {test} comparisons" for v, test in found) or "none"
 
     def holm(variant: str, family: str, p: float, size: int) -> str:
         ps = sorted(
@@ -171,13 +195,43 @@ def results_table_errors(root: Path, r: report.Results) -> list[str]:
     lines = (root / "docs" / "RESULTS.md").read_text(encoding="utf-8").splitlines()
     for number, line in enumerate(lines, 1):
         if line.startswith("## "):
-            dataset, section = datasets.get(line[3:]), line[3:]
+            dataset, section, split = datasets.get(line[3:]), line[3:], None
         elif line.startswith("### "):
-            section = line[4:]
+            section, split = line[4:], None
+        elif line in splits or line.startswith("Shuffled-order control"):
+            split = splits.get(line, ("loo", "train_eval"))
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         where = f"docs/RESULTS.md: line {number}"
         try:
-            if dataset and len(cells) == 8 and re.fullmatch(r"F\d(?:-\w+)?", cells[0]):
+            if dataset and split and len(cells) == 6 and cells[0] in arms:
+                key = (dataset, *split, arms[cells[0]])
+                x = quality[key]
+                want = [cells[0], x["runs"]] + [
+                    report.mean_sd(x[f"{m}_mean"], x[f"{m}_sd"])
+                    for m in ("test_ndcg@10", "test_hr@10", "validation_ndcg@10")
+                ] + [f"{float(x['gpu_hours']):.2f}"]  # fmt: skip
+                shown.append(key)
+                if cells != want:
+                    errors.append(f"{where}: {line} is not {want}")
+            elif section == "Notes" and len(cells) == 6 and cells[0] in datasets:
+                d = datasets[cells[0]]
+                seeds = json.loads((volume / f"seeds-{d}.json").read_text(encoding="utf-8"))
+                want = [cells[0], f"{seeds['sigma']:.5f}", str(seeds["n"])] + [
+                    f"{power(v, d, 'directional')} / {power(v, d, 'equivalence')}"
+                    for v in ("primary", "temporal split")
+                ] + [labelled(d)]  # fmt: skip
+                if cells != want:
+                    errors.append(f"{where}: {line} is not {want}")
+            elif dataset and line.startswith(f"- Batch `m3-final-{dataset}`: "):
+                batch = r.batches[dataset]
+                hours = sum(float(x["gpu_hours"]) for x in batch)
+                tuning = report.read(volume / f"m3-tune-{dataset}.csv")
+                batches.add(dataset)
+                for want in (f"`: {len(batch)} final runs on ", f" {hours:.2f} GPU hours",
+                             f"the {len(tuning)} tuning runs read none"):  # fmt: skip
+                    if want not in line:
+                        errors.append(f"{where}: no '{want}'")
+            elif dataset and len(cells) == 8 and re.fullmatch(r"F\d(?:-\w+)?", cells[0]):
                 variant = ("temporal split" if "temporal split" in section
                            else "HR@10" if section == "Robustness" else "primary")  # fmt: skip
                 fam, test, a, b, n, interval, p, status = cells
@@ -209,6 +263,12 @@ def results_table_errors(root: Path, r: report.Results) -> list[str]:
                     errors.append(f"{where}: {line} is not {want}, p = {t['p']}")
         except (KeyError, ValueError) as e:
             errors.append(f"{where}: {line} names no committed result ({e})")
+    errors += [f"docs/RESULTS.md: no row of {k} in the quality tables" for k in quality
+               if k not in shown]  # fmt: skip
+    errors += [f"docs/RESULTS.md: {k} in {n} rows of the quality tables" for k in set(shown)
+               if (n := shown.count(k)) > 1]  # fmt: skip
+    errors += [f"docs/RESULTS.md: no runs of m3-final-{d}" for d in report.STUDIED
+               if d not in batches]  # fmt: skip
     return errors
 
 
@@ -623,6 +683,18 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "a 5.9 MB download", "a 5.9 MB download of 1.2 GB"),
         ("README.md", "with 14 CPUs", "with 16 CPUs"),
         ("README.md", "all but the 18 that", "all but the 12 that"),
+        ("docs/RESULTS.md", "| 0.1913 (0.0024) |", "| 0.1931 (0.0024) |"),
+        ("docs/RESULTS.md", "| 0.0739 | 0.1249 |", "| 0.0793 | 0.1249 |"),
+        (
+            "docs/RESULTS.md",
+            "| BERT4Rec | 10 | 0.0327 (0.0014) | 0.0683 (0.0029) | 0.0382 (0.0014) | 0.58 |\n",
+            "",
+        ),
+        ("docs/RESULTS.md", "| 0.005 / 0.000 |", "| 0.805 / 0.000 |"),
+        ("docs/RESULTS.md", "| 0.00638 |", "| 0.00683 |"),
+        ("docs/RESULTS.md", "temporal-split directional comparisons |", "none |"),
+        ("docs/RESULTS.md", "2.88 GPU hours", "1.88 GPU hours"),
+        ("docs/RESULTS.md", "65 final runs", "56 final runs"),
     ],
 )
 def test_an_edited_typed_number_fails(copy, name, typed, edited):

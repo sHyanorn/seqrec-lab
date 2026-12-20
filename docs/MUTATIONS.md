@@ -242,3 +242,11 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | A download size added to the README | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the sweep of sizes in MB and GB |
 | The host's CPUs in the README edited, 14 to 16 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the `host` column of the final batch files |
 | The slow tests in the README edited, 18 to 12 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the tests that `pytest -m slow` collects |
+| SASRec-CE's MovieLens-1M test NDCG@10 in RESULTS' quality table edited, 0.1913 to 0.1931 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the row of `arms.csv` (D095, amendment of 2026-12-20 on RESULTS' tables) |
+| Transition's temporal-split test NDCG@10 on MovieLens-1M in RESULTS edited, 0.0739 to 0.0793 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the row of `arms.csv` |
+| A row of RESULTS' quality tables removed | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | a row of `arms.csv` with no row in the tables |
+| MovieLens-1M's directional power in RESULTS' power table edited, 0.005 to 0.805 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the power of `tests.csv` |
+| Video_Games' pooled σ in RESULTS' power table edited, 0.00638 to 0.00683 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the seed record `seeds-video-games.json` |
+| Video_Games' underpowered comparisons in RESULTS' power table edited to none | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the underpowered labels of `tests.csv` |
+| The GPU hours of `m3-final-ml-1m` in RESULTS edited, 2.88 to 1.88 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the batch file |
+| The final runs of `m3-final-video-games` in RESULTS edited, 65 to 56 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the batch file |
