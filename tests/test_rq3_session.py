@@ -260,6 +260,7 @@ class LiveSampler(FakeSampler):
         self.thread.join()
 
 
+@pytest.mark.slow
 def test_a_session_runs_its_repeats_as_processes(tmp_path, monkeypatch):
     """The real path: one process per repeat on the CPU, its result read back."""
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")

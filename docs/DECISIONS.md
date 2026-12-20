@@ -1350,3 +1350,9 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-19. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: `seqrec data prepare` without `--datasets` still prepared MovieLens-20M, which D070 dropped from the study, so a first try downloaded 1.65 GB, and the README gave the size of no download.
 - Decision: the default is the three datasets of the analysis (`STUDIED` in `src/seqrec/analysis/families.py`), 1.45 GB in all. MovieLens-20M is prepared only when named, as RQ4's large catalogue is (D085). The README gives each download's size from `results/data/sources.csv` and suggests `--datasets ml-1m`, 5.9 MB, for a first try; `test_data_prepare_by_default_prepares_the_studied_datasets_only` fails if MovieLens-20M returns to the default.
+
+## D098 A quick test set
+
+- Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
+- Problem: the README's one test command ran the whole suite, about 7 minutes on CI's runner and over 30 on a busy 4-CPU machine, most of it in the known-answer tests and two RQ3 tests that train or time end to end.
+- Decision: those tests carry the `slow` marker, and `pytest -m "not slow"` runs the rest. CI runs the quick set first and logs its time, then the whole suite as before. Removing SASRec's causal mask still fails seven quick tests (`tests/test_sasrec.py`, `tests/test_golden.py`).

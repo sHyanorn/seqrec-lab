@@ -153,6 +153,7 @@ def test_inference_returns_the_top_ten_items_of_the_full_catalogue():
         assert top.shape == (3, 10) and int(top.max()) < 40  # columns 0..39 are items 1..40
 
 
+@pytest.mark.slow
 def test_an_extra_measurement_that_runs_out_of_memory_is_recorded_and_skipped(monkeypatch):
     def full(self, tick):
         raise torch.OutOfMemoryError("planted")

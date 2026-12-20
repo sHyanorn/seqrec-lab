@@ -19,6 +19,8 @@ from seqrec.eval.ranking import evaluate
 from seqrec.runner import run as run_mod
 from seqrec.runner.config import RunConfig
 
+pytestmark = pytest.mark.slow
+
 CPU = torch.device("cpu")
 QUIET = {"log": lambda _: None}
 LENGTH = 50

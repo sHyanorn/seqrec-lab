@@ -87,3 +87,4 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: runs for minutes; the quick set leaves these out with -m \"not slow\""]
