@@ -1,9 +1,12 @@
 """`seqrec report`: generated blocks, figure data and figures (D082)."""
 
+import functools
 import hashlib
 import math
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -56,6 +59,11 @@ COUNT = re.compile(
     rf"(?<![\d.])(?<!to )\b(?:\d+|{WORDS}) of (?:its |the |their )?(?:\d+|{WORDS})\b(?![\d.])", re.I
 )
 RATIO = re.compile(r"(?<![\d.])(?<!METHODS )(?!0\.95 )\d+\.\d+ times\b|ratios? of \d")
+# A download size, which in the README must lie in such a sentence too, code included.
+SIZE = re.compile(r"(?<![\d.])\d+(?:\.\d+)? [MG]B\b")
+# The sizes of the environments without torch and with `--extra cpu`, measured when they were
+# written in the README (D099); no results file holds them.
+MEASURED = "(416 MB against 1.3 GB with `--extra cpu`)"
 # [3]'s own result, quoted in section 1 of the report; no results file holds it.
 QUOTED = "its own implementation reproduces it on 3 of 4 datasets"
 # Every "p = X" of the three documents outside the generated blocks, in order: the words its
@@ -120,6 +128,24 @@ def typed_p(typed: str, p: float, bound: str = "=") -> bool:
         return typed == f"{p:.1e}"
     decimals = len(typed.partition(".")[2])
     return decimals >= -math.floor(math.log10(p)) and typed == f"{p:.{decimals}f}"
+
+
+@functools.cache
+def slow_tests() -> int:
+    """The number of tests that `pytest -m slow` collects."""
+    out = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "slow", "-p",
+         "no:cacheprovider"], cwd=REPO, capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    (n,) = re.findall(r"^(\d+)/\d+ tests collected", out.stdout, re.M)
+    return int(n)
+
+
+def download(size: int) -> str:
+    """A download's size in bytes as the README gives it: 5.9 MB, 115 MB or 1.33 GB."""
+    if size >= 1e9:
+        return f"{size / 1e9:.2f} GB"
+    return f"{size / 1e6:.0f} MB" if size >= 1e7 else f"{size / 1e6:.1f} MB"
 
 
 def results_table_errors(root: Path, r: report.Results) -> list[str]:
@@ -343,6 +369,16 @@ def typed_errors(root: Path) -> list[str]:
         )
 
     st_ce = finite("steam", A2)
+    data = root / "results" / "data"
+    sources = {x["dataset"]: download(int(x["bytes"])) for x in report.read(data / "sources.csv")}
+    steam_items = ("steam", "user filter", "items")  # against [2]'s, which [3] to [5] use
+    (items,) = [float(x["relative_difference"])
+                for x in report.read(data / "published_comparison.csv")
+                if (x["dataset"], x["variant"], x["quantity"]) == steam_items]  # fmt: skip
+    catalogue = f"{abs(items):.0%} {'smaller' if items < 0 else 'larger'}"
+    (host,) = {x["host"] for d in report.STUDIED for x in r.batches[d]}  # one kind of host
+    _, _, cpu, cpus, _ = host.split(" | ")
+    cpu = re.sub(r"^AMD | \d+-Core Processor$", "", cpu)
     k, n = reach("video-games", A3)
     tuning = {(x["dataset"], x["arm"]): x for x in
               report.read(root / "results" / "volume-g2f1edjgjj" / "tuning_best.csv")}  # fmt: skip
@@ -352,6 +388,15 @@ def typed_errors(root: Path) -> list[str]:
     traced = {
         "README.md": [
             f"{bt['truncated']} of its {bt['trials']} tuning trials were truncated",
+            f"on a catalogue {catalogue} than [5]'s",
+            f"H2a is decided on one kind of host, a {cpu} with {cpus} CPUs",
+            f"all but the {slow_tests()} that train or time end to end",
+            f"MovieLens-1M only, a {sources['ml-1m']} download",
+            f"the three datasets of the analysis: {sources['ml-1m']}, {sources['video-games']} "
+            f"(Video_Games) and {sources['steam']} (Steam)",
+            f"MovieLens-20M ({sources['ml-20m']}, D070) and Toys_and_Games "
+            f"({sources['toys-and-games']}, D085)",
+            MEASURED,
             f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
             f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
         ],
@@ -370,6 +415,7 @@ def typed_errors(root: Path) -> list[str]:
             f"({st[A5]}) {versus(A5, '[4]')} its {p4[A5]}",
             f"our SASRec-CE ({st[A2]}) is {versus(A2, '[5]')} its {p5[A2]} and our BERT4Rec "
             f"{versus(A5, '[5]')} its {p5[A5]}",
+            f"These are context rows: our catalogue is {catalogue} than theirs.",
             f"NDCG@10 of {st[A5]} lies between the values of {steam_bert}. A BERT4Rec at [4]'s "
             f"value {above_it}",
             f"scores {runs[worst]:.4f} on test data, against {within} for the other {nine}",
@@ -477,6 +523,8 @@ def typed_errors(root: Path) -> list[str]:
                  *RATIO.findall(rest_of_text)]  # fmt: skip
         if name != "docs/RESULTS.md":
             found += [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text)]
+        if name == "README.md":
+            found += SIZE.findall(rest_of_text)
         errors += [f"{name}: {n} follows from no committed result" for n in found]
     return errors
 
@@ -569,6 +617,12 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ),
         ("docs/RESULTS.md", "The gBCE p-value, 0.0258,", "The gBCE p-value, 0.0285,"),
         ("docs/RESULTS.md", "| 0.02584 |", "| 0.02854 |"),
+        ("README.md", "a catalogue 8% smaller", "a catalogue 18% smaller"),
+        ("docs/REPORT.md", "our catalogue is 8% smaller", "our catalogue is 9% smaller"),
+        ("README.md", "and 1.33 GB (Steam)", "and 1.03 GB (Steam)"),
+        ("README.md", "a 5.9 MB download", "a 5.9 MB download of 1.2 GB"),
+        ("README.md", "with 14 CPUs", "with 16 CPUs"),
+        ("README.md", "all but the 18 that", "all but the 12 that"),
     ],
 )
 def test_an_edited_typed_number_fails(copy, name, typed, edited):

@@ -102,7 +102,7 @@ uv run seqrec budget results/volume-g2f1edjgjj/m2-pilot.csv   # GPU-hour project
 - MovieLens-20M was dropped for cost before any tuning trial or final run on it (D070): RQ1 and RQ2 rest on three datasets, and H1a on MovieLens-1M alone.
 - Before the final runs, the anchor reads of METHODS 11.5 read the MovieLens-1M test targets twice for each of SASRec-CE, SASRec-BCE, BERT4Rec and gSASRec (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated; a BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there, as published ([report](docs/REPORT.md#9-limits)).
-- The Steam reversal of [5]'s order comes mostly from SASRec-CE, which scores 15.3% above [5]'s value on a catalogue that differs from [5]'s by 9% ([report](docs/REPORT.md#6-published-figures)).
+- The Steam reversal of [5]'s order comes mostly from SASRec-CE, which scores 15.3% above [5]'s value on a catalogue 8% smaller than [5]'s ([report](docs/REPORT.md#6-published-figures)).
 - Resampling seeds with replacement, with five to ten seeds per arm, understates the variation between runs (D056).
 - On small configurations, time to target mostly measures launch overhead (D048).
 - Peak memory and step time of plain against chunked cross-entropy are not reported (D094).

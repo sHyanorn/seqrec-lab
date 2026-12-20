@@ -237,7 +237,7 @@ Full-ranking NDCG@10 values from [3], [4], [5] and HSTU, next to our leave-one-o
 <!-- END generated:published -->
 
 - On MovieLens-1M our SASRec-CE (0.1913) and gSASRec (0.1836) are above every published value for those arms; so is our SASRec-BCE (0.1425) for its arm. Our BERT4Rec's mean (0.1611) equals [4]'s 0.161, but nine of its ten runs score 0.1632 to 0.1695 and seed 2 scores 0.1138.
-- On Steam, against [4], the source of G2, our gSASRec (0.0730) is 0.7% below its 0.0735 and our BERT4Rec (0.0718) 3.7% below its 0.0746, so the G2 reversal comes from the BERT4Rec arm. Against [5], the source of G3, our SASRec-CE (0.0739) is 15.3% above its 0.0641 and our BERT4Rec 8.5% above its 0.0662, so the G3 reversal comes mostly from SASRec-CE. These are context rows: the catalogues differ by 9%.
+- On Steam, against [4], the source of G2, our gSASRec (0.0730) is 0.7% below its 0.0735 and our BERT4Rec (0.0718) 3.7% below its 0.0746, so the G2 reversal comes from the BERT4Rec arm. Against [5], the source of G3, our SASRec-CE (0.0739) is 15.3% above its 0.0641 and our BERT4Rec 8.5% above its 0.0662, so the G3 reversal comes mostly from SASRec-CE. These are context rows: our catalogue is 8% smaller than theirs.
 
 ## 7. Robustness
 

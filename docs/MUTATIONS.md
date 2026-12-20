@@ -236,3 +236,9 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | The datasets supporting H1b in RESULTS edited, 2 of 3 to 3 of 3 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `conclusions.csv` |
 | The MovieLens-1M gSASRec trials that never started in the report edited, 8 to 6 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the stop reasons of `m3-tune-ml-1m.csv` |
 | The smallest Toys_and_Games epoch-time ratio in the report edited, 6.68 to 6.86 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the epoch times of `rq4-pilot-toys-and-games.csv` and `m2-pilot.csv` |
+| The catalogue difference in the README's limits edited, 8% smaller to 18% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam items row of `published_comparison.csv` (D095, amendment of 2026-12-20 on the README's other numbers) |
+| The same in section 6 of the report edited, 8% to 9% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam items row of `published_comparison.csv` |
+| The Steam download in the README edited, 1.33 GB to 1.03 GB | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `sources.csv` |
+| A download size added to the README | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the sweep of sizes in MB and GB |
+| The host's CPUs in the README edited, 14 to 16 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the `host` column of the final batch files |
+| The slow tests in the README edited, 18 to 12 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the tests that `pytest -m slow` collects |
