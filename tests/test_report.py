@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from seqrec.analysis import families, report
+from seqrec.analysis import budget, families, report
 from seqrec.cli import main as cli_main
 
 REPO = Path(__file__).resolve().parents[1]
@@ -24,7 +24,8 @@ def copy(tmp_path):
         if (REPO / name).exists():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / name, tmp_path / name)
-    for name in ("analysis", "volume-g2f1edjgjj", "data", "report", "rq4"):
+    for name in ("analysis", "volume-g2f1edjgjj", "volume-9wcg0a9w2z", "runs", "data", "report",
+                 "rq4"):  # fmt: skip
         shutil.copytree(REPO / "results" / name, tmp_path / "results" / name)
     return tmp_path
 
@@ -48,6 +49,15 @@ ABOVE_OR_BELOW = re.compile(r"\d+(?:\.\d+)?% (?:above|below)")
 # A duration, which in all three documents must lie in such a sentence too; code is left out.
 DURATION = re.compile(r"(?<![\d.])\d+(?:\.\d+)? (?:s|min|minutes)\b")
 CODE = re.compile(r"^```.*?^```", re.M | re.S)
+# A count "N of M" and a ratio "X times" or "ratio of X", which in all three documents must lie
+# in such a sentence too. 0.95 times SASRec-CE's best is the registered target (METHODS 9.4).
+WORDS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+COUNT = re.compile(
+    rf"(?<![\d.])(?<!to )\b(?:\d+|{WORDS}) of (?:its |the |their )?(?:\d+|{WORDS})\b(?![\d.])", re.I
+)
+RATIO = re.compile(r"(?<![\d.])(?<!METHODS )(?!0\.95 )\d+\.\d+ times\b|ratios? of \d")
+# [3]'s own result, quoted in section 1 of the report; no results file holds it.
+QUOTED = "its own implementation reproduces it on 3 of 4 datasets"
 # Every "p = X" of the three documents outside the generated blocks, in order: the words its
 # sentence must hold before it, which name the comparison, and the rows of `tests.csv` it gives,
 # (variant, family, dataset, A, B). "p = 1" is the value of a test that is not run (D070) and
@@ -296,6 +306,42 @@ def typed_errors(root: Path) -> list[str]:
     vg_ss, st_ss, st_g = f6("video-games", A3), f6("steam", A3), f6("steam", A4)
     st_g2 = r.test("primary", "F2", "steam", A4, A2)
     ml_hits = sum(len(finite("ml-1m", a)) for a in (A1, A3, A4))
+
+    def count(k: int, n: int, the: str = "") -> str:  # "seven of eight", or "all eight"
+        return f"{words[k]} of {the}{words[n]}" if k < n else f"all {words[n]}"
+
+    def matching(d: str) -> tuple[int, int]:  # HR@10 statuses that match the primary ones
+        same = [t["status"] == r.test("primary", t["family"], d, t["a"], t["b"])["status"]
+                for t in r.tests if (t["variant"], t["dataset"]) == ("HR@10", d)]  # fmt: skip
+        return sum(same), len(same)
+
+    def directional(d: str) -> tuple[int, int]:  # F1 comparisons rejected, comparisons
+        f1 = [t["status"] for t in r.tests if (t["variant"], t["family"], t["dataset"])
+              == ("primary", "F1", d)]  # fmt: skip
+        return f1.count("rejected"), len(f1)
+
+    ml_diff, st_diff = matching("ml-1m"), matching("steam")
+    h1b = [d for d in report.STUDIED if r.conclusions["H1b", d] == "supported"]
+    gs_rows = [x for x in report.read(root / "results" / "volume-g2f1edjgjj" / "m3-tune-ml-1m.csv")
+               if x["arm"] == A4 and x["truncated"] == "True"]  # fmt: skip
+    stops = {
+        why: sum(x["stop_reason"] == why for x in gs_rows) for why in ("no_start", "max_epochs")
+    }
+    pilot = root / "results" / "runs" / "rq4-pilot-toys-and-games.csv"
+    toys = {(x["arm"], x["tag"]): budget.epoch_time(x) for x in report.read(pilot)}
+    vg = {(x["arm"], x["tag"]): budget.epoch_time(x)
+          for x in report.read(root / "results" / "volume-g2f1edjgjj" / "m2-pilot.csv")
+          if x["dataset"] == "video-games" and (x["arm"], x["tag"]) in toys}  # fmt: skip
+    toys_ratios = sorted(toys[k] / vg[k] for k in toys)
+    rq5 = {(x["dataset"], x["arm"], x["tag"]): budget.epoch_time(x)
+           for x in report.read(root / "results" / "volume-9wcg0a9w2z" / "rq5-pilot.csv")
+           if x["tag"] in ("time-small", "time-large")}  # fmt: skip
+
+    def over_a2(a: str, d: str) -> str:  # epoch time over SASRec-CE's, small and large
+        return " and ".join(
+            f"{rq5[d, a, s] / rq5[d, A2, s]:.2f}" for s in ("time-small", "time-large")
+        )
+
     st_ce = finite("steam", A2)
     k, n = reach("video-games", A3)
     tuning = {(x["dataset"], x["arm"]): x for x in
@@ -338,7 +384,19 @@ def typed_errors(root: Path) -> list[str]:
             f"were truncated, {bt['truncated']} of {bt['trials']} trials in all",
             f"The other Steam studies had {steam_truncated[0]} or {steam_truncated[-1]} such "
             "trials each",
-            f"{gs['truncated']} of its {gs['stopped']} stopped trials were truncated",
+            f"{gs['truncated']} of its {gs['stopped']} stopped trials were truncated: "
+            f"{stops['no_start']} never passed the start threshold and {stops['max_epochs']} "
+            "stopped at the epoch cap",
+            QUOTED,
+            f"{count(*matching('ml-1m')).capitalize()} statuses match the primary analysis on "
+            f"MovieLens-1M, {count(*matching('video-games'))} on Video_Games and "
+            f"{count(*matching('steam'))} on Steam",
+            f"A1 to A4's epoch times on Toys_and_Games were {toys_ratios[0]:.2f} to "
+            f"{toys_ratios[-1]:.2f} times Video_Games'",
+            f"HSTU's epoch time was {over_a2('hstu', 'ml-1m')} times SASRec-CE's on MovieLens-1M "
+            f"and {over_a2('hstu', 'video-games')} times on Video_Games, and eSASRec's "
+            f"{over_a2('esasrec', 'ml-1m')} times on MovieLens-1M and "
+            f"{over_a2('esasrec', 'video-games')} times on Video_Games",
         ],
         "docs/RESULTS.md": [
             never,
@@ -351,6 +409,20 @@ def typed_errors(root: Path) -> list[str]:
             f"for SASRec-CE, ratios of {float(st_ss['estimate']):.2f} and "
             f"{float(st_g['estimate']):.2f}",
             f"The gBCE p-value, {float(st_g2['p']):.4f}, is below 0.05",
+            f"H1b is supported on {len(h1b)} of {len(report.STUDIED)} "
+            f"({', '.join(report.DATASET_NAMES[d] for d in h1b)}) and not supported on "
+            + ", ".join(report.DATASET_NAMES[d] for d in report.STUDIED if d not in h1b),
+            *(
+                f"{count(*directional(d), 'the ').capitalize()} directional comparisons are "
+                "rejected"
+                for d in report.STUDIED
+            ),  # fmt: skip
+            *(
+                f"{count(*matching(d), 'the ').capitalize()} statuses match the primary analysis"
+                for d in report.STUDIED
+            ),  # fmt: skip
+            f"{words[ml_diff[1] - ml_diff[0]]} of {words[ml_diff[1]]} HR@10 statuses on "
+            f"MovieLens-1M and {words[st_diff[1] - st_diff[0]]} on Steam differ",
             f"{words[ml_hits].capitalize()} run reaches it, a gSASRec run at "
             f"{finite('ml-1m', A4)[0]} s against {finite('ml-1m', A2)[0]} to "
             f"{finite('ml-1m', A2)[-1]} s for SASRec-CE",
@@ -401,7 +473,8 @@ def typed_errors(root: Path) -> list[str]:
                        for w in words if w not in before]  # fmt: skip
         for sentence in [*headlines[name], *traced[name]]:
             rest_of_text = rest_of_text.replace(sentence, "")
-        found = DURATION.findall(CODE.sub("", rest_of_text))
+        found = [*DURATION.findall(CODE.sub("", rest_of_text)), *COUNT.findall(rest_of_text),
+                 *RATIO.findall(rest_of_text)]  # fmt: skip
         if name != "docs/RESULTS.md":
             found += [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text)]
         errors += [f"{name}: {n} follows from no committed result" for n in found]
@@ -436,6 +509,16 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ),
         ("docs/RESULTS.md", "(SASRec-SS, p = 0.210)", "(SASRec-SS, p = 0.021)"),
         ("README.md", "5 of its 20 tuning trials", "3 of its 20 tuning trials"),
+        (
+            "docs/RESULTS.md",
+            "- Six of the eight statuses match",
+            "- Seven of the eight statuses match",
+        ),
+        ("docs/REPORT.md", "six of eight on Steam", "seven of eight on Steam"),
+        ("docs/RESULTS.md", "Five of the six directional", "Four of the six directional"),
+        ("docs/RESULTS.md", "H1b is supported on 2 of 3", "H1b is supported on 3 of 3"),
+        ("docs/REPORT.md", "8 never passed", "6 never passed"),
+        ("docs/REPORT.md", "were 6.68 to 14.05 times", "were 6.86 to 14.05 times"),
         ("docs/RESULTS.md", "a gSASRec run at 63.5 s", "a gSASRec run at 36.5 s"),
         (
             "docs/RESULTS.md",

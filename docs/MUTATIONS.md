@@ -230,3 +230,9 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | The one gSASRec time to target on MovieLens-1M in RESULTS edited, 63.5 s to 36.5 s | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `times.csv` |
 | The fastest SASRec-CE time on Steam in RESULTS edited, 54.6 s to 45.6 s | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `times.csv` |
 | A duration in minutes added to the report | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the sweep of durations in seconds and minutes |
+| Steam's HR@10 statuses matching the primary analysis in RESULTS edited, Six to Seven | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the HR@10 and primary statuses of `tests.csv` |
+| The same count in the report edited, six of eight to seven | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the HR@10 and primary statuses of `tests.csv` |
+| The rejected MovieLens-1M directional comparisons in RESULTS edited, Five of the six to Four | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the F1 statuses of `tests.csv` |
+| The datasets supporting H1b in RESULTS edited, 2 of 3 to 3 of 3 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `conclusions.csv` |
+| The MovieLens-1M gSASRec trials that never started in the report edited, 8 to 6 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the stop reasons of `m3-tune-ml-1m.csv` |
+| The smallest Toys_and_Games epoch-time ratio in the report edited, 6.68 to 6.86 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the epoch times of `rq4-pilot-toys-and-games.csv` and `m2-pilot.csv` |
