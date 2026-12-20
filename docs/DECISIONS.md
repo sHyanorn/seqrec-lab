@@ -1373,3 +1373,9 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes; every locked version stays.
 - Problem: `requires-python` allowed 3.12 only, so pip and machines with only Python 3.13 or 3.14 could not install the package, though every locked dependency publishes wheels for both.
 - Decision: `requires-python` is `>=3.12,<3.15` and the lock carries the 3.13 and 3.14 wheels of the same versions. `.python-version` keeps 3.12, the version of the recorded runs, as uv's default. CI runs the quick tests, `analyze` with its byte-for-byte comparison and `report --check` on 3.12, 3.13 and 3.14, and the slow tests on 3.12 only.
+
+## D101 The README's and the report's Steam sentence states both registered reversals
+
+- Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
+- Problem: after D096 the sentence called only SASRec-CE's gap a reversal, which read as if gSASRec's were none, though G2 on Steam is classed reversed (`results/analysis/conclusions.csv:25`) because its directional test rejects and its equivalence test does not (`results/analysis/tests.csv:33`, p = 0.100), as METHODS 7.3 defines that class.
+- Decision: the README and the report's summary say that both published gaps over BERT4Rec reverse on Steam and that gSASRec's equivalence test does not reject, beside its estimate under the SESOI.
