@@ -1355,8 +1355,8 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 ## D098 A quick test set
 
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
-- Problem: the README's one test command ran the whole suite, about 7 minutes on CI's runner and over 30 on a busy 4-CPU machine, most of it in the known-answer tests and two RQ3 tests that train or time end to end.
-- Decision: those tests carry the `slow` marker, and `pytest -m "not slow"` runs the rest. CI runs the quick set first and logs its time, then the whole suite as before. Removing SASRec's causal mask still fails seven quick tests (`tests/test_sasrec.py`, `tests/test_golden.py`).
+- Problem: the README's one test command ran the whole suite, over 30 minutes on a busy 4-CPU machine. On CI it took 347 s (run 50563743294), about 96 s of it in the 18 tests that train or time end to end: the known-answer tests and two RQ3 tests.
+- Decision: these tests carry the `slow` marker, and `pytest -m "not slow"` runs the rest. CI runs the quick set first and logs its time, then the whole suite as before. Removing SASRec's causal mask still fails seven quick tests (`tests/test_sasrec.py`, `tests/test_golden.py`).
 
 ## D099 The published numbers checked without torch
 
