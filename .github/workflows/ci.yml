@@ -48,7 +48,7 @@ jobs:
       - name: Quick tests
         run: |
           SECONDS=0
-          uv run --no-sync pytest -q -m "not slow"
+          uv run --no-sync pytest -q -m "not slow" --durations=15
           echo "quick tests took $SECONDS s"
       - name: Slow tests
         if: matrix.python == '3.12'

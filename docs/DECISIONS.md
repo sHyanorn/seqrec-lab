@@ -1359,6 +1359,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: the README's one test command ran the whole suite, over 30 minutes on a busy 4-CPU machine. On CI it took 347 s (run 50563743294), about 96 s of it in the 18 tests that train or time end to end: the known-answer tests and two RQ3 tests.
 - Decision: these tests carry the `slow` marker, and `pytest -m "not slow"` runs the rest. CI runs the quick set first and logs its time, then `pytest -m slow`, so each test runs once. Removing SASRec's causal mask still fails seven quick tests (`tests/test_sasrec.py`, `tests/test_golden.py`).
+- Amendment 2026-12-20: the README gives the quick set's time on CI, 258 s on Python 3.12, 201 s on 3.13 and 262 s on 3.14 in run 50597893876, and the CI step prints its 15 slowest tests (`--durations=15`). A quick test moves into the slow set only if it takes over 10 s on CI and the quick set still fails with SASRec's causal mask removed after the move.
 
 ## D099 The published numbers checked without torch
 
