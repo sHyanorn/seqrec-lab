@@ -85,6 +85,14 @@ def test_history_sampler_is_uniform_over_unseen_items():
         assert np.abs(counts - expected).max() < 5 * np.sqrt(expected)
 
 
+def test_uniform_negatives_draw_every_item_from_1_to_n_alike():
+    gen = torch.Generator().manual_seed(0)
+    neg = batches.uniform_negatives(10, (20000,), gen, CPU)
+    values, counts = np.unique(neg.numpy(), return_counts=True)
+    assert values.tolist() == list(range(1, 11))
+    assert np.abs(counts - 2000).max() < 5 * np.sqrt(2000)
+
+
 def test_history_sampler_rejects_other_splits():
     train = train_split([[2, 5], [1, 3]], 6)
     other = train_split([[2, 5, 6], [1, 3]], 6)

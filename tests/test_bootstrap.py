@@ -77,6 +77,27 @@ def test_the_interval_covers_the_population_difference_nearly_95_times_in_100():
     assert 0.85 <= covered / replicates <= 0.98
 
 
+def test_the_interval_runs_from_the_2_5th_to_the_97_5th_percentile_of_the_resamples():
+    """With the generator fixed, the resampled differences are computed again here, draw by
+    draw in the order of `intervals`: the users, shared by both arms, then each arm's runs in
+    the order of the arms' names. Of 401 sorted differences, the 11th and the 391st are the
+    2.5th and 97.5th percentiles, with nothing to interpolate."""
+    ranks = np.random.default_rng(3).integers(1, 11, size=(5, 12))  # every user hits
+    runs = {"a": bootstrap.ndcg(ranks[:3]), "b": bootstrap.ndcg(ranks[3:])}
+    ((_, low, high),) = bootstrap.intervals(runs, [("a", "b")], resamples=401, seed=5)
+    rng = np.random.default_rng(5)
+    differences = []
+    for _ in range(401):
+        users = rng.integers(0, 12, 12)
+        mean = {}
+        for arm in ("a", "b"):
+            y = [math.log(run[users].mean()) for run in runs[arm]]
+            mean[arm] = np.mean([y[i] for i in rng.integers(0, len(y), len(y))])
+        differences.append(mean["a"] - mean["b"])
+    differences.sort()
+    assert (low, high) == pytest.approx((differences[10], differences[390]), rel=1e-12)
+
+
 def write_run(batch_dir, arm, seed, ranks, split="loo", shuffle="none", state="tested"):
     """A final run directory as training and the test read leave it. The ranks of the read
     with shuffled inputs are one place worse."""

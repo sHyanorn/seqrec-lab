@@ -56,7 +56,11 @@ def test_block_matches_the_pytorch_post_ln_layer():
 
 
 def test_scores_read_an_appended_mask_token(train):
+    """Scores are h·Wᵀ + b at the mask token. The item bias starts at zero, so it is drawn
+    here: a score without it would pass otherwise."""
     m = model(train, dim=16, heads=2)
+    with torch.no_grad():
+        m.net.bias.normal_()
     inputs = torch.tensor([[0, 0, 0, 0, 3, 5, 7, 9], [1, 2, 3, 4, 5, 6, 7, 8]])
     shown = m.net.with_mask_token(inputs)
     assert shown.tolist() == [[0, 0, 0, 3, 5, 7, 9, 41], [2, 3, 4, 5, 6, 7, 8, 41]]

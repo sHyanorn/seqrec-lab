@@ -250,3 +250,11 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | Video_Games' underpowered comparisons in RESULTS' power table edited to none | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the underpowered labels of `tests.csv` |
 | The GPU hours of `m3-final-ml-1m` in RESULTS edited, 2.88 to 1.88 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the batch file |
 | The final runs of `m3-final-video-games` in RESULTS edited, 65 to 56 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the batch file |
+
+Added with the tests of the bootstrap's percentiles, of uniform negatives and of BERT4Rec's item bias. Each break was made once in a copy; before these tests the first passed every test, and the golden records of `tests/test_golden.py` alone caught the other two:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| Bootstrap interval from the 5th to the 95th percentile | `tests/test_bootstrap.py::test_the_interval_runs_from_the_2_5th_to_the_97_5th_percentile_of_the_resamples` | the 11th and 391st of 401 resampled differences, computed again in the test |
+| Uniform negatives drawn from 1 to N − 1 | `tests/test_batches.py::test_uniform_negatives_draw_every_item_from_1_to_n_alike` | item N never drawn |
+| BERT4Rec scored without its item bias | `tests/test_bert4rec.py::test_scores_read_an_appended_mask_token` | h·Wᵀ + b with a bias drawn away from zero |
