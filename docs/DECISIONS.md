@@ -1363,3 +1363,9 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: `seqrec analyze` and `seqrec report --check` use no torch, but `cli.py` and `runner/attempts.py`, which `analyze` reaches through `runner/export.py`, imported it at load time, so checking the numbers needed a 1.2 GB environment where 416 MB would do.
 - Decision: both modules import torch only inside the functions that use it, and `runner/attempts.py` imports `runner/run.py` the same way. On Linux `uv sync --locked` without an extra is enough to check the numbers, and the CI job `no-torch` runs both commands in such an environment. `tests/test_package.py::test_analyze_and_report_check_run_without_torch` fails if either command imports torch again.
+
+## D100 Python 3.13 and 3.14
+
+- Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes; every locked version stays.
+- Problem: `requires-python` allowed 3.12 only, so pip and machines with only Python 3.13 or 3.14 could not install the package, though every locked dependency publishes wheels for both.
+- Decision: `requires-python` is `>=3.12,<3.15` and the lock carries the 3.13 and 3.14 wheels of the same versions. `.python-version` keeps 3.12, the version of the recorded runs, as uv's default. CI runs the quick tests, `analyze` with its byte-for-byte comparison and `report --check` on 3.13 and 3.14, and the whole suite on 3.12 as before.

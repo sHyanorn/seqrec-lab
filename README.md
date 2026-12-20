@@ -61,7 +61,7 @@ GPU runs happen on a rented machine through the manual `batch` workflow (D045, D
 
 ## Run it
 
-Requires [uv](https://docs.astral.sh/uv/). Linux locks two torch builds, so the sync names one; Windows has only the CUDA build, and macOS the CPU and MPS build from PyPI:
+Requires [uv](https://docs.astral.sh/uv/). It runs on Python 3.12, 3.13 and 3.14; uv picks 3.12, the version of the recorded runs, unless given `--python`. Linux locks two torch builds, so the sync names one; Windows has only the CUDA build, and macOS the CPU and MPS build from PyPI:
 
 ```
 uv sync --locked                  # Windows, or macOS 15 or later on Apple silicon (PyTorch has no wheels for Intel Macs)
