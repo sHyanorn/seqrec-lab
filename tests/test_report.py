@@ -45,6 +45,44 @@ GROUP = re.compile(rf"{PERCENT} \({PERCENT} to {PERCENT}\)")
 # sentence that `typed_errors` builds from the committed results.
 DECIMAL = re.compile(r"(?<![\d.])\d+\.\d{4}(?!\d)")
 ABOVE_OR_BELOW = re.compile(r"\d+(?:\.\d+)?% (?:above|below)")
+SECONDS = re.compile(r"(?<![\d.])\d+(?:\.\d+)? s\b")
+# Every "p = X" of the three documents outside the generated blocks, in order, with the rows of
+# `tests.csv` it gives: (variant, family, dataset, A, B). "p = 1" is the value of a test that is
+# not run (D070) and has no row.
+P_VALUE = re.compile(r"p = (?:\d+/\d+ = )?([\d.]+(?:e[+-]\d+)?)(?: and ([\d.]+(?:e[+-]\d+)?))?")
+A1, A2, A3, A4, A5 = families.A1, families.A2, families.A3, families.A4, families.A5
+P_ROWS = {
+    "README.md": [],
+    "docs/REPORT.md": [
+        [("primary", "F6", "video-games", A2, A3)],
+        [("primary", "F1-ME", "ml-1m", A5, A1)],
+        [("primary", "F6", "video-games", A2, A3)],
+    ],
+    "docs/RESULTS.md": [
+        [("primary", "F6", "video-games", A2, A3)],
+        [("primary", "F1", "ml-1m", A5, A1)],
+        [("primary", "F1-NI", "ml-1m", A2, A5)],
+        [("primary", "F1-ME", "ml-1m", A5, A1)],
+        [("primary", "F5", "ml-1m", A5, A1)],
+        [("primary", "F6", "ml-1m", A2, b) for b in (A1, A3, A4)],
+        [("HR@10", "F1", "ml-1m", A4, A5)],
+        [("primary", "F6", "video-games", A2, b) for b in (A1, A4)],
+        [("primary", "F6", "video-games", A2, A3)],
+        [("temporal split", "F1", "video-games", A4, A2)],
+        [("primary", "F1", "steam", A4, A5)],
+        [("primary", "F1", "steam", A2, A5)],
+        [("primary", "F6", "steam", A2, b) for b in (A1, A3, A4)],
+        [("HR@10", "F1", "steam", A4, A2)],
+        [("HR@10", "F1", "steam", A4, A5)],
+    ],
+}
+
+
+def typed_p(typed: str, p: float) -> bool:
+    """Whether a typed p-value is `p` to the digits it shows, as 0.21, 0.0040 or 2.8e-04."""
+    return typed == (f"{p:.1e}" if "e" in typed else f"{p:.{len(typed.partition('.')[2])}f}")
+
+
 # RQ5's re-projection (D089) priced the pilot's GPU hours at a rate read on the day, which no
 # results file holds.
 UNTRACED = "worst case at 74.9950 USD with both datasets and 49.1460 USD with MovieLens-1M"
@@ -57,7 +95,10 @@ def typed_errors(root: Path) -> list[str]:
     table rows they summarise, and [4]'s gap on Steam. In the README and the report, every
     other number of four decimals and every "N% above" or "N% below" must lie in one of these
     sentences or in one built from `arms.csv`, `tests.csv`, the published values or the runs
-    of `ndcg_per_seed.csv`."""
+    of `ndcg_per_seed.csv`, and so must every time in seconds. Every "p = X" of the three
+    documents must be the p of its rows in `P_ROWS`, and the sentences that count runs reaching
+    the target or truncated tuning trials, and RESULTS' tables of times to target, must follow
+    from `tests.csv`, `times.csv` and `tuning_best.csv`."""
     analysis = root / "results" / "analysis"
     rows = [
         *report.read(analysis / "tests.csv"),
@@ -65,7 +106,6 @@ def typed_errors(root: Path) -> list[str]:
     ]
     known = {report.interval(x) for x in rows if x["low"]}  # times to target have no interval
     r = report.Results(root)
-    A1, A2, A4, A5 = families.A1, families.A2, families.A4, families.A5
 
     def row(a: str, b: str) -> list[float]:  # a row of the results table, as log differences
         return [float(r.test("primary", "F1", d, a, b)["estimate"]) for d in report.STUDIED]
@@ -141,8 +181,30 @@ def typed_errors(root: Path) -> list[str]:
     orders = math.comb(10, 5)  # of two arms' five runs each
     steam_bert = f"[5] ({p5[A5]}) and [4] ({p4[A5]})"
     above_it = f"would be above our SASRec-CE ({st[A2]}) and gSASRec ({st[A4]})"
+    words = {1: "one", 2: "two", 3: "three", 4: "four", **report.NUMBER_WORDS}
+
+    def reach(d: str, a: str) -> tuple[int, int]:  # runs reaching the target, runs
+        hits = [math.isfinite(float(t["time_to_target_s"])) for t in r.times
+                if (t["dataset"], t["arm"]) == (d, a)]  # fmt: skip
+        return sum(hits), len(hits)
+
+    others = [reach("ml-1m", a) for a in (A1, A3, A4)]
+    never = (f"{sum(n - k for k, n in others)} of the {sum(n for _, n in others)} runs of the "
+             "other arms never reach")  # fmt: skip
+
+    def f6(d: str, b: str) -> dict:  # SASRec-CE's time to target against arm b (H2a)
+        return r.test("primary", "F6", d, A2, b)
+
+    vg_ss, st_ss, st_g = f6("video-games", A3), f6("steam", A3), f6("steam", A4)
+    k, n = reach("video-games", A3)
+    tuning = {(x["dataset"], x["arm"]): x for x in
+              report.read(root / "results" / "volume-g2f1edjgjj" / "tuning_best.csv")}  # fmt: skip
+    bt, gs = tuning["steam", A5], tuning["ml-1m", A4]
+    steam_truncated = sorted(int(x["truncated"]) for (d, a), x in tuning.items()
+                             if d == "steam" and a != A5)  # fmt: skip
     traced = {
         "README.md": [
+            f"{bt['truncated']} of its {bt['trials']} tuning trials were truncated",
             f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
             f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
         ],
@@ -165,22 +227,59 @@ def typed_errors(root: Path) -> list[str]:
             f"value {above_it}",
             f"scores {runs[worst]:.4f} on test data, against {within} for the other {nine}",
             UNTRACED,
+            never,
+            f"the medians are {float(st_ss['estimate']):.2f} and {float(st_g['estimate']):.2f} "
+            "times SASRec-CE's",
+            f"On Video_Games {words[k]} of {words[n]} sampled-softmax runs reach the target, with "
+            f"a median of {report.seconds(vg_ss['median_b'])} s against "
+            f"{report.seconds(vg_ss['median_a'])} s",
+            f"In its tuning study {bt['truncated']} of the {bt['stopped']} trials that stopped "
+            f"were truncated, {bt['truncated']} of {bt['trials']} trials in all",
+            f"The other Steam studies had {steam_truncated[0]} or {steam_truncated[-1]} such "
+            "trials each",
+            f"{gs['truncated']} of its {gs['stopped']} stopped trials were truncated",
+        ],
+        "docs/RESULTS.md": [
+            never,
+            f"{words[k].capitalize()} of {words[n]} SASRec-SS runs reach it",
+            f"Its median time is {report.seconds(vg_ss['median_b'])} s against "
+            f"{report.seconds(vg_ss['median_a'])} s for SASRec-CE, a ratio of "
+            f"{float(vg_ss['estimate']):.2f}",
+            f"SASRec-SS has a median of {report.seconds(st_ss['median_b'])} s and gSASRec of "
+            f"{report.seconds(st_g['median_b'])} s against {report.seconds(st_ss['median_a'])} s "
+            f"for SASRec-CE, ratios of {float(st_ss['estimate']):.2f} and "
+            f"{float(st_g['estimate']):.2f}",
         ],
     }
+    for d in report.STUDIED:  # the tables of times to target in RESULTS
+        for a in (A2, A1, A3, A4):
+            times = sorted(float(t["time_to_target_s"]) for t in r.times
+                           if (t["dataset"], t["arm"]) == (d, a))  # fmt: skip
+            hits = [f"{x:.1f}" for x in times if math.isfinite(x)]
+            median = f6(d, A1)["median_a"] if a == A2 else f6(d, a)["median_b"]
+            traced["docs/RESULTS.md"].append(
+                f"| {report.ARM_NAMES[a]} | {len(hits)} of {len(times)} | "
+                f"{', '.join(hits) or 'none'} | {report.seconds(median)} |"
+            )
     errors = []
     for name in TYPED:
         text = (root / name).read_text(encoding="utf-8")
         errors += [f"{name}: {g} is in no row" for g in GROUP.findall(text) if g not in known]
         errors += [f"{name}: no '{h}'" for h in headlines[name] if h not in text]
-        if name not in traced:
-            continue
+        errors += [f"{name}: no '{t}'" for t in traced[name] if t not in text]
         rest_of_text = report.BLOCK.sub("", text)
-        for sentence in traced[name]:
-            if sentence not in text:
-                errors.append(f"{name}: no '{sentence}'")
+        typed = [p for m in P_VALUE.finditer(rest_of_text) for p in m.groups() if p and p != "1"]
+        if len(typed) != len(P_ROWS[name]):
+            errors.append(f"{name}: {len(typed)} typed p-values, {len(P_ROWS[name])} expected")
+        for p, keys in zip(typed, P_ROWS[name], strict=False):
+            errors += [f"{name}: p = {p} is not the p of {key}" for key in keys
+                       if not typed_p(p, float(r.test(*key)["p"]))]  # fmt: skip
+        if name == "docs/RESULTS.md":
+            continue
         for sentence in [*headlines[name], *traced[name]]:
             rest_of_text = rest_of_text.replace(sentence, "")
-        found = [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text)]
+        found = [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text),
+                 *SECONDS.findall(rest_of_text)]  # fmt: skip
         errors += [f"{name}: {n} follows from no committed result" for n in found]
     return errors
 
@@ -201,6 +300,18 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "NDCG@10 of 0.0718 lies", "NDCG@10 of 0.0781 lies"),
         ("docs/REPORT.md", "is 15.3% above its 0.0641", "is 13.5% above its 0.0641"),
         ("docs/REPORT.md", "These are context rows", "BCE is 3.1% below. These are context rows"),
+        (
+            "docs/REPORT.md",
+            "sampled softmax is not rejected (p = 0.21)",
+            "sampled softmax is not rejected (p = 0.02)",
+        ),
+        (
+            "docs/REPORT.md",
+            "a median of 33.9 s against 29.7 s",
+            "a median of 29.7 s against 33.9 s",
+        ),
+        ("docs/RESULTS.md", "(SASRec-SS, p = 0.210)", "(SASRec-SS, p = 0.021)"),
+        ("README.md", "5 of its 20 tuning trials", "3 of its 20 tuning trials"),
     ],
 )
 def test_an_edited_typed_number_fails(copy, name, typed, edited):

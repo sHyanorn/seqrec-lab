@@ -214,3 +214,7 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | BERT4Rec's Steam NDCG@10 in the README's limits edited, 0.0718 to 0.0781 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam mean of `arms.csv` (D095, amendment of 2026-12-19) |
 | SASRec-CE's gap to [5] on Steam in the report edited, 15.3% to 13.5% | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam mean of `arms.csv` against `published_quality.csv` |
 | A sentence with a number no results file gives added to the report | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the sweep of four-decimal numbers and of "N% above" or "N% below" |
+| The Video_Games p of H2a in the report's summary edited, 0.21 to 0.02 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` (D095, amendment of 2026-12-20) |
+| The same p in RESULTS' summary edited, 0.210 to 0.021 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` |
+| The two Video_Games medians of H2a in the report swapped | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `median_a` and `median_b` of `tests.csv` |
+| BERT4Rec's truncated Steam tuning trials in the README edited, 5 of its 20 to 3 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam BERT4Rec row of `tuning_best.csv` |
