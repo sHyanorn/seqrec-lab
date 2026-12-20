@@ -4,7 +4,8 @@ name: ci
 # own synthetic data, so no prepared dataset is needed. The `crosscheck` group is installed,
 # so the cross-check against ranx runs (D090). Every job rebuilds the analysis tables with the
 # README's `analyze` (D003). On Linux they must match the committed ones byte for byte. The
-# `test` job runs the whole suite on Python 3.12 and the quick tests on 3.13 and 3.14 (D100).
+# `test` job runs the quick tests on Python 3.12, 3.13 and 3.14 and then, on 3.12 only, the slow
+# ones, so that each test runs once there (D098, D100).
 # The `no-torch` job checks the numbers without torch, which they do not need (D099). The
 # `macos` job installs on a Mac with Apple silicon, where the tables match to about the last of
 # 16 significant digits, so there `report --check` is the check: it compares figure data
@@ -48,9 +49,9 @@ jobs:
           SECONDS=0
           uv run --no-sync pytest -q -m "not slow"
           echo "quick tests took $SECONDS s"
-      - name: Test
+      - name: Slow tests
         if: matrix.python == '3.12'
-        run: uv run --no-sync pytest -q
+        run: uv run --no-sync pytest -q -m slow
       - name: Rebuild the analysis tables from the committed runs, byte for byte
         run: |
           uv run --no-sync seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis

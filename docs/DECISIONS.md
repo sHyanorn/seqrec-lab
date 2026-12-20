@@ -1356,7 +1356,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: the README's one test command ran the whole suite, over 30 minutes on a busy 4-CPU machine. On CI it took 347 s (run 50563743294), about 96 s of it in the 18 tests that train or time end to end: the known-answer tests and two RQ3 tests.
-- Decision: these tests carry the `slow` marker, and `pytest -m "not slow"` runs the rest. CI runs the quick set first and logs its time, then the whole suite as before. Removing SASRec's causal mask still fails seven quick tests (`tests/test_sasrec.py`, `tests/test_golden.py`).
+- Decision: these tests carry the `slow` marker, and `pytest -m "not slow"` runs the rest. CI runs the quick set first and logs its time, then `pytest -m slow`, so each test runs once. Removing SASRec's causal mask still fails seven quick tests (`tests/test_sasrec.py`, `tests/test_golden.py`).
 
 ## D099 The published numbers checked without torch
 
@@ -1368,4 +1368,4 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes; every locked version stays.
 - Problem: `requires-python` allowed 3.12 only, so pip and machines with only Python 3.13 or 3.14 could not install the package, though every locked dependency publishes wheels for both.
-- Decision: `requires-python` is `>=3.12,<3.15` and the lock carries the 3.13 and 3.14 wheels of the same versions. `.python-version` keeps 3.12, the version of the recorded runs, as uv's default. CI runs the quick tests, `analyze` with its byte-for-byte comparison and `report --check` on 3.13 and 3.14, and the whole suite on 3.12 as before.
+- Decision: `requires-python` is `>=3.12,<3.15` and the lock carries the 3.13 and 3.14 wheels of the same versions. `.python-version` keeps 3.12, the version of the recorded runs, as uv's default. CI runs the quick tests, `analyze` with its byte-for-byte comparison and `report --check` on 3.12, 3.13 and 3.14, and the slow tests on 3.12 only.
