@@ -83,6 +83,70 @@ def typed_p(typed: str, p: float) -> bool:
     return typed == (f"{p:.1e}" if "e" in typed else f"{p:.{len(typed.partition('.')[2])}f}")
 
 
+def results_table_errors(root: Path, r: report.Results) -> list[str]:
+    """Each row of RESULTS' tables of comparisons, of bootstrap intervals and of Holm steps
+    against the committed result it gives (D095): its test, n, interval, p at the digits shown
+    and status, and in the Holm table its step, threshold and outcome in the registered and in
+    the shrunk family."""
+    arms = {v: k for k, v in report.ARM_NAMES.items()}
+    arms |= {f"shuffled {v}": f"C1-{k}" for k, v in report.ARM_NAMES.items()}
+    datasets = {v: k for k, v in report.DATASET_NAMES.items()}
+
+    def holm(variant: str, family: str, p: float, size: int) -> str:
+        ps = sorted(
+            float(t["p"]) for t in r.tests if (t["variant"], t["family"]) == (variant, family)
+        )
+        k = ps.index(p) + 1
+        stopped = any(ps[j] > 0.05 / (size - j) for j in range(k - 1))
+        threshold = 0.05 / (size - k + 1)
+        outcome = "fails" if p > threshold else "after the stop" if stopped else "passes"
+        return f"{k}, {threshold:.3g}, {outcome}"
+
+    errors, dataset, section = [], None, ""
+    lines = (root / "docs" / "RESULTS.md").read_text(encoding="utf-8").splitlines()
+    for number, line in enumerate(lines, 1):
+        if line.startswith("## "):
+            dataset, section = datasets.get(line[3:]), line[3:]
+        elif line.startswith("### "):
+            section = line[4:]
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        where = f"docs/RESULTS.md: line {number}"
+        try:
+            if dataset and len(cells) == 8 and re.fullmatch(r"F\d(?:-\w+)?", cells[0]):
+                variant = ("temporal split" if "temporal split" in section
+                           else "HR@10" if section == "Robustness" else "primary")  # fmt: skip
+                fam, test, a, b, n, interval, p, status = cells
+                t = r.test(variant, fam, dataset, arms[a], arms[b])
+                want = [t["test"], f"{t['n_a']}, {t['n_b']}", report.interval(t), t["status"]]
+                if [test, n, interval, status] != want or not typed_p(p, float(t["p"])):
+                    errors.append(f"{where}: {line} is not {want}, p = {t['p']}")
+            elif dataset and len(cells) == 6 and re.fullmatch(r"F\d(?:-\w+)?", cells[0]):
+                fam, test, a, b, n, interval = cells
+                path = root / "results" / "analysis" / f"bootstrap-m3-final-{dataset}.csv"
+                (x,) = [x for x in report.read(path)
+                        if (x["family"], x["a"], x["b"]) == (fam, arms[a], arms[b])]  # fmt: skip
+                want = [x["test"], f"{x['n_a']}, {x['n_b']}", report.interval(x)]
+                if [test, n, interval] != want:
+                    errors.append(f"{where}: {line} is not {want}")
+            elif (
+                section == "Holm steps" and len(cells) == 7 and cells[0] not in ("Analysis", "---")
+            ):
+                analysis, name, pair, p, registered, status, shrunk = cells
+                variant, fam = analysis.rsplit(" ", 1)
+                variant = variant if variant == "HR@10" else variant.lower()
+                a, b = pair.split(" − ")
+                t = r.test(variant, fam, datasets[name], arms[a], arms[b])
+                size = len(families.family(fam))
+                known = sum((x["variant"], x["family"]) == (variant, fam) for x in r.tests)
+                want = [holm(variant, fam, float(t["p"]), size), t["status"],
+                        holm(variant, fam, float(t["p"]), known)]  # fmt: skip
+                if [registered, status, shrunk] != want or not typed_p(p, float(t["p"])):
+                    errors.append(f"{where}: {line} is not {want}, p = {t['p']}")
+        except (KeyError, ValueError) as e:
+            errors.append(f"{where}: {line} names no committed result ({e})")
+    return errors
+
+
 # RQ5's re-projection (D089) priced the pilot's GPU hours at a rate read on the day, which no
 # results file holds.
 UNTRACED = "worst case at 74.9950 USD with both datasets and 49.1460 USD with MovieLens-1M"
@@ -196,6 +260,7 @@ def typed_errors(root: Path) -> list[str]:
         return r.test("primary", "F6", d, A2, b)
 
     vg_ss, st_ss, st_g = f6("video-games", A3), f6("steam", A3), f6("steam", A4)
+    st_g2 = r.test("primary", "F2", "steam", A4, A2)
     k, n = reach("video-games", A3)
     tuning = {(x["dataset"], x["arm"]): x for x in
               report.read(root / "results" / "volume-g2f1edjgjj" / "tuning_best.csv")}  # fmt: skip
@@ -249,6 +314,7 @@ def typed_errors(root: Path) -> list[str]:
             f"{report.seconds(st_g['median_b'])} s against {report.seconds(st_ss['median_a'])} s "
             f"for SASRec-CE, ratios of {float(st_ss['estimate']):.2f} and "
             f"{float(st_g['estimate']):.2f}",
+            f"The gBCE p-value, {float(st_g2['p']):.4f}, is below 0.05",
         ],
     }
     for d in report.STUDIED:  # the tables of times to target in RESULTS
@@ -261,7 +327,7 @@ def typed_errors(root: Path) -> list[str]:
                 f"| {report.ARM_NAMES[a]} | {len(hits)} of {len(times)} | "
                 f"{', '.join(hits) or 'none'} | {report.seconds(median)} |"
             )
-    errors = []
+    errors = results_table_errors(root, r)
     for name in TYPED:
         text = (root / name).read_text(encoding="utf-8")
         errors += [f"{name}: {g} is in no row" for g in GROUP.findall(text) if g not in known]
@@ -312,6 +378,18 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ),
         ("docs/RESULTS.md", "(SASRec-SS, p = 0.210)", "(SASRec-SS, p = 0.021)"),
         ("README.md", "5 of its 20 tuning trials", "3 of its 20 tuning trials"),
+        (
+            "docs/RESULTS.md",
+            "| +12.4% (+3.1% to +22.6%) | 0.0134 | not rejected |",
+            "| +12.4% (+3.1% to +22.6%) | 0.0314 | not rejected |",
+        ),
+        (
+            "docs/RESULTS.md",
+            "| +12.4% (+3.1% to +22.6%) | 0.0134 | not rejected |",
+            "| +12.4% (+3.1% to +22.6%) | 0.0134 | rejected |",
+        ),
+        ("docs/RESULTS.md", "The gBCE p-value, 0.0258,", "The gBCE p-value, 0.0285,"),
+        ("docs/RESULTS.md", "| 0.02584 |", "| 0.02854 |"),
     ],
 )
 def test_an_edited_typed_number_fails(copy, name, typed, edited):

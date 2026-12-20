@@ -218,3 +218,7 @@ Added with the check of the typed numbers (D095). Each break was made once in th
 | The same p in RESULTS' summary edited, 0.210 to 0.021 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` |
 | The two Video_Games medians of H2a in the report swapped | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | `median_a` and `median_b` of `tests.csv` |
 | BERT4Rec's truncated Steam tuning trials in the README edited, 5 of its 20 to 3 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the Steam BERT4Rec row of `tuning_best.csv` |
+| The p of BERT4Rec against SASRec-BCE in RESULTS' MovieLens-1M F1 table edited, 0.0134 to 0.0314 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the row of `tests.csv` the table row names (D095, amendment of 2026-12-20, second) |
+| The same row's status edited, not rejected to rejected | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the status of that row |
+| The gBCE p-value on Steam in RESULTS' prose edited, 0.0258 to 0.0285 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` |
+| A p of the Holm table edited, 0.02584 to 0.02854 | `tests/test_report.py::test_the_typed_numbers_follow_from_the_committed_results` | the p of the row in `tests.csv` |
