@@ -16,12 +16,8 @@ def test_import_pins_triton_fp_fusion():
     assert out.stdout.strip() == "1"
 
 
-def test_analyze_and_report_check_run_without_torch(tmp_path):
-    """The published numbers can be checked where torch is not installed (D099)."""
-    volume = "results/volume-g2f1edjgjj"
-    csvs = [f"{volume}/m3-{step}-{d}.csv" for d in ("ml-1m", "video-games", "steam")
-            for step in ("tune", "final")]  # fmt: skip
-    code = """
+# Runs the command line as if torch were not installed.
+NO_TORCH = """
 import importlib.abc, sys
 
 class NoTorch(importlib.abc.MetaPathFinder):
@@ -33,7 +29,30 @@ sys.meta_path.insert(0, NoTorch())
 from seqrec.cli import main
 sys.exit(main())
 """
+
+
+def without_torch(args: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-c", NO_TORCH, *args], cwd=REPO,
+                          capture_output=True, text=True)  # fmt: skip
+
+
+def test_analyze_and_report_check_run_without_torch(tmp_path):
+    """The published numbers can be checked where torch is not installed (D099)."""
+    volume = "results/volume-g2f1edjgjj"
+    csvs = [f"{volume}/m3-{step}-{d}.csv" for d in ("ml-1m", "video-games", "steam")
+            for step in ("tune", "final")]  # fmt: skip
     for args in (["analyze", *csvs, "--out-dir", str(tmp_path)], ["report", "--check"]):
-        out = subprocess.run([sys.executable, "-c", code, *args], cwd=REPO, capture_output=True,
-                             text=True)  # fmt: skip
+        out = without_torch(args)
         assert out.returncode == 0, out.stderr
+
+
+def test_commands_that_need_torch_name_the_extras_that_install_it():
+    """Without torch, `run`, `test`, `tune` and `rq4 verify` exit with status 1 and name the
+    two extras of the README, with no traceback."""
+    plan = "configs/plans/m2-pilot.toml"
+    rq4 = ["rq4", "verify", "results", "--prepared-stats", "stats.csv", "--out", "out.csv"]
+    for args in (["run", plan], ["test", plan], ["tune", plan], rq4):
+        out = without_torch(args)
+        assert out.returncode == 1, out.stderr
+        assert "Traceback" not in out.stderr, out.stderr
+        assert "--extra cpu" in out.stderr and "--extra cu132" in out.stderr, out.stderr

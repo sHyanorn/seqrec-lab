@@ -273,8 +273,9 @@ def main(argv=None) -> int:
         prepare(args.datasets, args.data_dir, args.results_dir)
         return 0
     if args.command in ("run", "test", "tune"):
-        import torch
-
+        torch = _torch(args.command)
+        if torch is None:
+            return 1
         from seqrec import models  # noqa: F401  registers the arms
         from seqrec.runner.batch import run_batch, test_batch, tune_batch
 
@@ -436,8 +437,10 @@ def _rq4(args) -> int:
 
         run_latency(args.save_dir, args.out_dir, args.rounds)
         return 0
+    torch = _torch(f"rq4 {args.action}")
+    if torch is None:
+        return 1
     import faiss
-    import torch
 
     from seqrec.rq4.runs import measure_runs, verify_runs
 
@@ -451,6 +454,20 @@ def _rq4(args) -> int:
     for record in failed:
         print(f"[rq4] {record['run_id']} does not reproduce: {record}", file=sys.stderr)
     return 1 if failed else 0
+
+
+def _torch(command: str):
+    """torch, or None after saying how to install it: on Linux it comes with an extra."""
+    try:
+        import torch
+    except ModuleNotFoundError:
+        print(
+            f"[{command}] needs torch, which is not installed; on Linux sync with "
+            "`uv sync --locked --extra cpu`, or `--extra cu132` with an NVIDIA GPU",
+            file=sys.stderr,
+        )
+        return None
+    return torch
 
 
 def _earlier_exports(cmd: argparse.ArgumentParser) -> None:

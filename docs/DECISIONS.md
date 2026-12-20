@@ -1365,6 +1365,7 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: `seqrec analyze` and `seqrec report --check` use no torch, but `cli.py` and `runner/attempts.py`, which `analyze` reaches through `runner/export.py`, imported it at load time, so checking the numbers needed a 1.3 GB environment where 416 MB would do.
 - Decision: both modules import torch only inside the functions that use it, and `runner/attempts.py` imports `runner/run.py` the same way. On Linux `uv sync --locked` without an extra is enough to check the numbers, and the CI job `no-torch` runs both commands in such an environment. `tests/test_package.py::test_analyze_and_report_check_run_without_torch` fails if either command imports torch again.
+- Amendment 2026-12-20: without torch, `run`, `test`, `tune` and `rq4 verify` or `rq4 measure` ended in a traceback of `ModuleNotFoundError`. They now exit with status 1 and name the extras that install torch on Linux, `--extra cpu` or `--extra cu132` as in the README. `tests/test_package.py::test_commands_that_need_torch_name_the_extras_that_install_it` failed before the change, and the `no-torch` job runs it in an environment without torch.
 
 ## D100 Python 3.13 and 3.14
 

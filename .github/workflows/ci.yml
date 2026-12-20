@@ -6,7 +6,8 @@ name: ci
 # README's `analyze` (D003). On Linux they must match the committed ones byte for byte. The
 # `test` job runs the quick tests on Python 3.12, 3.13 and 3.14 and then, on 3.12 only, the slow
 # ones, so that each test runs once there (D098, D100).
-# The `no-torch` job checks the numbers without torch, which they do not need (D099). The
+# The `no-torch` job checks the numbers without torch, which they do not need, and that the
+# commands that need torch say how to install it (D099). The
 # `macos` job installs on a Mac with Apple silicon, where the tables match to about the last of
 # 16 significant digits, so there `report --check` is the check: it compares figure data
 # numbers within a relative 1e-12.
@@ -76,6 +77,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Sync without torch
         run: uv sync --locked
+      - name: Commands that need torch name the extras that install it
+        run: uv run --no-sync pytest -q --noconftest tests/test_package.py
       - name: Rebuild the analysis tables from the committed runs, byte for byte
         run: |
           uv run --no-sync seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
