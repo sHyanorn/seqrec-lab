@@ -1400,3 +1400,11 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Rows: a row that cannot be used is counted by reason and listed with its line in `bad-rows.csv`. Times are read as seconds or milliseconds since 1970 or as ISO 8601; any other notation is refused, never guessed. An id is the text it is, and an empty or null one is no id.
 - Memory: about 270 bytes per row were measured for reading, sorting and splitting Video_Games' 4.6 million rows; the check takes 300 and names `--since`. The estimate for training is fitted to nine runs of one epoch and its validation on a CPU, with 3,400 to 300,000 items, whose measured peaks were 64% to 100% of it. It names `--ce-chunk`, which computes the same loss in slices, `--arms` or `--since`. It was not measured on a GPU.
 - Parquet: pyarrow is no dependency of the study and stays out of its lock. Without it the command names `uv run --with pyarrow seqrec compare FILE.parquet`; CI runs the Parquet test that way.
+
+## D104 A README for the two questions its readers have
+
+- Date: 2026-12-22. Status: accepted. No registered rule, test, family, threshold or committed result changes; the results table and its labels stay as they are.
+- Problem: the README said that full cross-entropy wins and not with which settings, at what cost or on which catalogues. The tuned settings lay in a CSV that no page named, and nothing said that a repeated interaction is removed.
+- Decision: the README gives, in this order, the answer, a table to start from, `seqrec compare` for one's own data, the results, how to check them and the limits. What a rerun of the study needs moved to `docs/RERUN.md`, with the diagram of the study.
+- The answer and the table are generated. `answer` stops if SASRec-CE has not the highest mean on every dataset, or if a directional test it rests on does not reject. `start_here` takes sizes from `results/data/stats.csv` and settings, minutes and memory from the final batch files. The memory is the peak that PyTorch allocated in training; its allocator held up to 6.5 GiB on MovieLens-1M where 1.3 GiB were allocated.
+- The checks of typed numbers (D095) cover `docs/RERUN.md` too. The sentence on the one kind of host behind H2a left the README and stays in the report, where the same check now binds it.

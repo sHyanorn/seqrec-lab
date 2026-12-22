@@ -289,3 +289,10 @@ Added with D103, in the same way:
 | "excludes 0" said of every interval | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | two arms of equal skill |
 | Three seeds taken for enough | `tests/test_compare.py::test_the_table_says_what_its_seeds_can_carry` | the line under the table |
 | Memory not checked before training | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | no run directory after the refusal |
+
+Added with D104, in the same way:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| The README's answer or a time of its table edited, or taken from another arm | `tests/test_report.py::test_the_committed_blocks_and_figure_data_follow_from_the_committed_results` | `seqrec report --check` |
+| A setting of the README's table edited | `tests/test_compare.py::test_the_readme_starts_from_the_settings_the_command_uses` | the plan the command takes its settings from |

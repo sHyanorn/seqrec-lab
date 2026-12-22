@@ -432,6 +432,25 @@ def test_the_settings_are_those_of_the_studys_final_runs():
     assert len(best) == 15
 
 
+def test_the_readme_starts_from_the_settings_the_command_uses():
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    table = text.split("<!-- BEGIN generated:start-here -->")[1].split("<!-- END")[0]
+    rows = [[c.strip() for c in x.strip("|").split("|")] for x in table.splitlines()[1:]]
+    names = {"ml-1m": "MovieLens-1M", "video-games": "Video_Games", "steam": "Steam"}
+    for label, arm in (("Full cross-entropy", "sasrec-ce"), ("Sampled softmax", "sasrec-ss")):
+        cells = dict(zip(rows[0], next(r for r in rows if r[0] == label), strict=True))
+        for dataset, name in names.items():
+            p = compare.study_runs(dataset)[arm].params
+            shown = dict(reversed(x.split(" ", 1)) if x[0].isdigit() else x.rsplit(" ", 1)
+                         for x in cells[name].replace("heads", "head").split(", "))  # fmt: skip
+            assert float(shown["lr"]) == float(f"{p['lr']:.2g}")
+            assert (int(shown["dim"]), int(shown["blocks"])) == (p["dim"], p["blocks"])
+            assert int(shown["head"]) == p["heads"]
+            assert float(shown["dropout"]) == round(p["dropout"], 2)
+            assert float(shown.get("weight decay", 0)) == p["weight_decay"]
+            assert int(shown.get("negatives", "0").replace(",", "")) == p.get("negatives", 0)
+
+
 @pytest.mark.parametrize(
     "items, dataset, far",
     [(300, "ml-1m", True), (3187, "ml-1m", False), (6000, "ml-1m", False), (7000, "steam", False),
