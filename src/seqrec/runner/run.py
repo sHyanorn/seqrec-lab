@@ -307,8 +307,7 @@ def closing_lines(state: dict, cfg: RunConfig, stop: str) -> list[str]:
         lines.append(
             f"patience never counted: the best score is {ratio:.2f} times MostPop's "
             f"{state['start_reference']:.4f}, and patience counts from {START_FACTOR} times on "
-            "(D035). The run got no further than popularity does and did not stop early, so its "
-            "length says nothing about convergence"
+            "(D035). The run could not stop early, so its length says nothing about convergence"
         )
     return lines
 

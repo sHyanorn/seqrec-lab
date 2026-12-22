@@ -348,6 +348,7 @@ def test_the_answer_comes_first_and_the_table_holds_the_runs_scores(shop, capsys
     rows = [[c.strip() for c in x.strip("|").split("|")] for x in lines if x.startswith("| ")][1:]
     assert {r[0]: r[3] for r in rows} == {name[a]: f"{v:.4f}" for a, v in scores.items()}
     assert any("hold for these trained models" in x for x in lines)
+    assert any(x.startswith("SASRec-CE and SASRec-BCE stopped at a limit, not by") for x in lines)
 
 
 # What it refuses

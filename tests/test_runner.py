@@ -1222,9 +1222,10 @@ def test_a_run_says_when_patience_never_counted(workspace, limits, stop):
     assert summary["stop_reason"] == stop and f"stopped by {stop}: " in said[-2]
     times = summary["validation"]["ndcg@10"] / summary["start_reference"]
     assert times < 1.5
-    assert said[-1].startswith(
+    assert said[-1] == (  # and no word on how good the run is: 1.49 times is well above MostPop
         f"patience never counted: the best score is {times:.2f} times MostPop's "
-        f"{summary['start_reference']:.4f}, and patience counts from 1.5 times on"
+        f"{summary['start_reference']:.4f}, and patience counts from 1.5 times on (D035). The run "
+        "could not stop early, so its length says nothing about convergence"
     )
 
 
