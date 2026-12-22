@@ -347,8 +347,8 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
         lines.append(seeds_line(n_seeds, users))
     limited = [ARM_NAMES[a] for a, x in summaries.items() if any(s["truncated"] for s in x)]
     if limited:
-        lines.append(f"{listing(limited)} stopped at a limit and may score higher with more "
-                     "epochs.")  # fmt: skip
+        lines.append(f"{listing(limited)} stopped at a limit, not by patience. Where the best "
+                     "epoch is near the last one, more epochs may raise the score.")  # fmt: skip
     waited = [ARM_NAMES[a] for a, x in summaries.items()
               if any(s["start_reference"] and s["start_epoch"] is None for s in x)]  # fmt: skip
     if waited:
