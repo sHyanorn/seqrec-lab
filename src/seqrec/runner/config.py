@@ -26,7 +26,7 @@ import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from seqrec.data.registry import DATASETS, EXTENSION_ARMS
+from seqrec.data.registry import EXTENSION_ARMS, SPECS
 
 PHASES = ("tune", "final", "anchor")
 SHUFFLES = ("none", "train_eval")
@@ -72,11 +72,11 @@ class RunConfig:
             raise ValueError(f"phase must be one of {PHASES}, got {self.phase!r}")
         if self.shuffle not in SHUFFLES:
             raise ValueError(f"shuffle must be one of {SHUFFLES}, got {self.shuffle!r}")
-        if self.dataset not in DATASETS or self.split not in SPLITS:
+        if self.dataset not in SPECS or self.split not in SPLITS:
             raise ValueError(f"unknown dataset {self.dataset!r} or split {self.split!r}")
         # MostPop is allowed for the start rule's reference (D035), which the run builds from
         # its training split; a plan that lists MostPop is refused (`seqrec.runner.batch`).
-        if DATASETS[self.dataset].extension and (
+        if SPECS[self.dataset].extension and (
             (self.split, self.shuffle) != ("loo", "none")
             or self.arm not in (*EXTENSION_ARMS, "mostpop")
             or self.phase not in ("tune", "final")

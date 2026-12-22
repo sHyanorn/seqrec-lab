@@ -1,4 +1,5 @@
-"""Command line: `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
+"""Command line: `seqrec compare FILE` for one's own data, and for the study's
+`seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
 `seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec figures --out DIR`, `seqrec export`,
 `seqrec rq3 grid|run|analyze` and `seqrec rq4 verify|measure|latency|analyze`."""
@@ -9,6 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from seqrec.analysis.families import A1, A2, A3, A4, A5, STUDIED
 from seqrec.data.registry import (
     CORE_DATASETS,
     DATASETS,
@@ -22,6 +24,34 @@ from seqrec.data.registry import (
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="seqrec")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    comp = sub.add_parser(
+        "compare", help="train the study's losses on your own interactions and compare them"
+    )
+    comp.add_argument("file", type=Path, help="a CSV or Parquet file with a user, item and time")
+    for role in ("user", "item", "time"):
+        comp.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
+    comp.add_argument(
+        "--arms", nargs="+", choices=[A2, A3, A1, A4, A5, "mostpop", "transition"],
+        default=[A2, A3, A1, "mostpop"],
+        help="default: full cross-entropy, sampled softmax, BCE with one negative, popularity",
+    )  # fmt: skip
+    comp.add_argument("--seeds", nargs="+", type=_positive, default=[1], help="default: 1")
+    comp.add_argument(
+        "--settings", choices=STUDIED,
+        help="whose tuned settings to use; default: the dataset nearest in number of items",
+    )  # fmt: skip
+    comp.add_argument("--since", metavar="DATE", help="leave out rows from before this day")
+    comp.add_argument("--max-epochs", type=_positive, help="default: the study's 300 or 600")
+    comp.add_argument(
+        "--ce-chunk", type=_positive, metavar="N",
+        help="full cross-entropy over N positions at a time: the same loss, less memory",
+    )  # fmt: skip
+    comp.add_argument(
+        "--validation-only", action="store_true", help="read no test data, while settings change"
+    )
+    comp.add_argument("--dir", type=Path, help="default: own/<name of the file>")
+    comp.add_argument("--device", default=None)
 
     data = sub.add_parser("data", help="download and preprocess datasets")
     data_sub = data.add_subparsers(dest="action", required=True)
@@ -274,6 +304,8 @@ def main(argv=None) -> int:
 
         prepare(args.datasets, args.data_dir, args.results_dir)
         return 0
+    if args.command == "compare":
+        return _compare(args)
     if args.command in ("run", "test", "tune"):
         torch = _torch(args.command)
         if torch is None:
@@ -399,6 +431,32 @@ def main(argv=None) -> int:
     for p in problems:
         print(f"[export] {p}", file=sys.stderr)
     return 1 if problems else 0
+
+
+def _positive(text: str) -> int:
+    if (value := int(text)) < 1:
+        raise argparse.ArgumentTypeError(f"{text} is not 1 or more")
+    return value
+
+
+def _compare(args) -> int:
+    torch = _torch("compare")
+    if torch is None:
+        return 1
+    from seqrec import models  # noqa: F401  registers the arms
+    from seqrec.runner.compare import Stop, compare
+
+    device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
+    out = args.dir or Path("own") / Path(args.file.name.removesuffix(".gz")).stem
+    flags = {role: getattr(args, role) for role in ("user", "item", "time")}
+    try:
+        return compare(
+            args.file, out, device, flags, args.arms, args.seeds, args.settings, args.since,
+            args.max_epochs, args.ce_chunk, args.validation_only,
+        )  # fmt: skip
+    except Stop as err:
+        print(f"[compare] {err}", file=sys.stderr)
+        return 1
 
 
 def _rq3(args) -> int:

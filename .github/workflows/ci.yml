@@ -49,6 +49,8 @@ jobs:
           SECONDS=0
           uv run --no-sync pytest -q -m "not slow" --durations=15
           echo "quick tests took $SECONDS s"
+      - name: Parquet, with the package the study does without (D103)
+        run: uv run --no-sync --with pyarrow python -m pytest -q tests/test_compare.py -k parquet
       - name: Slow tests
         if: matrix.python == '3.12'
         run: uv run --no-sync pytest -q -m slow

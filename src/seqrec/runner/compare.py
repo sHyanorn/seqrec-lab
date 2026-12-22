@@ -1,0 +1,433 @@
+"""`seqrec compare FILE`: the study's losses on a reader's own interactions (D103).
+
+The file is read by `seqrec.data.own`; from there on everything is the study's: preprocessing
+and the leave-one-out split, a plan file, `run_batch` to train it and `test_batch` to read test
+data once per run, and the bootstrap over users and seeds of D056 for the intervals. Everything
+is written to one directory, `own/<name of the file>` unless --dir names another:
+
+    data/processed/own/log.npz   the interactions, deduplicated and sorted
+    bad-rows.csv                 every row that could not be used, with its line and the reason
+    plan.toml, runs/compare/     the runs, as `seqrec run` keeps them
+    result.md                    what the command prints at its end
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from seqrec.analysis.bootstrap import intervals, ndcg
+from seqrec.analysis.families import STUDIED
+from seqrec.analysis.report import ARM_NAMES, DATASET_NAMES, interval, listing, read, span, table
+from seqrec.data.own import BadFile, parse_time, read_own
+from seqrec.data.preprocess import Log, build_log, kcore_mask
+from seqrec.data.registry import FIRST_VOLUME_EXPORTS, OWN, SPECS
+from seqrec.data.splits import SplitSet
+from seqrec.data.stats import preparation_lines
+from seqrec.data.store import K_CORE, load_splits, log_path
+from seqrec.models.trainer import BATCH_SIZE
+from seqrec.runner.batch import run_batch, test_batch
+from seqrec.runner.config import FLOOR_ARMS, RunConfig, load_plan
+from seqrec.runner.final_plan import _value
+from seqrec.runner.run import REPO_ROOT, config_conflicts, run_dir_of
+
+ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", "mostpop")
+REFERENCE = "sasrec-ce"  # the arm the others are compared with, when it is among them
+BATCH = "compare"
+# Seeds per arm from which a difference speaks for the loss and not only for the trained
+# models: the study's own minimum (METHODS 7.5) and the number its bootstrap's coverage was
+# measured at (D056). With fewer, D103 gives the coverage.
+ENOUGH_SEEDS = 5
+BYTES_PER_ROW = 300  # reading, sorting and splitting; 270 measured on 4.6 million rows (D103)
+FAR = 2.0  # a catalogue this many times beyond the study's smallest or largest is far outside
+
+
+class Stop(Exception):
+    """The command stops before or after training, and the message says what to do."""
+
+
+def study_runs(dataset: str) -> dict[str, RunConfig]:
+    """The final leave-one-out run of each arm in the study's plan for `dataset`: the settings
+    its tuning selected and the limits they were trained with."""
+    plan = load_plan(REPO_ROOT / "configs" / "plans" / f"m3-final-{dataset}.toml")
+    return {r.arm: r for r in reversed(plan.runs) if (r.split, r.shuffle) == ("loo", "none")}
+
+
+def study_items() -> dict[str, int]:
+    """The number of items of each studied dataset after preprocessing."""
+    rows = read(REPO_ROOT / "results" / "data" / "stats.csv")
+    return {r["dataset"]: int(r["items"]) for r in rows
+            if r["split"] == "loo" and r["dataset"] in STUDIED}  # fmt: skip
+
+
+def nearest(n_items: int) -> str:
+    """The studied dataset whose catalogue is nearest in size, as a ratio."""
+    sizes = study_items()
+    return min(sizes, key=lambda d: abs(math.log(sizes[d] / n_items)))
+
+
+def free_bytes(device: torch.device) -> int | None:
+    """Memory free for this process on the device, or on the host for a CPU: the smaller of
+    what the system and its cgroup leave. None where the system does not say."""
+    if device.type == "cuda":
+        return torch.cuda.mem_get_info(device)[0]
+    try:
+        lines = Path("/proc/meminfo").read_text().splitlines()
+        free = next(int(x.split()[1]) * 1024 for x in lines if x.startswith("MemAvailable"))
+    except OSError:  # not Linux: the physical memory is the bound
+        try:
+            return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        except (AttributeError, ValueError, OSError):
+            return None
+    try:
+        limit = Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        used = int(Path("/sys/fs/cgroup/memory.current").read_text())
+        return free if limit == "max" else min(free, int(limit) - used)
+    except (OSError, ValueError):
+        return free
+
+
+def _gib(n: float) -> str:
+    return f"{n / 2**30:.1f} GiB"
+
+
+def check_reading(rows: int) -> None:
+    """Stops the reading of a file whose rows will not fit once they are sorted and split."""
+    free, need = free_bytes(torch.device("cpu")), rows * BYTES_PER_ROW
+    if free is not None and need > free:
+        raise Stop(
+            f"{rows:,} rows are read and preparing them takes about {_gib(need)}, with "
+            f"{_gib(free)} free; --since YYYY-MM-DD reads the rows from that day on only"
+        )
+
+
+def needed_bytes(cfg: RunConfig, splits: SplitSet) -> tuple[float, float]:
+    """About the most memory training and scoring take, and the part of it that is full
+    cross-entropy's scores, one per labelled position and item. The bytes per element are
+    fitted to runs on a CPU (D103)."""
+    n, dim = splits.n_items, cfg.params.get("dim", 0)
+    lengths = np.minimum(splits.train.seqs.lengths() - 1, cfg.max_len)
+    # Of a random batch: its mean and four standard deviations.
+    positions = BATCH_SIZE * lengths.mean() + 4 * math.sqrt(BATCH_SIZE) * lengths.std()
+    if cfg.arm == "bert4rec":
+        positions *= cfg.params["mask_prob"]
+    elif cfg.arm != "sasrec-ce":
+        positions = 0
+    if chunk := cfg.params.get("ce_chunk"):
+        positions = min(positions, chunk)
+    logits = 16 * positions * n  # scores, their fp32 copy, the softmax and its gradient
+    tables = 32 * n * dim  # weights, gradient, Adam's two moments, and the checkpoints' copies
+    layers = 64 * BATCH_SIZE * cfg.max_len * dim * (cfg.params.get("blocks", 0) + 1)
+    scoring = 17 * 1024 * n  # evaluation scores 1,024 users at a time
+    return 0.3 * 2**30 + tables + max(logits + layers, scoring), logits
+
+
+def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device, log) -> None:
+    """Stops before any training when an arm will not fit, and names the flag that helps."""
+    free = free_bytes(device)
+    if free is None:
+        log("[compare] the free memory of this system is unknown; not checked")
+        return
+    for cfg in {c.arm: c for c in cfgs}.values():
+        need, logits = needed_bytes(cfg, splits)
+        if need <= free:
+            continue
+        if cfg.arm == "sasrec-ce" and need - logits < free:
+            chunk = int((free - need + logits) / 2 / (16 * splits.n_items))
+            help_ = f"--ce-chunk {2 ** max(chunk, 1).bit_length() // 2} computes the same loss in "
+            help_ += "slices, more slowly; or leave the arm out with --arms"
+        else:
+            help_ = "leave the arm out with --arms, or give fewer rows with --since"
+        raise Stop(f"{cfg.arm} may take {_gib(need)} for {splits.n_items:,} items, with "
+                   f"{_gib(free)} free: {help_}")  # fmt: skip
+    largest = max(needed_bytes(c, splits)[0] for c in cfgs)
+    log(f"[compare] memory: at most about {_gib(largest)} of {_gib(free)} free")
+
+
+def prepare(path: Path, flags: dict, out: Path, since: str | None, log) -> SplitSet:
+    """Read the file, say what was dropped and why, and build the study's split of it."""
+    after = parse_time(since) if since else None
+    if since and after is None:
+        raise Stop(f"--since {since!r} is no time; write 2024-01-31")
+    more = {"since": after[0]} if after else {}
+    df, info = read_own(path, flags, out / "bad-rows.csv", check=check_reading, **more)
+    events = build_log(df)
+    first, last = df["ts"].min(), df["ts"].max()
+    del df
+    stored = log_path(out / "data", OWN)
+    if stored.exists() and Log.load(stored, keys=False).fingerprint() != events.fingerprint():
+        raise Stop(
+            f"{out} was started with other rows; name another --dir, or give the file, the "
+            "columns and --since it was started with"
+        )
+    if not kcore_mask(events.user, events.item, K_CORE).any():
+        raise Stop(
+            f"nothing is left of {len(events):,} interactions after the 5-core: the study needs "
+            f"users and items with {K_CORE} interactions or more each"
+        )
+    if not stored.exists():
+        events.save(stored)
+    load_splits.cache_clear()
+    splits, _ = load_splits(out / "data", OWN, "loo")
+    named = ", ".join(f"{role} from {name!r}" for role, name in info["columns"].items())
+    units = " and ".join(f"{n:,} in {unit}" for unit, n in info["notations"].items())
+    dates = " to ".join(str(np.datetime64(int(t), "ms").astype("datetime64[D]"))
+                        for t in (first, last))  # fmt: skip
+    rows, repeats, core, left = preparation_lines(info, events, splits.meta)
+    said = [f"{named}; times: {units}, {dates}", rows]
+    for reason, lines in info["lines"].items():
+        n = info["skipped"][reason]
+        said.append(f"  {reason}: line {', '.join(lines)}{', ...' if n > len(lines) else ''}")
+    if info["lines"]:
+        said.append(f"  every such row is in {out / 'bad-rows.csv'}")
+    said.append(repeats)
+    if info["rows_read"] - info["rows_skipped"] > len(events):
+        said.append(
+            "  a repeat is a customer coming back to an item. The study recommends only items new "
+            "to the customer, so this comparison says nothing about repeat purchases"
+        )
+    said += [core, f"{left}; the scores speak for these users only"]
+    for line in said:
+        log(f"[compare] {line}")
+    return splits
+
+
+def settings(splits: SplitSet, dataset: str | None) -> tuple[str, list[str]]:
+    """The studied dataset whose settings are used, and the sentences that say so."""
+    sizes, n = study_items(), splits.n_items
+    chosen = dataset or nearest(n)
+    why = "as --settings asks" if dataset else "its nearest catalogue in size"
+    said = [
+        f"the settings are those the study tuned on {DATASET_NAMES[chosen]} ({sizes[chosen]:,} "
+        f"items), {why}. That they suit your {n:,} items is a guess: nothing was tuned on your "
+        "file"
+    ]
+    low, high = min(sizes.values()), max(sizes.values())
+    if not low / FAR <= n <= high * FAR:
+        said.append(
+            f"your {n:,} items lie far outside the study's {low:,} to {high:,}, so the guess is a "
+            "weak one"
+        )
+    return chosen, said
+
+
+def configs(
+    splits: SplitSet, dataset: str, arms, seeds, max_epochs: int | None, ce_chunk: int | None
+) -> list[RunConfig]:
+    """One run per arm and seed, a floor baseline once: the study's final run of that arm on
+    `dataset`, on the file. Inputs are as long as the study's, or as the longest history when
+    that is shorter, which cuts padding only."""
+    longest = int(splits.validation.inputs.lengths().max()) + 1  # before the test item
+    source = study_runs(dataset)
+    out = []
+    for seed in seeds:
+        for arm in arms:
+            if arm in FLOOR_ARMS and seed != seeds[0]:
+                continue
+            cfg = source[arm]
+            params = dict(cfg.params)
+            if ce_chunk and arm == "sasrec-ce":
+                params["ce_chunk"] = ce_chunk
+            limits = {}
+            if max_epochs and arm not in FLOOR_ARMS:
+                limits = {"max_epochs": max_epochs}
+            out.append(replace(
+                cfg, batch=BATCH, dataset=OWN, seed=seed, params=params,
+                max_len=min(SPECS[dataset].max_len, longest), **limits,
+            ))  # fmt: skip
+    return out
+
+
+def plan_text(cfgs: list[RunConfig], dataset: str) -> str:
+    """The runs as a plan that `seqrec run` reads."""
+    fields = ("arm", "seed", "max_epochs", "patience", "start_limit", "guard_hours", "max_len")
+    lines = [
+        f"# Written by `seqrec compare`, with the settings of the study's final runs on {dataset}.",
+        f'batch = "{BATCH}"\n\n[defaults]\ndataset = "{OWN}"\nsplit = "loo"\nphase = "final"',
+    ]
+    for cfg in cfgs:
+        params = ", ".join(f"{k} = {_value(v)}" for k, v in cfg.params.items())
+        body = "\n".join(f"{f} = {_value(getattr(cfg, f))}" for f in fields)
+        lines.append(f"\n[[runs]]\n{body}\nparams = {{ {params} }}")
+    return "\n".join(lines) + "\n"
+
+
+def study_epochs(dataset: str, arm: str) -> str:
+    rows = read(REPO_ROOT / FIRST_VOLUME_EXPORTS / f"m3-final-{dataset}.csv")
+    return span([int(r["epochs"]) for r in rows
+                 if (r["arm"], r["split"], r["shuffle"]) == (arm, "loo", "none")], "d")  # fmt: skip
+
+
+def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
+    """What the runs show: a first line with the answer, the table, and what it rests on."""
+    summaries, tests, ranks, lost = {}, {}, {}, []
+    for cfg in cfgs:
+        run_dir = run_dir_of(cfg, runs_dir)
+        summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+        if summary["status"] != "trained":  # diverged at its first epoch: no scores at all
+            lost.append(f"{cfg.run_id} {summary['status']} and is left out.")
+            continue
+        summaries.setdefault(cfg.arm, []).append(summary)
+        if tested:
+            test = json.loads((run_dir / "test.json").read_text(encoding="utf-8"))
+            tests.setdefault(cfg.arm, []).append(test["test"])
+            with np.load(run_dir / "test_ranks.npz") as kept:  # kept for the bootstrap (D056)
+                ranks.setdefault(cfg.arm, []).append(ndcg(kept["test"]))
+
+    if not summaries:
+        raise Stop(f"no run gave a score: {' '.join(lost)}")
+
+    def mean(rows: list[dict], metric: str) -> float:
+        return float(np.mean([r[metric] for r in rows]))
+
+    validation = {a: mean([s["validation"] for s in x], "ndcg@10") for a, x in summaries.items()}
+    score = {a: mean(x, "ndcg@10") for a, x in tests.items()} if tested else validation
+    ranked = sorted(score, key=score.get, reverse=True)
+    reference = REFERENCE if REFERENCE in score else ranked[0]
+    best, compared = ranked[0], [a for a in score if a != reference]
+    n_seeds = min((len(x) for a, x in summaries.items() if a not in FLOOR_ARMS), default=1)
+    found = {}
+    if tested and compared:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rows = intervals({a: np.stack(x) for a, x in ranks.items()},
+                             [(a, reference) for a in compared])  # fmt: skip
+        found = {a: dict(zip(("estimate", "low", "high"), x, strict=True))
+                 for a, x in zip(compared, rows, strict=True)}  # fmt: skip
+
+    def difference(a: str) -> str:
+        if a == reference:
+            return "reference"
+        if a not in found:
+            return ""
+        whole = all(math.isfinite(v) for v in found[a].values())
+        return interval(found[a]) if whole else "no interval: too few hits"
+
+    def apart(a: str) -> bool:
+        return found[a]["low"] > 0 or found[a]["high"] < 0
+
+    def row(a: str) -> list[str]:
+        runs = summaries[a]
+        cells = [ARM_NAMES[a], str(len(runs)), f"{validation[a]:.4f}"]
+        if tested:
+            cells += [f"{score[a]:.4f}", f"{mean(tests[a], 'hr@10'):.4f}", difference(a)]
+        epochs = "" if a in FLOOR_ARMS else (
+            f"{span([s['best_epoch'] + 1 for s in runs], 'd')} of "
+            f"{span([s['epochs'] for s in runs], 'd')}")  # fmt: skip
+        stops = "" if a in FLOOR_ARMS else ", ".join(dict.fromkeys(s["stop_reason"] for s in runs))
+        return [*cells, epochs, stops, f"{sum(s['wall_s'] for s in runs) / 60:.1f}"]
+
+    users = len(splits.validation)
+    where = f"on the test items of {users:,} users" if tested else f"on validation, {users:,} users"
+    first = f"{ARM_NAMES[best]} scored highest on this file, {where}"
+    other = next(iter(ranked[1:]), None) if best == reference else reference
+    if tested and other:
+        rival = other if best == reference else best
+        word = "excludes" if apart(rival) else "includes"
+        first += (f". The 95% interval of its difference to {ARM_NAMES[other]}"
+                  f"{', the next arm,' if best == reference else ''} {word} 0")  # fmt: skip
+        if not apart(rival):
+            first += ", so this file does not separate the two"
+    header = ["Arm", "Seeds", "Validation NDCG@10"]
+    if tested:
+        header += ["Test NDCG@10", "Test HR@10", f"Against {ARM_NAMES[reference]} (95% interval)"]
+    header += ["Best epoch", "Stopped by", "Minutes"]
+    lines = [first + ".", "", table(header, [row(a) for a in ranked]).rstrip("\n"), "", *lost]
+    if not tested:
+        lines.append(
+            "Each arm's best epoch was chosen on these same users, so no interval is "
+            "given. Without --validation-only the command reads test data, once per run."
+        )
+    elif found:
+        lines.append(seeds_line(n_seeds, users))
+    limited = [ARM_NAMES[a] for a, x in summaries.items() if any(s["truncated"] for s in x)]
+    if limited:
+        lines.append(f"{listing(limited)} stopped at a limit and may score higher with more "
+                     "epochs.")  # fmt: skip
+    waited = [ARM_NAMES[a] for a, x in summaries.items()
+              if any(s["start_reference"] and s["start_epoch"] is None for s in x)]  # fmt: skip
+    if waited:
+        lines.append(
+            f"{listing(waited)} never passed 1.5 times MostPop's validation score, so "
+            "patience did not count and the runs went on to their limit (D035)."
+        )
+    return lines
+
+
+def seeds_line(n: int, users: int) -> str:
+    """What the intervals cover with `n` seeds per arm."""
+    if n == 1:
+        return (
+            f"The intervals hold for these trained models: they draw the {users:,} test users "
+            f"anew and know one seed per arm. Whether the loss makes the difference takes "
+            f"{ENOUGH_SEEDS} seeds: --seeds 1 2 3 4 5."
+        )
+    text = f"The intervals draw the {users:,} test users and the {n} seeds of each arm anew."
+    if n < ENOUGH_SEEDS:
+        text += (
+            f" Fewer than {ENOUGH_SEEDS} seeds understate how much training varies, so they still "
+            "speak for these trained models more than for the loss."
+        )
+    return text
+
+
+def compare(
+    path: Path,
+    out: Path,
+    device: torch.device,
+    flags: dict[str, str | None],
+    arms=ARMS,
+    seeds=(1,),
+    dataset: str | None = None,
+    since: str | None = None,
+    max_epochs: int | None = None,
+    ce_chunk: int | None = None,
+    validation_only: bool = False,
+    log=print,
+) -> int:
+    """The command; returns its exit status. Run again with the same flags it goes on where it
+    stopped, and with more arms or seeds it trains only those."""
+    if out.resolve().is_relative_to((REPO_ROOT / "results").resolve()):
+        raise Stop("--dir must lie outside results/, which holds the study's results only")
+    if not path.is_file():
+        raise Stop(f"there is no file {path}")
+    try:
+        splits = prepare(path, flags, out, since, log)
+    except BadFile as err:
+        raise Stop(str(err)) from err
+    chosen, said = settings(splits, dataset)
+    cfgs = configs(splits, chosen, tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds)),
+                   max_epochs, ce_chunk)  # fmt: skip
+    for line in said:
+        log(f"[compare] {line}")
+    for cfg in {c.arm: c for c in cfgs if c.arm not in FLOOR_ARMS}.values():
+        params = ", ".join(f"{k} {v:.3g}" if isinstance(v, float) else f"{k} {v}"
+                           for k, v in cfg.params.items())  # fmt: skip
+        log(
+            f"[compare] {cfg.arm}: {params}, inputs of {cfg.max_len} items; at most "
+            f"{cfg.max_epochs} epochs (the study's runs took {study_epochs(chosen, cfg.arm)})"
+        )
+    runs_dir, plan = out / "runs", out / "plan.toml"
+    if clash := config_conflicts(cfgs, runs_dir):
+        raise Stop(f"{out} holds {clash[0]} with other settings; give the flags it was started "
+                   "with, or name another --dir")  # fmt: skip
+    check_training(cfgs, splits, device, log)
+    plan.write_text(plan_text(cfgs, chosen), encoding="utf-8")
+    if run_batch(plan, runs_dir, out / "data", device, log=log):
+        raise Stop(
+            f"a run failed and no test data were read; error.txt in its directory under {runs_dir} "
+            "says why. Delete that directory to train the run anew"
+        )
+    if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
+        raise Stop("a test read failed or was refused, as the lines above say")
+    lines = result(cfgs, runs_dir, not validation_only, splits)
+    lines += [f"{line[0].upper()}{line[1:]}." for line in said]
+    text = "\n".join(lines) + "\n"
+    (out / "result.md").write_text(text, encoding="utf-8")
+    log("\n" + text)
+    return 0
