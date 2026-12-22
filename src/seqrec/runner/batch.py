@@ -12,11 +12,12 @@ import torch
 
 from seqrec.analysis.power import NEURAL_ARMS
 from seqrec.data.registry import (
-    DATASETS,
     EXTENSION_ARMS,
     EXTENSION_SEEDS,
+    OWN,
     RQ5_ARMS,
     RQ5_SEEDS,
+    SPECS,
 )
 from seqrec.data.store import load_splits, log_path
 from seqrec.eval.test_access import TestRefused
@@ -49,7 +50,7 @@ def _check_plan(plan: Plan, runs_dir: Path) -> None:
     if unknown:
         raise ValueError(f"unknown arms in plan: {unknown}")
     outside = sorted(
-        {r.run_id for r in plan.runs if DATASETS[r.dataset].extension}
+        {r.run_id for r in plan.runs if SPECS[r.dataset].extension}
         - {r.run_id for r in plan.runs if r.arm in EXTENSION_ARMS}
     )
     if outside:  # MostPop passes RunConfig for the start rule only (D035, D085)
@@ -135,15 +136,16 @@ def require_seed_record(plan: Plan, runs_dir: Path, committed: Path | None) -> N
     METHODS 7.5 rests on 25 distinct runs of this plan, each with the arm and seed its entry
     gives and the validation value it records on this volume, and the plan has seeds 1 to n
     on leave-one-out. RQ4's large catalogue has no record and needs seeds 1 to 5 of A1 to A4
-    (D085), and RQ5's two arms have the comparator's seeds (`require_rq5_seeds`). Raises
-    before any read, so a refusal is not a read (D031)."""
+    (D085), and RQ5's two arms have the comparator's seeds (`require_rq5_seeds`). The seeds
+    on a reader's own file are the reader's choice: METHODS 7.5 sets those of the study's
+    datasets only (D103). Raises before any read, so a refusal is not a read (D031)."""
     if any(r.phase == "final" and r.arm in RQ5_ARMS for r in plan.runs):
         require_rq5_seeds(plan)
         return
     finals = [r for r in plan.runs if r.phase == "final" and r.arm in NEURAL_ARMS]
     by_id = {r.run_id: r for r in finals}
-    for dataset in sorted({r.dataset for r in finals}):
-        if DATASETS[dataset].extension:  # fixed seeds and no record (D085)
+    for dataset in sorted({r.dataset for r in finals} - {OWN}):
+        if SPECS[dataset].extension:  # fixed seeds and no record (D085)
             n = len(EXTENSION_SEEDS)
             problems = plan_seed_problems(plan, dataset, n, EXTENSION_ARMS)
             if problems:

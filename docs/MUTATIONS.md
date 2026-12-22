@@ -258,3 +258,34 @@ Added with the tests of the bootstrap's percentiles, of uniform negatives and of
 | Bootstrap interval from the 5th to the 95th percentile | `tests/test_bootstrap.py::test_the_interval_runs_from_the_2_5th_to_the_97_5th_percentile_of_the_resamples` | the 11th and 391st of 401 resampled differences, computed again in the test |
 | Uniform negatives drawn from 1 to N − 1 | `tests/test_batches.py::test_uniform_negatives_draw_every_item_from_1_to_n_alike` | item N never drawn |
 | BERT4Rec scored without its item bias | `tests/test_bert4rec.py::test_scores_read_an_appended_mask_token` | h·Wᵀ + b with a bias drawn away from zero |
+
+Added with D102. Each break was made once in a copy, and the test failed:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| The closing lines of a run not printed, or its best epoch counted from 0 | `tests/test_runner.py::test_a_run_ends_with_its_score_its_best_epoch_and_why_it_stopped` | the text against `summary.json` |
+| Patience that never counted left unsaid | `tests/test_runner.py::test_a_run_says_when_patience_never_counted` | the last line of a run under 1.5 times MostPop |
+| A progress line after every epoch | `tests/test_runner.py::test_a_run_prints_its_progress_at_an_interval` | one line in a run of eight short epochs |
+| The time left counted to the epoch cap while the start limit is nearer | `tests/test_runner.py::test_the_time_left_is_the_mean_pace_times_the_epochs_left_within_the_guard` | 80 s for four epochs of 20 s |
+| Skipped rows without their reasons, bad rows counted as repeats, users lost to the 5-core miscounted | `tests/test_data.py::test_prepare_says_what_it_dropped` | numbers known from how the file is made |
+| H2a of Video_Games set to supported in RESULTS' table | `tests/test_report.py::test_an_edited_verdict_fails_the_check` | `seqrec report --check`, the generated block |
+| "confirmed" set to "reversed" in the README | `tests/test_report.py::test_an_edited_verdict_fails_the_check` | `seqrec report --check`, the sentence built from `conclusions.csv` |
+
+Added with D103, in the same way:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| Test item placed in the training rows | `tests/test_compare.py::test_a_test_item_among_the_training_rows_stops_the_command` | train: no evaluation targets |
+| Popularity counted over all rows | `tests/test_compare.py::test_mostpop_agrees_with_an_independent_count` | MostPop counted again in the test without the package |
+| Unusable rows dropped without a word, or named by record where a field spans two lines | `tests/test_compare.py::test_every_bad_row_is_counted_and_named_by_its_line` | the lines of a file made by hand |
+| Ids stripped of blanks | `tests/test_compare.py::test_ids_stay_the_text_they_are` | `7` and `7 ` are two users |
+| Milliseconds taken for seconds, or times without an offset in another zone | `tests/test_compare.py::test_times_in_seconds_milliseconds_and_iso_are_one_scale` | one instant in seven notations |
+| The first of two possible item columns taken | `tests/test_compare.py::test_a_column_that_is_missing_or_doubtful_is_asked_for` | the message names both and the flag |
+| The seed record passed over for the study's datasets | `tests/test_compare.py::test_the_studys_datasets_still_need_their_seed_record` | `SeedCountRefused` for each |
+| Runs on a reader's file exported, or `results/` taken as their directory | `tests/test_compare.py::test_runs_on_ones_own_data_are_never_exported` | the refusals; the second in `test_the_studys_directory_and_changed_flags_or_rows_are_refused` |
+| The file's name written into the plan | `tests/test_compare.py::test_nothing_of_the_file_is_written_outside_its_directory` | a search of every text the command writes |
+| `--validation-only` reading test data | `tests/test_compare.py::test_the_command_reads_test_data_once_and_goes_on_where_it_stopped` | no `test_access.jsonl` |
+| The nearest catalogue taken by difference instead of ratio | `tests/test_compare.py::test_the_nearest_catalogue_is_chosen_and_a_far_one_is_said` | 7,000 items are nearer to 11,961 than to 3,416 |
+| "excludes 0" said of every interval | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | two arms of equal skill |
+| Three seeds taken for enough | `tests/test_compare.py::test_the_table_says_what_its_seeds_can_carry` | the line under the table |
+| Memory not checked before training | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | no run directory after the refusal |

@@ -67,6 +67,10 @@ DATASETS: dict[str, DatasetSpec] = {
         ),
     )
 }
+# The file a reader gives to `seqrec compare` (D103). It is no dataset of the study: DATASETS,
+# which the study's commands offer and report, leaves it out, and SPECS is what a run may name.
+OWN = "own"
+SPECS = DATASETS | {OWN: DatasetSpec(OWN, "", "", max_len=50, time_unit="ms")}
 # Prepared by `seqrec data prepare` unless datasets are named: those the analysis uses, without
 # MovieLens-20M, dropped from the study (D070, D097).
 CORE_DATASETS = tuple(
@@ -94,5 +98,5 @@ _SECONDS = {"s": (1, 1), "d": (86_400, 1), "ms": (1, 1000)}  # multiply, then di
 
 def to_seconds(ts, dataset: str):
     """Timestamps of a dataset's source (an int64 array or tensor) in whole seconds."""
-    times, per = _SECONDS[DATASETS[dataset].time_unit]
+    times, per = _SECONDS[SPECS[dataset].time_unit]
     return ts * times // per

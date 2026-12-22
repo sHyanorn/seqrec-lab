@@ -39,7 +39,7 @@ import numpy as np
 import torch
 
 from seqrec.data.invariants import check_batch_positions, check_split
-from seqrec.data.registry import DATASETS
+from seqrec.data.registry import SPECS
 from seqrec.data.splits import (
     EvalSplit,
     SealedOff,
@@ -278,8 +278,8 @@ def progress_line(state: dict, cfg: RunConfig, ndcg: float) -> str:
     left = min((limit - state["epoch"]) * pace, cfg.guard_hours * 3600 - state["wall_s"])
     return (
         f"epoch {state['epoch']} of at most {limit}, validation NDCG@10 {ndcg:.4f}, best "
-        f"{state['best']:.4f} after epoch {state['best_epoch'] + 1}; {duration(pace)} per epoch, at "
-        f"most {duration(max(left, 0))} left"
+        f"{state['best']:.4f} after epoch {state['best_epoch'] + 1}; {duration(pace)} per epoch, "
+        f"at most {duration(max(left, 0))} left"
     )
 
 
@@ -369,7 +369,7 @@ def _memory_peaks(metrics_path: Path) -> dict:
 
 
 def max_len_of(cfg: RunConfig) -> int:
-    return cfg.max_len or DATASETS[cfg.dataset].max_len
+    return cfg.max_len or SPECS[cfg.dataset].max_len
 
 
 def _evaluate(model: Model, split: EvalSplit, max_len: int, device: torch.device) -> EvalResult:

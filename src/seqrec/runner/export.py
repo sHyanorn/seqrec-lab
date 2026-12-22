@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pynvml
 
+from seqrec.data.registry import OWN
 from seqrec.data.stats import write_csv
 from seqrec.eval.test_access import MAX_ANCHOR_READS, TestRefused, count_reads
 from seqrec.runner.attempts import failures
@@ -396,6 +397,8 @@ def export(
     `written` is a file to list the batch files in, one name per line."""
     require_backed_reads(out_dir, runs_dir)
     rows = [run_row(p.parent) for p in sorted(runs_dir.glob("*/*/config.json"))]
+    if any(r["dataset"] == OWN for r in rows):  # the exports are the study's (D103)
+        raise ValueError(f"{runs_dir} holds runs of `seqrec compare`, which are not exported")
     problems = [
         f"{r['run_id']}: NVML samples missing or unreadable"
         for r in rows

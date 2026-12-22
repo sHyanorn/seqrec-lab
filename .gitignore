@@ -5,9 +5,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Raw and processed datasets, run artifacts and checkpoints stay local
+# Raw and processed datasets, run artifacts, checkpoints and readers' own data stay local
 /data/
 /runs/
+/own/
 /checkpoints/
 *.pt
 *.ckpt
