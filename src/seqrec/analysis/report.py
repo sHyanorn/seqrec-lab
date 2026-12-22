@@ -602,62 +602,30 @@ def rq4_summary(r: Results) -> str:
     )
 
 
-def rq4_readme(r: Results) -> str:
-    """RQ4's registered findings in brief, for the README, and the post hoc check of the
-    lowest HNSW recall (D090)."""
-
-    def primary(kind: str) -> list[dict]:
-        return [p for p in r.rq4["points"] if p["primary"] == "True" and p["index"] == kind]
-
-    def recall(kind: str) -> str:
-        values = [float(p["recall@10_mean"]) for p in primary(kind)]
-        return f"{min(values):.3f} to {max(values):.3f}"
-
-    readings = [x["reading"] for x in r.rq4["readings"]]
-    holds = readings.count("holds")
-    count = "all" if holds == len(readings) else f"{holds} of the"
-    n = sum(int(c["runs"]) for c in r.rq4["checks"])
-    low = min(primary("hnsw"), key=lambda p: float(p["recall@10_mean"]))
-    ef = primary_param(r, "hnsw")
-    post_hoc = [x[f"hnsw{ef}_l2_reduction"] for x in r.rq4_indep
-                if (x["arm"], x["dataset"]) == (low["arm"], low["dataset"])]  # fmt: skip
-    return (
-        f"**RQ4, exploratory**: approximate search on the item vectors of the {n} leave-one-out "
-        "final runs of the SASRec-backbone arms. Mean recall@10 at the primary points is "
-        f"{recall('hnsw')} with HNSW and {recall('ivf')} with IVF-Flat. The hypothesis that it "
-        f"differs across objectives by more than 0.02 holds in {count} "
-        f"{NUMBER_WORDS[len(readings)]} readings, between tuned configurations. The lowest is "
-        f"{ARM_NAMES[low['arm']]}'s on {DATASET_NAMES[low['dataset']]}; in a [post hoc check]"
-        f"(docs/REPORT.md#post-hoc-check-of-gsasrecs-recall), its {NUMBER_WORDS[len(post_hoc)]} "
-        f"runs there reach {span(post_hoc, '.3f')} after the standard reduction to "
-        "nearest-neighbour search.\n"
-    )
-
-
 TEMPORAL_FOCUS = "steam"  # where the README's leave-one-out results reverse published gaps
 
 
 def temporal_readme(r: Results) -> str:
-    """The temporal split beside the README's leave-one-out results (METHODS 7.4, D090): the
-    comparisons with BERT4Rec where those results reverse published gaps and each dataset's
-    share of test targets outside the vocabulary."""
-    d = TEMPORAL_FOCUS
-    ce, g = (r.test("temporal split", "F1", d, a, families.A5) for a in (families.A2, families.A4))
-    oov = {x["dataset"]: float(x["test_oov_target_share"]) for x in r.stats if x["split"] == "gts"}
-    shares = [f"{100 * oov[x]:.1f}%" for x in STUDIED]
-    shares[0] += " of the test targets"
-    above = [ARM_NAMES[t["a"]] for t in (ce, g) if t["status"] == "rejected"]
-    verdict = (
-        f"{listing(above)} {'is' if len(above) == 1 else 'are'} above BERT4Rec"
-        if above
-        else "neither is separated from BERT4Rec"
-    )  # the directional tests' status
+    """What the temporal split says of the arms that reverse published gaps in the README's
+    leave-one-out results (METHODS 7.4, D090), if neither directional test rejects."""
+    for a in (families.A2, families.A4):
+        status = r.test("temporal split", "F1", TEMPORAL_FOCUS, a, families.A5)["status"]
+        if status != "not rejected":
+            raise ValueError(f"{a} against BERT4Rec is {status} on the temporal split")
     return (
-        "On the temporal split, a secondary analysis, SASRec-CE and gSASRec against BERT4Rec on "
-        f"{DATASET_NAMES[d]} are {interval(ce)} and {interval(g)}, so {verdict}. On that split, "
-        f"{listing([f'{s} on {DATASET_NAMES[x]}' for s, x in zip(shares, STUDIED, strict=True)])} "
-        "are outside the vocabulary of the training period and count as misses "
+        "On the temporal split, a secondary analysis, neither SASRec-CE nor gSASRec is separated "
+        f"from BERT4Rec on {DATASET_NAMES[TEMPORAL_FOCUS]} "
         "([report](docs/REPORT.md#7-robustness)).\n"
+    )
+
+
+def temporal_targets(r: Results) -> str:
+    """Each dataset's share of test targets that the temporal split's training never saw."""
+    oov = {x["dataset"]: float(x["test_oov_target_share"]) for x in r.stats if x["split"] == "gts"}
+    shares = [f"{100 * oov[d]:.1f}% on {DATASET_NAMES[d]}" for d in STUDIED]
+    return (
+        f"Of the temporal split's test targets, {listing(shares)} are outside the vocabulary of "
+        "the training period and count as misses.\n"
     )
 
 
@@ -771,8 +739,8 @@ def blocks(r: Results) -> dict[str, Callable[[], str]]:
         "published": lambda: published_table(r),
         "arms": lambda: arms_table(r),
         "times": lambda: times_table(r),
-        "rq4-readme": lambda: rq4_readme(r),
         "temporal-readme": lambda: temporal_readme(r),
+        "temporal-targets": lambda: temporal_targets(r),
         "rq4-summary": lambda: rq4_summary(r) + "\n",
         "rq4-checks": lambda: rq4_checks(r),
         "rq4-machine": lambda: rq4_machine(r),

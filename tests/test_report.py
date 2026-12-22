@@ -768,25 +768,32 @@ def test_an_edited_number_in_a_block_fails_the_check(copy, capsys):
 
 
 @pytest.mark.parametrize(
-    "figure, edited",
+    "name, said, edited",
     [
-        ("-1.7% (-4.6% to +1.2%)", "-1.8% (-4.6% to +1.2%)"),  # SASRec-CE, temporal split
-        ("-1.9% (-3.8% to +0.1%)", "-1.9% (-3.8% to +0.2%)"),  # gSASRec, temporal split
-        ("1.2% of the test targets on MovieLens-1M", "1.3% of the test targets on MovieLens-1M"),
-        ("48.2% on Video_Games", "42.8% on Video_Games"),  # test targets outside the vocabulary
-        ("13.3% on Steam", "13.4% on Steam"),
-        ("0.906 to 0.934", "0.906 to 0.943"),  # gSASRec on HNSW, post hoc
+        ("README.md", "neither SASRec-CE nor gSASRec is separated", "only gSASRec is separated"),
+        ("docs/REPORT.md", "1.2% on MovieLens-1M,", "1.3% on MovieLens-1M,"),
+        ("docs/REPORT.md", "48.2% on Video_Games", "42.8% on Video_Games"),
+        ("docs/REPORT.md", "13.3% on Steam", "13.4% on Steam"),
     ],
 )
-def test_the_readme_figures_beside_the_results_are_generated(copy, capsys, figure, edited):
-    """The temporal split beside the leave-one-out results and the post hoc check beside RQ4's
-    HNSW recall: each figure is in the README once, and an edit by hand fails the check."""
-    readme = copy / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    assert text.count(figure) == 1
-    readme.write_text(text.replace(figure, edited), encoding="utf-8")
+def test_what_the_temporal_split_says_is_generated(copy, capsys, name, said, edited):
+    """The README's sentence on Steam, and the report's test targets outside the vocabulary."""
+    path = copy / name
+    text = path.read_text(encoding="utf-8")
+    assert text.count(said) == 1
+    path.write_text(text.replace(said, edited), encoding="utf-8")
     assert cli_main(["report", "--check", "--root", str(copy)]) == 1
-    assert "README.md (generated)" in capsys.readouterr().err
+    assert f"{name} (generated)" in capsys.readouterr().err
+
+
+def test_the_readmes_temporal_sentence_needs_two_tests_that_do_not_reject():
+    r = report.Results(REPO)
+    for a in ("sasrec-ce", "gsasrec"):
+        row = r.test("temporal split", "F1", "steam", a, "bert4rec")
+        row["status"] = "rejected"
+        with pytest.raises(ValueError, match=f"{a} against BERT4Rec is rejected"):
+            report.temporal_readme(r)
+        row["status"] = "not rejected"
 
 
 def test_a_changed_figure_value_fails_the_check(copy, capsys):
@@ -931,8 +938,8 @@ def test_small_rounds_an_upper_bound_up_to_two_significant_figures():
 def test_every_block_renders_from_the_committed_results():
     """Blocks no committed document uses yet are still built from the committed files, so a
     change to those files cannot break them unseen."""
-    prose = {"answer", "rq4-readme", "rq4-summary", "rq4-checks", "rq4-machine", "rq4-post-hoc",
-             "temporal-readme"}  # fmt: skip
+    prose = {"answer", "rq4-summary", "rq4-checks", "rq4-machine", "rq4-post-hoc",
+             "temporal-readme", "temporal-targets"}  # fmt: skip
     for name, generate in report.blocks(report.Results(REPO)).items():
         text = generate()
         if name in prose:

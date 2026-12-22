@@ -289,6 +289,11 @@ Each F1 and F2 comparison beside its temporal-split and HR@10 repeats and its bo
 <!-- END generated:robustness-steam -->
 
 - **Temporal split.** Kendall's τ between the leave-one-out and temporal rankings of the five neural arms is 0.60 on MovieLens-1M, 0.80 on Video_Games and 0.40 on Steam. On Steam BERT4Rec is first on the temporal split, and SASRec-CE and gSASRec are not separated from it.
+
+<!-- BEGIN generated:temporal-targets -->
+Of the temporal split's test targets, 1.2% on MovieLens-1M, 48.2% on Video_Games and 13.3% on Steam are outside the vocabulary of the training period and count as misses.
+<!-- END generated:temporal-targets -->
+
 - **HR@10.** Seven of eight statuses match the primary analysis on MovieLens-1M, all eight on Video_Games and six of eight on Steam.
 - **Bootstrap.** Every interval excludes zero and has the sign of its primary estimate. Resampling five to ten seeds with replacement understates the variation between runs (D056).
 - **Shuffled order (F4).** Shuffling the item order within each sequence, in training and evaluation, lowers SASRec-CE by more than the SESOI on every dataset and BERT4Rec on MovieLens-1M (tests above), so both models use the order.
