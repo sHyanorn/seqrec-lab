@@ -130,6 +130,11 @@ def _csv_records(path: Path) -> tuple[list[str], Records]:
                     yield begin, reader.line_num, row
                     begin = reader.line_num + 1
         except csv.Error as err:
+            if "field limit" in str(err) and reader.line_num == begin:
+                raise BadFile(
+                    f"line {begin} has a field of more than {csv.field_size_limit():,} characters. "
+                    "Export the user, item and time columns only"
+                ) from err
             raise BadFile(
                 f"the record that begins on line {begin} is no CSV ({err}): a quote in its text "
                 "is not doubled. Export the user, item and time columns only, or write each "

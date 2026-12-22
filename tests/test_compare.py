@@ -10,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 from conftest import random_frame
@@ -151,6 +152,19 @@ def test_rows_joined_by_a_stray_pair_of_quotes_are_counted(tmp_path):
     df, info = _read(tmp_path, _titles("t", '"open', "t", 'end"', "t"))
     assert list(df["item"]) == ["0", "1", "4"] and info["long"] == (1, 3)
     assert _read(tmp_path, _titles("t", '"a ""quoted"" title"'))[1]["long"] == (0, 0)
+
+
+def test_a_field_too_long_for_a_csv_is_told_from_a_stray_quote(tmp_path):
+    with pytest.raises(BadFile, match="^line 3 has a field of more than 131,072 characters"):
+        _read(tmp_path, _titles("t", "x" * 140_000))
+    with pytest.raises(BadFile, match="begins on line 3 .* quote in its text is not doubled"):
+        _read(tmp_path, _titles("t", '"open', *["x" * 1000] * 140))
+
+
+@pytest.mark.parametrize("mark", [",", ";", "\t", "|"])
+def test_the_separator_is_found(tmp_path, mark):
+    df, _ = _read(tmp_path, _titles("t").replace(",", mark))
+    assert (df["user"][0], df["item"][0]) == ("1", "0")
 
 
 def test_a_cut_gz_file_ends_with_a_message(tmp_path):
@@ -383,15 +397,20 @@ def test_rows_joined_by_a_stray_pair_of_quotes_are_said(shop, capsys):
     text = "".join(f"{x},{notes.get(n, 't')}\n" for n, x in enumerate(lines))
     Path("secret-shop.csv").write_text(text)
     assert _compare("--arms", "mostpop", "--validation-only") == 0
-    assert "span several lines: 1, with 3 lines in all" in capsys.readouterr().out
+    said = "ows that span several lines: 1, with 3 lines in all"
+    assert said in capsys.readouterr().out
+    assert said in Path("own/secret-shop/result.md").read_text()
 
 
 def test_users_whose_last_items_have_equal_times_are_counted(shop, capsys):
-    for name, ts in (("apart", shop["row"]), ("days", shop["ts"] // 200)):
-        _shop(Path(f"{name}.csv"), shop.assign(ts=ts))
+    few = random_frame(seed=1, users=9, per_user=(2, 4)).assign(ts=5)  # the 5-core drops them
+    few = few.assign(user="few" + few["user"], row=few["row"] + len(shop))
+    days = pd.concat([shop.assign(ts=shop["ts"] // 200), few], ignore_index=True)
+    for name, frame in (("apart", shop.assign(ts=shop["row"])), ("days", days)):
+        _shop(Path(f"{name}.csv"), frame)
         assert cli_main(["compare", f"{name}.csv", "--arms", "mostpop", "--validation-only"]) == 0
     assert "same time" not in Path("own/apart/result.md").read_text()
-    seqs = _histories(shop.assign(ts=shop["ts"] // 200))
+    seqs = _histories(days)
     n = sum(len(set(list(s.values())[-2:])) == 1 for s in seqs.values())
     assert 0 < n < len(seqs)
     said = f"or {n} of {len(seqs)} users ({n / len(seqs):.1%}) the last two items have the same"
@@ -604,7 +623,8 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=()):
         run_dir = run_mod.run_dir_of(cfg, tmp_path)
         run_dir.mkdir(parents=True)
         r = np.array(ranks[cfg.arm])
-        metrics = {"ndcg@10": compare.ndcg(r).mean(), "hr@10": (r <= 10).mean()}
+        metrics = {"ndcg@10": compare.ndcg(r).mean()}
+        metrics |= {f"hr@{k}": (r <= k).mean() for k in (5, 10, 20)}
         summary = {
             "status": "diverged" if (cfg.arm, cfg.seed) in lost else "trained",
             "validation": metrics | ({"ndcg@10": validation[cfg.arm]} if validation else {}),
@@ -637,6 +657,14 @@ def test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0(tm
     assert "SASRec-BCE scored highest" in first and "difference to SASRec-CE excludes 0" in first
     order = {"sasrec-ce": 0.3, "sasrec-bce": 0.1, "sasrec-ss": 0.2}  # validation's, not test's
     assert _result(tmp_path / "d", ahead, validation=order)[0] == first
+
+
+def test_the_table_gives_the_cutoff_its_header_names(tmp_path):
+    ranks = {"sasrec-ce": [1, 7, 15, 50], "mostpop": [7, 7, 7, 15]}
+    lines = "\n".join(_result(tmp_path, ranks)).splitlines()
+    rows = [[c.strip() for c in x.split("|")] for x in lines if x.startswith("|")]
+    at = rows[0].index("Test HR@10")
+    assert {r[1]: r[at] for r in rows[2:]} == {"SASRec-CE": "0.5000", "MostPop": "0.7500"}
 
 
 def test_the_first_line_says_what_the_table_says_when_there_are_too_few_hits(tmp_path):
