@@ -1402,6 +1402,22 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Parquet: pyarrow is no dependency of the study and stays out of its lock. Without it the command names `uv run --with pyarrow seqrec compare FILE.parquet`; CI runs the Parquet test that way.
 - Checked on MovieLens-1M given as a plain CSV, on validation data only: users, items and every sequence are those of the study's split. SASRec-BCE after one epoch on one thread has the same weights, by their hash, as `seqrec run` gives with that seed and those settings. MostPop agrees with a count made without the package.
 - Checked on a shop's file made from a public dataset outside the study: a sample of the users of Amazon's Musical_Instruments, 198,419 rows, with repeats, missing ids and broken times put in. 4,756 users and 3,097 items are left. With one seed and at most 40 epochs, test NDCG@10 is 0.0369 for sampled softmax, 0.0344 for full cross-entropy, 0.0335 for BCE and 0.0248 for MostPop. The intervals against full cross-entropy are -0.1% to +15.6% for sampled softmax and -11.3% to +7.5% for BCE, so this file separates neither of them from it and does not show the study's order. Full cross-entropy was best at epoch 15 and fell afterwards, a sign that MovieLens-1M's settings are not the best for a file this sparse. The machine restarted during this run, and the same command went on from epoch 28.
+- Amendment 2026-12-22, registered before any of its runs: which of the study's three settings a shop's file should get. Nothing registered in the study changes. No test data are read, of these files or of the study's.
+  - Question: the command takes the settings of the nearest number of items, so a shop with 3,000 items gets MovieLens-1M's. MovieLens-1M has 165.5 interactions per user, a shop five to fifteen, Video_Games 8.6 and Steam 12.4. If these settings hold one arm back more than the other, the command answers a question about settings while it seems to answer one about losses.
+  - Files: samples of users from categories of Amazon Reviews 2023 that are no part of the study, all made as the shop's file above: the users with four ratings or more, a share of them by the CRC-32 of their id, 7% of the rows repeated 30 days later and 60 rows broken. The sizes are those after the 5-core, and the last three columns are what each rule below picks:
+
+    | File | Share | Users, items | Interactions per user | Items | Per user | Both |
+    |---|---|---|---|---|---|---|
+    | Musical_Instruments | 20% | 4,756, 3,097 | 8.1 | MovieLens-1M | Video_Games | Steam |
+    | Baby_Products | 10% | 7,367, 3,664 | 7.5 | MovieLens-1M | Video_Games | Steam |
+    | CDs_and_Vinyl | 12% | 4,029, 4,820 | 10.9 | MovieLens-1M | Steam | Steam |
+    | Industrial_and_Scientific | 45% | 12,429, 8,113 | 7.7 | Steam | Video_Games | Steam |
+
+  - Runs: SASRec-CE and SASRec-SS with each of the three settings on every file, `--validation-only --max-epochs 80`, seed 1. Seed 2 on Musical_Instruments shows the noise. The input length is part of the settings: up to 200 items with MovieLens-1M's, 50 with the other two. Each run has one CPU thread, and four run at a time.
+  - Measure: the validation NDCG@10 of a run's best epoch, as the command prints it. The loss of a setting, for one arm on one file, is its distance below the best of the three as a share of the best.
+  - Rules: (1) the nearest number of items, as now; (2) the nearest number of interactions per user; (3) the nearest in both, by the sum of the two squared log ratios. The first two compare ratios too.
+  - Decision, on seed 1: the first rule in this order whose choice has a loss of at most 2% (the study's SESOI) for both arms on every file. If there is none, the rule with the smallest mean loss over arms and files, the earlier one if two are equal, and the command then prints the line that tries the other two settings on validation. What seed 2 would change is said beside it.
+  - Time: about 11 hours, from the pace of two epochs on a file whose items were shuffled over its rows. The files run in the order of the table, seed 2 before the fourth. If the runs take much longer, the fourth file is left out and this record says so. A best epoch close to the 80th is named, since more epochs may raise that score.
 
 ## D104 A README for the two questions its readers have
 
