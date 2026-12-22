@@ -4,6 +4,7 @@ import csv
 import gzip
 import json
 import math
+import time
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
@@ -73,6 +74,7 @@ def test_a_column_that_is_missing_or_doubtful_is_asked_for(tmp_path, header, fla
         ("1700000000", DAY * 1000),
         ("1700000000.25", DAY * 1000 + 250),
         ("1700000000123", DAY * 1000 + 123),
+        ("956703932", 956_703_932_000),  # nine digits: before 2001-09-09
         ("2023-11-14T22:13:20Z", DAY * 1000),
         ("2023-11-14 23:13:20+01:00", DAY * 1000),
         ("2023-11-14 22:13:20", DAY * 1000),
@@ -83,9 +85,22 @@ def test_times_in_seconds_milliseconds_and_iso_are_one_scale(text, ms):
     assert parse_time(text)[0] == ms
 
 
-@pytest.mark.parametrize("text", ["14/11/2023", "20231114", "0", "-5", "nan", "soon", "", "1e20"])
+@pytest.mark.parametrize(
+    "text",
+    ["14/11/2023", "0", "-5", "nan", "soon", "", "1e20",
+     # Calendar times written as numbers, of 8, 10, 12 and 14 digits.
+     "20231114", "2021123118", "0112202118", "202112311805", "311220211805", "20211231180500"],
+)  # fmt: skip
 def test_a_time_in_no_known_notation_is_not_guessed(text):
     assert parse_time(text) is None
+
+
+def test_a_time_later_than_tomorrow_is_none():
+    now = time.time()
+    for factor in (1, 1000):  # seconds and milliseconds
+        assert parse_time(str(int((now + 80_000) * factor)))
+        assert parse_time(str(int((now + 90_000) * factor))) is None
+    assert parse_time("2999-01-01") is None
 
 
 BAD = (
@@ -118,6 +133,36 @@ def test_every_bad_row_is_counted_and_named_by_its_line(tmp_path, packed):
     assert listed[4] == {"line": "8", "reason": "unusable time", "value": "31/12/2023"}
 
 
+def _titles(*titles):
+    rows = "".join(f"1,{i},{DAY + i},{title}\n" for i, title in enumerate(titles))
+    return f"user,item,time,title\n{rows}"
+
+
+@pytest.mark.parametrize(
+    "titles", [("t", '"open', "t", '"end', "t"), ("t", '"open', "t"), ("t", '"5" disc"', "t")]
+)
+def test_a_quote_that_is_not_doubled_stops_the_reading(tmp_path, titles):
+    with pytest.raises(BadFile, match="begins on line 3 .*user, item and time columns only"):
+        _read(tmp_path, _titles(*titles))
+
+
+def test_rows_joined_by_a_stray_pair_of_quotes_are_counted(tmp_path):
+    """The pair closes at a field's end, so the file is valid CSV; only the lines tell."""
+    df, info = _read(tmp_path, _titles("t", '"open', "t", 'end"', "t"))
+    assert list(df["item"]) == ["0", "1", "4"] and info["long"] == (1, 3)
+    assert _read(tmp_path, _titles("t", '"a ""quoted"" title"'))[1]["long"] == (0, 0)
+
+
+def test_a_cut_gz_file_ends_with_a_message(tmp_path):
+    path = tmp_path / "shop.csv.gz"
+    whole = gzip.compress(_titles(*"abcdefghij" * 50).encode())
+    half, damaged = len(whole) // 2, whole[:99] + bytes(50) + whole[149:]
+    for part in (whole[:half], whole[:-4], damaged, b"user,item,time\n"):
+        path.write_bytes(part)
+        with pytest.raises(BadFile, match="cannot be read to its end .* export it again"):
+            read_own(path, {}, tmp_path / "bad.csv")
+
+
 def test_ids_stay_the_text_they_are(tmp_path):
     rows = [("007", "1e5"), ("7", "1.0"), ("7 ", "A,1"), ("Ünal", '"q"')]
     path = tmp_path / "shop.csv"
@@ -133,6 +178,9 @@ def test_rows_before_since_are_counted_apart_from_bad_ones(tmp_path):
     df, info = read_own(path, {}, tmp_path / "bad.csv", since=(DAY + 1) * 1000)
     assert list(df["item"]) == ["b"] and info["skipped"] == {"before --since": 1}
     assert (tmp_path / "bad.csv").read_text().count("\n") == 1  # the header alone
+    midnight = parse_time("2023-11-15")[0]  # the day itself is read, from its first moment
+    path.write_text("user,item,time\n1,a,2023-11-14T23:59:59Z\n1,b,2023-11-15T00:00:00Z\n")
+    assert list(read_own(path, {}, tmp_path / "bad.csv", since=midnight)[0]["item"]) == ["b"]
 
 
 def test_a_file_with_no_usable_row_says_what_a_time_may_look_like(tmp_path):
@@ -166,6 +214,10 @@ def test_a_parquet_file_gives_the_rows_of_the_same_csv(tmp_path):
     df, info = read_own(tmp_path / "shop.parquet", {}, tmp_path / "bad.csv")
     same, _ = _read(tmp_path, f"user_id,item,time\n7,a,{DAY}\n,b,{DAY}\n8,c,{DAY}\n")
     assert df.equals(same) and info["lines"] == {"no user": ["2"]}
+    whole = (tmp_path / "shop.parquet").read_bytes()
+    (tmp_path / "shop.parquet").write_bytes(whole[: len(whole) // 2])
+    with pytest.raises(BadFile, match="cannot be read to its end"):
+        read_own(tmp_path / "shop.parquet", {}, tmp_path / "bad.csv")
 
 
 # The command
@@ -198,22 +250,27 @@ def _compare(*args):
 RUNS = Path("own/secret-shop/runs/compare")
 
 
-def _by_hand(frame, popularity_from=slice(None, -2)):
-    """MostPop's NDCG@10 on the validation and test items, counted without the package: the
-    earliest of repeated pairs, a 5-core, the last item for test and the one before it for
-    validation, popularity over the rest, and ties against the target."""
+def _histories(frame):
+    """Every user's items with their times, oldest first, counted without the package: the
+    earliest of repeated pairs, equal times in the order of the file, and a 5-core."""
     rows = sorted(zip(frame["user"], frame["ts"], frame["row"], frame["item"], strict=True))
     seqs = {}
-    for user, _, _, item in rows:
-        if item not in seqs.setdefault(user, []):
-            seqs[user].append(item)
+    for user, ts, _, item in rows:
+        seqs.setdefault(user, {}).setdefault(item, ts)
     while True:
         count = Counter(i for s in seqs.values() for i in s)
-        kept = {u: [i for i in s if count[i] >= 5] for u, s in seqs.items()}
+        kept = {u: {i: ts for i, ts in s.items() if count[i] >= 5} for u, s in seqs.items()}
         kept = {u: s for u, s in kept.items() if len(s) >= 5}
         if kept == seqs:
-            break
+            return seqs
         seqs = kept
+
+
+def _by_hand(frame, popularity_from=slice(None, -2)):
+    """MostPop's NDCG@10 on the validation and test items, counted without the package: the
+    last item for test and the one before it for validation, popularity over the rest, and
+    ties against the target."""
+    seqs = {u: list(s) for u, s in _histories(frame).items()}
     popularity = Counter(i for s in seqs.values() for i in s[popularity_from])
     catalogue = {i for s in seqs.values() for i in s}
 
@@ -290,6 +347,74 @@ def test_the_command_reads_test_data_once_and_goes_on_where_it_stopped(shop, cap
     assert "1 of 3 runs pending" in capsys.readouterr().out
     logs = list(RUNS.glob("*/test_access.jsonl"))
     assert len(logs) == 3 and all(count_reads(p)["final"] == 1 for p in logs)
+
+
+def test_a_stop_while_test_data_are_read_costs_the_same_command_nothing(shop, monkeypatch):
+    """The study's runs keep their one read: tests/test_runner.py."""
+
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(run_mod, "_save_ranks", stop)
+        with pytest.raises(KeyboardInterrupt):
+            _compare("--arms", "mostpop")
+    assert _compare("--arms", "mostpop") == 0
+    assert _scores("mostpop") == pytest.approx(_by_hand(shop), abs=1e-12)
+    reads = count_reads(RUNS / "mostpop-own-loo-s1" / "test_access.jsonl")
+    assert (reads["final"], reads["completed"]) == (2, 1)
+
+
+def test_a_stop_while_the_log_is_written_leaves_no_broken_log(shop, monkeypatch):
+    def half(path, **arrays):
+        Path(path).write_bytes(b"PK half a file")
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(np, "savez_compressed", half)
+        with pytest.raises(KeyboardInterrupt):
+            _compare("--arms", "mostpop")
+    assert _compare("--arms", "mostpop") == 0
+
+
+def test_rows_joined_by_a_stray_pair_of_quotes_are_said(shop, capsys):
+    lines = Path("secret-shop.csv").read_text().splitlines()
+    notes = {0: "note", 5: '"open', 7: 'end"'}
+    text = "".join(f"{x},{notes.get(n, 't')}\n" for n, x in enumerate(lines))
+    Path("secret-shop.csv").write_text(text)
+    assert _compare("--arms", "mostpop", "--validation-only") == 0
+    assert "span several lines: 1, with 3 lines in all" in capsys.readouterr().out
+
+
+def test_users_whose_last_items_have_equal_times_are_counted(shop, capsys):
+    for name, ts in (("apart", shop["row"]), ("days", shop["ts"] // 200)):
+        _shop(Path(f"{name}.csv"), shop.assign(ts=ts))
+        assert cli_main(["compare", f"{name}.csv", "--arms", "mostpop", "--validation-only"]) == 0
+    assert "same time" not in Path("own/apart/result.md").read_text()
+    seqs = _histories(shop.assign(ts=shop["ts"] // 200))
+    n = sum(len(set(list(s.values())[-2:])) == 1 for s in seqs.values())
+    assert 0 < n < len(seqs)
+    said = f"or {n} of {len(seqs)} users ({n / len(seqs):.1%}) the last two items have the same"
+    assert said in Path("own/days/result.md").read_text() and said in capsys.readouterr().out
+
+
+def test_inputs_hold_the_longest_history_before_the_test_item(shop):
+    assert _compare("--arms", "sasrec-bce", "--validation-only") == 0
+    (run,) = load_plan(Path("own/secret-shop/plan.toml")).runs
+    assert run.max_len == max(map(len, _histories(shop).values())) - 1
+
+
+def test_floor_arms_alone_are_given_without_settings_or_seeds(shop):
+    assert _compare("--arms", "mostpop", "transition") == 0
+    below = Path("own/secret-shop/result.md").read_text().rsplit("|", 1)[1]
+    assert "test users anew" in below
+    assert not any(word in below for word in ("seed", "loss", "settings", "epoch"))
+
+
+def test_a_copy_without_git_is_told_to_clone(shop, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(run_mod, "REPO_ROOT", tmp_path)
+    assert _compare("--arms", "mostpop") == 1
+    assert "a ZIP download has no commit: clone it with git" in capsys.readouterr().err
 
 
 def test_a_run_that_diverges_is_named_and_left_out(shop, monkeypatch):
@@ -467,8 +592,10 @@ def test_the_nearest_catalogue_is_chosen_and_a_far_one_is_said(items, dataset, f
     assert compare.settings(Split, "steam")[0] == "steam"
 
 
-def _result(tmp_path, monkeypatch, ranks, seeds=1):
-    """The lines of `result` for runs with these test ranks, one list of users per arm."""
+def _result(tmp_path, ranks, seeds=1, validation=None, lost=()):
+    """The lines of `result` for runs with these test ranks, one list of users per arm. An
+    arm's validation score is that of the same ranks, unless `validation` gives it, and the
+    runs of `lost`, pairs of arm and seed, diverged."""
     cfgs = [
         RunConfig(batch="compare", dataset=OWN, split="loo", arm=a, seed=s, phase="final")
         for a in ranks for s in range(1, seeds + 1)
@@ -479,8 +606,10 @@ def _result(tmp_path, monkeypatch, ranks, seeds=1):
         r = np.array(ranks[cfg.arm])
         metrics = {"ndcg@10": compare.ndcg(r).mean(), "hr@10": (r <= 10).mean()}
         summary = {
-            "status": "trained", "validation": metrics, "best_epoch": 4, "epochs": 9, "wall_s": 60,
-            "stop_reason": "patience", "truncated": False, "start_reference": 0.1, "start_epoch": 0,
+            "status": "diverged" if (cfg.arm, cfg.seed) in lost else "trained",
+            "validation": metrics | ({"ndcg@10": validation[cfg.arm]} if validation else {}),
+            "best_epoch": 4, "epochs": 9, "wall_s": 60, "stop_reason": "patience",
+            "truncated": False,
         }  # fmt: skip
         (run_dir / "summary.json").write_text(json.dumps(summary))
         (run_dir / "test.json").write_text(json.dumps({"test": metrics}))
@@ -492,22 +621,28 @@ def _result(tmp_path, monkeypatch, ranks, seeds=1):
     return compare.result(cfgs, tmp_path, True, Split)
 
 
-def test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0(
-    tmp_path, monkeypatch
-):
+def test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0(tmp_path):
     clear = {"sasrec-ce": [1] * 200, "sasrec-ss": [2] * 200, "mostpop": [9] * 200}
-    first = _result(tmp_path / "a", monkeypatch, clear)[0]
+    first = _result(tmp_path / "a", clear)[0]
     assert first == (
         "SASRec-CE scored highest on this file, on the test items of 200 users. The 95% interval "
         "of its difference to SASRec-SS, the next arm, excludes 0."
     )
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
     even = {"sasrec-ce": luck[0], "sasrec-bce": luck[1]}
-    lines = _result(tmp_path / "b", monkeypatch, even)
+    lines = _result(tmp_path / "b", even)
     assert lines[0].endswith("includes 0, so this file does not separate the two.")
     ahead = {"sasrec-ce": [3] * 50, "sasrec-bce": [1] * 50, "sasrec-ss": [2] * 50}
-    first = _result(tmp_path / "c", monkeypatch, ahead)[0]
+    first = _result(tmp_path / "c", ahead)[0]
     assert "SASRec-BCE scored highest" in first and "difference to SASRec-CE excludes 0" in first
+    order = {"sasrec-ce": 0.3, "sasrec-bce": 0.1, "sasrec-ss": 0.2}  # validation's, not test's
+    assert _result(tmp_path / "d", ahead, validation=order)[0] == first
+
+
+def test_the_first_line_says_what_the_table_says_when_there_are_too_few_hits(tmp_path):
+    lines = _result(tmp_path, {"sasrec-ce": [1] * 50, "mostpop": [11] * 50})
+    assert any("| no interval: too few hits |" in x for x in lines)
+    assert lines[0].endswith("There are too few hits to separate it from MostPop, the next arm.")
 
 
 @pytest.mark.parametrize(
@@ -515,11 +650,17 @@ def test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0(
     [(1, "hold for these trained models", "drew"), (3, "Fewer than 5 seeds", "--seeds"),
      (5, "the 5 seeds of each arm anew.", "Fewer")],
 )  # fmt: skip
-def test_the_table_says_what_its_seeds_can_carry(tmp_path, monkeypatch, seeds, says, silent):
+def test_the_table_says_what_its_seeds_can_carry(tmp_path, seeds, says, silent):
     ranks = {"sasrec-ce": [1, 3] * 50, "sasrec-bce": [2, 9] * 50}
-    text = "\n".join(_result(tmp_path, monkeypatch, ranks, seeds))
+    text = "\n".join(_result(tmp_path, ranks, seeds))
     assert says in text and silent not in text
     assert "the 100 test users" in text
+
+
+def test_arms_that_lost_a_seed_are_counted_as_they_are(tmp_path):
+    ranks = {"sasrec-ce": [1, 3] * 50, "sasrec-bce": [2, 9] * 50}
+    text = "\n".join(_result(tmp_path, ranks, 5, lost={("sasrec-bce", 2)}))
+    assert "the 4 to 5 seeds of each arm anew. Fewer than 5 seeds" in text
 
 
 def test_names_in_usual_are_spelled_as_they_are_compared():

@@ -10,9 +10,12 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import gzip
+import time
+import zlib
 from array import array
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -30,9 +33,13 @@ USUAL = {
     "purchasedate purchasetime",
 }
 NULLS = {"", "null", "none", "nan", "n/a", "na", "<na>"}  # an id that stands for no id
-# Times count from 1973-03-03 to 2286: there a number in seconds cannot be one in milliseconds.
-FIRST_MS, END_MS = 10**11, 10**13
-NOTATIONS = "seconds or milliseconds since 1970, or ISO 8601 such as 2024-12-31T18:05:00Z"
+# A number has the digits of a time since 1970, nine or ten in seconds and thirteen in
+# milliseconds, and no time is later than tomorrow: 202112311805 is a calendar time (D103).
+FIRST_MS, DAY_MS = 10**11, 86_400_000
+NOTATIONS = (
+    "seconds since 1970, milliseconds since 1970 in thirteen digits, or ISO 8601 such as "
+    "2024-12-31T18:05:00Z, up to tomorrow"
+)
 WIDTH, UNUSABLE, BEFORE = "wrong number of columns", "unusable time", "before --since"
 CHECK_EVERY = 1_000_000  # rows between two calls of `check`
 
@@ -43,7 +50,8 @@ class BadFile(ValueError):
 
 def parse_time(text: str) -> tuple[int, str] | None:
     """Milliseconds since 1970 and the notation they were written in; None for any other text.
-    An ISO time without an offset is taken as UTC."""
+    An ISO time without an offset is taken as UTC, and a number that begins with 0 is a
+    calendar time."""
     try:
         number = float(text)
     except ValueError:
@@ -54,10 +62,15 @@ def parse_time(text: str) -> tuple[int, str] | None:
         when = when if when.tzinfo else when.replace(tzinfo=dt.UTC)
         ms, notation = round(when.timestamp() * 1000), "ISO 8601"
     else:
-        seconds = FIRST_MS / 1000 <= number < END_MS / 1000
-        ms = round(number * 1000) if seconds else number
-        notation = "seconds" if seconds else "milliseconds"
-    return (int(ms), notation) if FIRST_MS <= ms < END_MS else None
+        if text.lstrip().startswith("0"):
+            return None
+        if 10**8 <= number < 10**10:
+            ms, notation = round(number * 1000), "seconds"
+        elif 10**12 <= number < 10**13:
+            ms, notation = int(number), "milliseconds"
+        else:
+            return None
+    return (ms, notation) if FIRST_MS <= ms < time.time() * 1000 + DAY_MS else None
 
 
 def _plain(name: str) -> str:
@@ -84,44 +97,70 @@ def find_columns(header: list[str], flags: dict[str, str | None]) -> dict[str, i
     return found
 
 
-Records = Iterator[tuple[str, list[str]]]  # the line or lines of a record, and its fields
+Records = Iterator[tuple[int, int, list[str]]]  # a record's first and last line, its fields
+
+
+@contextmanager
+def _damage(*errors: type[Exception]):
+    """Turns the errors of a cut or damaged file into a message."""
+    try:
+        yield
+    except errors as err:
+        raise BadFile(
+            f"the file cannot be read to its end ({err}); copy or export it again"
+        ) from err
 
 
 def _csv_records(path: Path) -> tuple[list[str], Records]:
+    """Strict, so that text after a closing quote, or a quote still open at the end of the
+    file, stops the reading: a stray quote would swallow the rows up to the next one."""
     opened = gzip.open if path.suffix == ".gz" else open
+    damage = EOFError, zlib.error, gzip.BadGzipFile
     f = opened(path, "rt", encoding="utf-8-sig", newline="")
-    first = f.readline()
-    f.seek(0)
-    reader = csv.reader(f, delimiter=max(",;\t|", key=first.count))
+    with _damage(*damage):
+        first = f.readline()
+        f.seek(0)
+    reader = csv.reader(f, delimiter=max(",;\t|", key=first.count), strict=True)
 
     def records() -> Records:
-        with f:
-            begin = reader.line_num + 1
-            for row in reader:
-                end = reader.line_num
-                yield (str(end) if begin == end else f"{begin}-{end}"), row
-                begin = end + 1
+        begin = 1
+        try:
+            with f, _damage(*damage):
+                for row in reader:
+                    yield begin, reader.line_num, row
+                    begin = reader.line_num + 1
+        except csv.Error as err:
+            raise BadFile(
+                f"the record that begins on line {begin} is no CSV ({err}): a quote in its text "
+                "is not doubled. Export the user, item and time columns only, or write each "
+                'quote in the text as ""'
+            ) from err
 
-    return next(reader, []), records()
+    rows = records()
+    return next(rows, (1, 1, []))[2], rows
 
 
 def _parquet_records(path: Path) -> tuple[list[str], Records]:
     try:
+        import pyarrow as pa
         import pyarrow.parquet as pq
     except ModuleNotFoundError:
         raise BadFile(
             "reading Parquet needs pyarrow, which the study does not use; run "
             f"`uv run --with pyarrow seqrec compare {path}`"
         ) from None
-    file = pq.ParquetFile(path)
+    damage = pa.ArrowInvalid, OSError
+    with _damage(*damage):
+        file = pq.ParquetFile(path)
     header = file.schema_arrow.names
 
     def records() -> Records:
         row = 0
-        for batch in file.iter_batches():
-            for fields in zip(*(c.to_pylist() for c in batch.columns), strict=True):
-                row += 1
-                yield str(row), ["" if v is None else str(v) for v in fields]
+        with _damage(*damage):
+            for batch in file.iter_batches():
+                for fields in zip(*(c.to_pylist() for c in batch.columns), strict=True):
+                    row += 1
+                    yield row, row, ["" if v is None else str(v) for v in fields]
 
     return header, records()
 
@@ -143,8 +182,6 @@ def read_own(
         return _read(records, header, at, bad_rows, since, check)
     except UnicodeDecodeError as err:
         raise BadFile(f"the file is not UTF-8 text ({err.reason}); save it as UTF-8") from err
-    except csv.Error as err:
-        raise BadFile(f"the file is no readable CSV: {err}") from err
 
 
 def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, dict]:
@@ -154,12 +191,14 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
     codes, ts = {"user": array("q"), "item": array("q")}, array("q")
     skipped, notations, first_lines = Counter(), Counter(), defaultdict(list)
     rows, unusable = 0, None
+    long, long_lines = 0, 0  # records of several lines, and the lines they take
     bad_rows.parent.mkdir(parents=True, exist_ok=True)
     with bad_rows.open("w", encoding="utf-8", newline="") as f:
         listed = csv.writer(f, lineterminator="\n")
         listed.writerow(["line", "reason", "value"])
 
-        def bad(line: str, reason: str, value: str = "") -> None:
+        def bad(reason: str, value: str = "") -> None:
+            line = str(end) if begin == end else f"{begin}-{end}"
             skipped[reason] += 1
             listed.writerow([line, reason, value])
             if len(first_lines[reason]) < 5:
@@ -170,28 +209,30 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
                 found = known[text] = len(known)
             return found
 
-        for line, row in records:
+        for begin, end, row in records:
             rows += 1
+            if end > begin:
+                long, long_lines = long + 1, long_lines + end - begin + 1
             if len(row) != len(header):
-                bad(line, WIDTH, f"{len(row)}, not {len(header)}")
+                bad(WIDTH, f"{len(row)}, not {len(header)}")
                 continue
             user, item = code(users, row[u]), code(items, row[i])
             if user is None or item is None:
-                bad(line, REASONS[0] if user is None else REASONS[1])
+                bad(REASONS[0] if user is None else REASONS[1])
                 continue
-            time = parse_time(row[t])
-            if time is None:
+            when = parse_time(row[t])
+            if when is None:
                 blank = row[t].strip().lower() in NULLS
-                bad(line, REASONS[2] if blank else UNUSABLE, row[t])
-                unusable = unusable or (None if blank else f"line {line}: {row[t]!r}")
+                bad(REASONS[2] if blank else UNUSABLE, row[t])
+                unusable = unusable or (None if blank else f"line {end}: {row[t]!r}")
                 continue
-            if time[0] < since:
+            if when[0] < since:
                 skipped[BEFORE] += 1
                 continue
-            notations[time[1]] += 1
+            notations[when[1]] += 1
             codes["user"].append(user)
             codes["item"].append(item)
-            ts.append(time[0])
+            ts.append(when[0])
             if len(ts) % CHECK_EVERY == 0:
                 check(len(ts))
     if not ts:
@@ -207,4 +248,5 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
     names = {role: header[place] for role, place in at.items()}
     return df, _info(rows, dict(skipped)) | {
         "columns": names, "notations": dict(notations), "lines": dict(first_lines),
+        "long": (long, long_lines),
     }  # fmt: skip

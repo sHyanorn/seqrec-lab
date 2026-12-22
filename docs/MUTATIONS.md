@@ -289,6 +289,21 @@ Added with D103, in the same way:
 | "excludes 0" said of every interval | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | two arms of equal skill |
 | Three seeds taken for enough | `tests/test_compare.py::test_the_table_says_what_its_seeds_can_carry` | the line under the table |
 | Memory not checked before training | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | no run directory after the refusal |
+| CSV read without `strict` | `tests/test_compare.py::test_a_quote_that_is_not_doubled_stops_the_reading` | the message with the record's line |
+| Rows that span several lines not counted, or not said | `tests/test_compare.py::test_rows_joined_by_a_stray_pair_of_quotes_are_counted`, `..._are_said` | one row of three lines |
+| Equal times looked up one item earlier, said of every file, or left out of `result.md` | `tests/test_compare.py::test_users_whose_last_items_have_equal_times_are_counted` | the users counted again in the test, and a file without equal times |
+| The first line without a look at the hits | `tests/test_compare.py::test_the_first_line_says_what_the_table_says_when_there_are_too_few_hits` | an arm without a hit |
+| The first line ranked by the validation score | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | validation scores in another order |
+| A test read that was cut refused on a reader's file | `tests/test_compare.py::test_a_stop_while_test_data_are_read_costs_the_same_command_nothing` | the same command again |
+| A test read that was cut made again in the study | `tests/test_runner.py::test_a_final_run_whose_test_read_failed_is_not_read_again` | `TestRefused` |
+| `log.npz` written in place | `tests/test_compare.py::test_a_stop_while_the_log_is_written_leaves_no_broken_log` | the same command again |
+| Twelve digits read as milliseconds, a time after tomorrow read, or a number that begins with 0 | `tests/test_compare.py::test_a_time_in_no_known_notation_is_not_guessed`, `test_a_time_later_than_tomorrow_is_none` | calendar times of 8 to 14 digits |
+| A cut, a damaged or a wrong `.gz` file, or a cut Parquet file, ends in a traceback | `tests/test_compare.py::test_a_cut_gz_file_ends_with_a_message`, `test_a_parquet_file_gives_the_rows_of_the_same_csv` | the message |
+| A copy without git not told to clone | `tests/test_compare.py::test_a_copy_without_git_is_told_to_clone` | the message |
+| The largest number of seeds taken for all arms | `tests/test_compare.py::test_arms_that_lost_a_seed_are_counted_as_they_are` | five seeds, one of them diverged in one arm |
+| Settings or seeds said of floor arms | `tests/test_compare.py::test_floor_arms_alone_are_given_without_settings_or_seeds` | the lines under the table |
+| Inputs one item short | `tests/test_compare.py::test_inputs_hold_the_longest_history_before_the_test_item` | the longest history counted in the test |
+| `--since` drops a row at its first moment | `tests/test_compare.py::test_rows_before_since_are_counted_apart_from_bad_ones` | a row at midnight |
 
 Added with D104, in the same way:
 
