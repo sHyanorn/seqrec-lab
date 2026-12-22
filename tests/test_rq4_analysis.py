@@ -191,7 +191,6 @@ def test_the_rq4_text_follows_other_readings_and_left_out_runs():
     summary = report.rq4_summary(r)
     assert "does not hold for HNSW on MovieLens-1M" in summary, summary
     assert "is not decided for IVF-Flat on Video_Games" in summary, summary
-    assert "holds in 4 of the six readings" in report.rq4_readme(r)
 
 
 @pytest.mark.parametrize("fault", ["not reproduced", "flat ndcg", "score gap", "missing point"])

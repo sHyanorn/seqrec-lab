@@ -54,7 +54,7 @@ uv run seqrec budget results/volume-g2f1edjgjj/m2-pilot.csv   # GPU-hour project
 
 Test data are read only through a logged reader: by `seqrec test`, once per final run, and, before M3, twice for each of four arms on MovieLens-1M for the anchor checks of METHODS 11.5 (D032, D048). `export` recounts the reads, lists any count that breaks the protocol (METHODS 11.6) and then exits with status 1. `seqrec compare` reads a reader's own file through the same reader, once per run (D103).
 
-On a Mac `analyze` matches the committed tables to about the last of 16 significant digits, so `git status` lists those files and `report --check` is the check. It exits with status 1 if a table or verdict of the README, the [report](REPORT.md) or [RESULTS](RESULTS.md) differs from what the summaries give, or a number of a figure data file differs by more than a relative 1e-12.
+On a Mac `analyze` matches the committed tables to about the last of 16 significant digits, so `git status` lists those files and `report --check` is the check. It exits with status 1 if a generated block of the README, the [report](REPORT.md) or [RESULTS](RESULTS.md), or a sentence of theirs listed in `verdict_sentences`, differs from what the summaries give, or a number of a figure data file differs by more than a relative 1e-12.
 
 ## The rented machine
 

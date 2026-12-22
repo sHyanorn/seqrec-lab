@@ -296,3 +296,5 @@ Added with D104, in the same way:
 |---|---|---|
 | The README's answer or a time of its table edited, or taken from another arm | `tests/test_report.py::test_the_committed_blocks_and_figure_data_follow_from_the_committed_results` | `seqrec report --check` |
 | A setting of the README's table edited | `tests/test_compare.py::test_the_readme_starts_from_the_settings_the_command_uses` | the plan the command takes its settings from |
+| The temporal split's sentence in the README or a share in the report edited | `tests/test_report.py::test_what_the_temporal_split_says_is_generated` | `seqrec report --check` |
+| The README's sentence on the temporal split kept although one of its tests rejects | `tests/test_report.py::test_the_readmes_temporal_sentence_needs_two_tests_that_do_not_reject` | `temporal_readme` stops |

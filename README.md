@@ -1,6 +1,6 @@
 # seqrec-lab
 
-Which loss should you train a sequential recommender with, and does the answer hold on your own data? A pre-registered study of SASRec, BERT4Rec and gSASRec on three public datasets answers the first question, and the command `seqrec compare` the second.
+Which loss should you train a sequential recommender with, and does the answer hold on your own data? This is a pre-registered study of SASRec, BERT4Rec and gSASRec on three public datasets, with a command, `seqrec compare`, that trains its losses on your file.
 
 <!-- BEGIN generated:answer -->
 **Train SASRec with full cross-entropy.** With the same tuning budget for every model it scored highest on all three datasets. It beats BCE with one negative, SASRec's original loss, by 26.5% to 39.7% in NDCG@10, and it scores 2.9% to 22.8% above BERT4Rec. Sampled softmax ends 1.8% to 4.8% below it and needs less memory, so it is the one to try when the catalogue is too large for full cross-entropy.
@@ -22,30 +22,31 @@ Take the settings of the dataset whose catalogue is nearest to yours in size:
 | Time, GPU memory | 1.3 to 2.4 min, 0.7 GiB | 14.3 to 16.5 min, 0.3 GiB | 5.2 to 5.8 min, 0.3 GiB |
 <!-- END generated:start-here -->
 
-Users and items have at least five interactions each. Every run uses Adam, batches of 128 users and shared input and output embeddings, and reads a user's last 200 items on MovieLens-1M and last 50 elsewhere. Times are whole runs on an RTX 4090 over five to ten seeds; memory is the peak PyTorch allocated in training. Exact settings: `configs/plans/m3-final-<dataset>.toml`.
+Every run uses Adam, batches of 128 users and shared input and output embeddings, and reads a user's last 200 items on MovieLens-1M and last 50 elsewhere. Times are whole runs on an RTX 4090; memory is the peak PyTorch allocated in training. Exact settings: `configs/plans/m3-final-<dataset>.toml`.
 
 ## Your own data
 
-You need [uv](https://docs.astral.sh/uv/), this repository, and one CSV or Parquet file with a user, an item and a time in each row:
+You need [uv](https://docs.astral.sh/uv/), a git clone of this repository, and one CSV or Parquet file with a user, an item and a time in each row:
 
 ```
 uv sync --locked --extra cu132      # Linux with an NVIDIA GPU; --extra cpu without one; no extra on Windows or Apple silicon
 uv run seqrec compare orders.csv    # --user, --item and --time name the columns if their names are unusual
 ```
 
-It trains SASRec with full cross-entropy, sampled softmax and BCE beside a popularity baseline, and ends with the arm that scored highest, whether the interval of its lead excludes 0, and a table of scores.
+It trains SASRec with full cross-entropy, sampled softmax and BCE beside a popularity baseline. It ends with the arm that scored highest, whether the interval of its lead excludes 0, and a table.
 
-- **Rows.** Times are seconds, milliseconds or ISO 8601. A row that cannot be used is counted and listed with its line. Parquet needs `uv run --with pyarrow seqrec compare orders.parquet`.
-- **Measure.** Each user's last item is ranked among all items new to that user. Repeated purchases are removed, so the result says nothing about customers who buy an item again. Users and items with fewer than five interactions are dropped.
-- **Settings** are the study's for the nearest catalogue. That is a guess: nothing is tuned on your file. `--settings` takes another dataset's; try them with `--validation-only`, so that test data are read once, at the end.
+- **Rows.** Times are seconds or milliseconds since 1970, or ISO 8601. A row that cannot be used is counted and listed with its line. Parquet needs `uv run --with pyarrow seqrec compare orders.parquet`.
+- **Measure.** Each user's last item is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Users and items stay only while each has five interactions, the 5-core. Repeated purchases are removed, so the result says nothing about customers who buy an item again.
+- **Equal times.** With days only, or orders of several lines, the order of the file decides which item is a user's last. The command says how often.
+- **Settings** are the table's for the nearest catalogue, a guess: nothing is tuned on your file. `--settings` takes another dataset's; try them with `--validation-only`, so that test data are read once, at the end.
 - **Seeds.** One seed compares the trained models. Whether the loss makes the difference takes five: `--seeds 1 2 3 4 5`.
-- **Time.** After its first epoch a run prints the longest it can still take, which `--max-epochs` cuts. After a stop, the same command goes on. Without a GPU, expect hours.
+- **Time.** A run ends when its validation score has not risen for 30 or 60 epochs, its patience, or at a limit, which `--max-epochs` lowers. After a stop, the same command goes on. Without a GPU, expect hours.
 
 It writes to `own/orders/` only, which git ignores.
 
 ## Results
 
-The registered analysis on leave-one-out: relative differences of mean log NDCG@10 with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is 2%. Details: [report](docs/REPORT.md), [RESULTS](docs/RESULTS.md) and [paper](paper/training-objectives.pdf), not peer-reviewed.
+The registered analysis on leave-one-out: relative differences of mean log NDCG@10 with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is 2%. SASRec-CE, -SS and -BCE are SASRec with full cross-entropy, sampled softmax and BCE with one negative. Details: [report](docs/REPORT.md), [RESULTS](docs/RESULTS.md) and [paper](paper/training-objectives.pdf), not peer-reviewed.
 
 <!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
@@ -65,12 +66,10 @@ The registered analysis on leave-one-out: relative differences of mean log NDCG@
 - On MovieLens-1M the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed. That of BERT4Rec over SASRec-BCE is inconclusive there and confirmed on Steam.
 
 <!-- BEGIN generated:temporal-readme -->
-On the temporal split, a secondary analysis, SASRec-CE and gSASRec against BERT4Rec on Steam are -1.7% (-4.6% to +1.2%) and -1.9% (-3.8% to +0.1%), so neither is separated from BERT4Rec. On that split, 1.2% of the test targets on MovieLens-1M, 48.2% on Video_Games and 13.3% on Steam are outside the vocabulary of the training period and count as misses ([report](docs/REPORT.md#7-robustness)).
+On the temporal split, a secondary analysis, neither SASRec-CE nor gSASRec is separated from BERT4Rec on Steam ([report](docs/REPORT.md#7-robustness)).
 <!-- END generated:temporal-readme -->
 
-<!-- BEGIN generated:rq4-readme -->
-**RQ4, exploratory**: approximate search on the item vectors of the 84 leave-one-out final runs of the SASRec-backbone arms. Mean recall@10 at the primary points is 0.039 to 0.980 with HNSW and 0.731 to 0.979 with IVF-Flat. The hypothesis that it differs across objectives by more than 0.02 holds in all six readings, between tuned configurations. The lowest is gSASRec's on Steam; in a [post hoc check](docs/REPORT.md#post-hoc-check-of-gsasrecs-recall), its five runs there reach 0.906 to 0.934 after the standard reduction to nearest-neighbour search.
-<!-- END generated:rq4-readme -->
+An exploratory part, approximate search on the trained item vectors, is in the [report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors).
 
 ## Check the numbers
 
@@ -81,7 +80,7 @@ uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume
 uv run seqrec report --check
 ```
 
-The first rebuilds every test from the committed runs; on Linux `git status` then shows no change. The second compares the tables and verdicts of this page, the report and RESULTS with them. To run the tests or the study itself, see [RERUN](docs/RERUN.md).
+The first rebuilds every test; on Linux `git status` then shows no change. The second compares with them the generated blocks of this page, the report and RESULTS, and the sentences listed in [`verdict_sentences`](src/seqrec/analysis/report.py). To run the tests or the study itself, see [RERUN](docs/RERUN.md).
 
 ## Limits
 
