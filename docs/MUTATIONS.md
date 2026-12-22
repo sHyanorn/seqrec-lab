@@ -290,8 +290,11 @@ Added with D103, in the same way:
 | Three seeds taken for enough | `tests/test_compare.py::test_the_table_says_what_its_seeds_can_carry` | the line under the table |
 | Memory not checked before training | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | no run directory after the refusal |
 | CSV read without `strict` | `tests/test_compare.py::test_a_quote_that_is_not_doubled_stops_the_reading` | the message with the record's line |
+| A field too long for the reader called a quote, or a quote called a field too long | `tests/test_compare.py::test_a_field_too_long_for_a_csv_is_told_from_a_stray_quote` | the message with its line |
+| The pipe not tried as separator | `tests/test_compare.py::test_the_separator_is_found` | one file with each of four separators |
+| Another cutoff than 10 under Test HR@10 | `tests/test_compare.py::test_the_table_gives_the_cutoff_its_header_names` | ranks that fall between the cutoffs |
 | Rows that span several lines not counted, or not said | `tests/test_compare.py::test_rows_joined_by_a_stray_pair_of_quotes_are_counted`, `..._are_said` | one row of three lines |
-| Equal times looked up one item earlier, said of every file, or left out of `result.md` | `tests/test_compare.py::test_users_whose_last_items_have_equal_times_are_counted` | the users counted again in the test, and a file without equal times |
+| Equal times looked up one item earlier, counted before the 5-core, said of every file, or left out of `result.md` | `tests/test_compare.py::test_users_whose_last_items_have_equal_times_are_counted` | the users counted again in the test, and a file without equal times |
 | The first line without a look at the hits | `tests/test_compare.py::test_the_first_line_says_what_the_table_says_when_there_are_too_few_hits` | an arm without a hit |
 | The first line ranked by the validation score | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | validation scores in another order |
 | A test read that was cut refused on a reader's file | `tests/test_compare.py::test_a_stop_while_test_data_are_read_costs_the_same_command_nothing` | the same command again |

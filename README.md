@@ -33,7 +33,7 @@ uv sync --locked --extra cu132      # Linux with an NVIDIA GPU; --extra cpu with
 uv run seqrec compare orders.csv    # --user, --item and --time name the columns if their names are unusual
 ```
 
-It trains SASRec with full cross-entropy, sampled softmax and BCE beside a popularity baseline. It ends with the arm that scored highest, whether the interval of its lead excludes 0, and a table.
+It trains SASRec with full cross-entropy, sampled softmax and BCE beside MostPop, a popularity baseline. It ends with the arm, one loss or baseline, that scored highest, whether the interval of its lead excludes 0, and a table.
 
 - **Rows.** Times are seconds or milliseconds since 1970, or ISO 8601. A row that cannot be used is counted and listed with its line. Parquet needs `uv run --with pyarrow seqrec compare orders.parquet`.
 - **Measure.** Each user's last item is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Users and items stay only while each has five interactions, the 5-core. Repeated purchases are removed, so the result says nothing about customers who buy an item again.

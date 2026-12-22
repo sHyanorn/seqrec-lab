@@ -154,7 +154,7 @@ def prepare(
     path: Path, flags: dict, out: Path, since: str | None, log
 ) -> tuple[SplitSet, list[str]]:
     """Read the file, say what was dropped and why, and build the study's split of it. Also
-    returns what the result repeats: the users whose last item only the file's order gives."""
+    returns what the result repeats: that rows span several lines, and equal times."""
     after = parse_time(since) if since else None
     if since and after is None:
         raise Stop(f"--since {since!r} is no time; write 2024-01-31")
@@ -186,14 +186,14 @@ def prepare(
     dates = " to ".join(str(np.datetime64(int(t), "ms").astype("datetime64[D]"))
                         for t in (first, last))  # fmt: skip
     rows, repeats, core, left = preparation_lines(info, events, splits.meta)
-    said = [f"{named}; times: {units}, {dates}", rows]
+    said, notes = [f"{named}; times: {units}, {dates}", rows], []
     records, lines = info["long"]
     if records:
-        said.append(
-            f"  rows that span several lines: {records:,}, with {lines:,} lines in all. If your "
+        notes = [
+            f"rows that span several lines: {records:,}, with {lines:,} lines in all. If your "
             "file has one row per line, a stray quote joined them: export the user, item and time "
             "columns only"
-        )
+        ]
     for reason, lines in info["lines"].items():
         n = info["skipped"][reason]
         said.append(f"  {reason}: line {', '.join(lines)}{', ...' if n > len(lines) else ''}")
@@ -205,11 +205,11 @@ def prepare(
             "  a repeat is a customer coming back to an item. The study recommends only items new "
             "to the customer, so this comparison says nothing about repeat purchases"
         )
-    ties = equal_times(events.user[kept], events.ts[kept])
-    said += [core, f"{left}; the scores speak for these users only", *ties]
+    notes += equal_times(events.user[kept], events.ts[kept])
+    said += [core, f"{left}; the scores speak for these users only", *notes]
     for line in said:
         log(f"[compare] {line}")
-    return splits, ties
+    return splits, notes
 
 
 def equal_times(user: np.ndarray, ts: np.ndarray) -> list[str]:
@@ -423,7 +423,7 @@ def compare(
     except RuntimeError as err:
         raise Stop(f"{err}; a ZIP download has no commit: clone it with git") from err
     try:
-        splits, ties = prepare(path, flags, out, since, log)
+        splits, notes = prepare(path, flags, out, since, log)
     except BadFile as err:
         raise Stop(str(err)) from err
     chosen, said = settings(splits, dataset)
@@ -446,7 +446,7 @@ def compare(
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
         raise Stop("a test read failed or was refused, as the lines above say")
     lines = result(cfgs, runs_dir, not validation_only, splits)
-    lines += [f"{line[0].upper()}{line[1:]}." for line in ties + said]
+    lines += [f"{line[0].upper()}{line[1:]}." for line in notes + said]
     text = "\n".join(lines) + "\n"
     (out / "result.md").write_text(text, encoding="utf-8")
     log("\n" + text)
