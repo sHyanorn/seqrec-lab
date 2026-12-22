@@ -27,7 +27,7 @@ from seqrec.analysis.families import STUDIED
 from seqrec.analysis.report import ARM_NAMES, DATASET_NAMES, interval, listing, read, span, table
 from seqrec.data.own import BadFile, parse_time, read_own
 from seqrec.data.preprocess import Log, build_log, kcore_mask
-from seqrec.data.registry import FIRST_VOLUME_EXPORTS, OWN, SPECS
+from seqrec.data.registry import OWN, SPECS
 from seqrec.data.splits import SplitSet
 from seqrec.data.stats import preparation_lines
 from seqrec.data.store import K_CORE, load_splits, log_path
@@ -35,7 +35,7 @@ from seqrec.models.trainer import BATCH_SIZE
 from seqrec.runner.batch import run_batch, test_batch
 from seqrec.runner.config import FLOOR_ARMS, RunConfig, load_plan
 from seqrec.runner.final_plan import _value
-from seqrec.runner.run import REPO_ROOT, config_conflicts, run_dir_of
+from seqrec.runner.run import REPO_ROOT, config_conflicts, git_commit, run_dir_of
 
 ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", "mostpop")
 REFERENCE = "sasrec-ce"  # the arm the others are compared with, when it is among them
@@ -150,8 +150,11 @@ def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device
     log(f"[compare] memory: at most about {_gib(largest)} of {_gib(free)} free")
 
 
-def prepare(path: Path, flags: dict, out: Path, since: str | None, log) -> SplitSet:
-    """Read the file, say what was dropped and why, and build the study's split of it."""
+def prepare(
+    path: Path, flags: dict, out: Path, since: str | None, log
+) -> tuple[SplitSet, list[str]]:
+    """Read the file, say what was dropped and why, and build the study's split of it. Also
+    returns what the result repeats: the users whose last item only the file's order gives."""
     after = parse_time(since) if since else None
     if since and after is None:
         raise Stop(f"--since {since!r} is no time; write 2024-01-31")
@@ -166,13 +169,16 @@ def prepare(path: Path, flags: dict, out: Path, since: str | None, log) -> Split
             f"{out} was started with other rows; name another --dir, or give the file, the "
             "columns and --since it was started with"
         )
-    if not kcore_mask(events.user, events.item, K_CORE).any():
+    kept = kcore_mask(events.user, events.item, K_CORE)
+    if not kept.any():
         raise Stop(
             f"nothing is left of {len(events):,} interactions after the 5-core: the study needs "
             f"users and items with {K_CORE} interactions or more each"
         )
     if not stored.exists():
-        events.save(stored)
+        part = stored.with_name("part.npz")
+        events.save(part)
+        part.replace(stored)  # whole or not there, wherever the command is stopped
     load_splits.cache_clear()
     splits, _ = load_splits(out / "data", OWN, "loo")
     named = ", ".join(f"{role} from {name!r}" for role, name in info["columns"].items())
@@ -181,6 +187,13 @@ def prepare(path: Path, flags: dict, out: Path, since: str | None, log) -> Split
                         for t in (first, last))  # fmt: skip
     rows, repeats, core, left = preparation_lines(info, events, splits.meta)
     said = [f"{named}; times: {units}, {dates}", rows]
+    records, lines = info["long"]
+    if records:
+        said.append(
+            f"  rows that span several lines: {records:,}, with {lines:,} lines in all. If your "
+            "file has one row per line, a stray quote joined them: export the user, item and time "
+            "columns only"
+        )
     for reason, lines in info["lines"].items():
         n = info["skipped"][reason]
         said.append(f"  {reason}: line {', '.join(lines)}{', ...' if n > len(lines) else ''}")
@@ -192,10 +205,25 @@ def prepare(path: Path, flags: dict, out: Path, since: str | None, log) -> Split
             "  a repeat is a customer coming back to an item. The study recommends only items new "
             "to the customer, so this comparison says nothing about repeat purchases"
         )
-    said += [core, f"{left}; the scores speak for these users only"]
+    ties = equal_times(events.user[kept], events.ts[kept])
+    said += [core, f"{left}; the scores speak for these users only", *ties]
     for line in said:
         log(f"[compare] {line}")
-    return splits
+    return splits, ties
+
+
+def equal_times(user: np.ndarray, ts: np.ndarray) -> list[str]:
+    """How many users' last two rows have one time, if any: the order of the file then decides
+    which is the last (METHODS 2.3). The rows are sorted by user and time."""
+    end = np.flatnonzero(np.diff(user, append=-1))  # each user's last row
+    n = int((ts[end] == ts[end - 1]).sum())
+    if not n:
+        return []
+    return [
+        f"for {n:,} of {len(end):,} users ({n / len(end):.1%}) the last two items have the same "
+        "time, so the order of the rows in the file decides which of them is the test item, and "
+        "the same rows in another order give other scores"
+    ]
 
 
 def settings(splits: SplitSet, dataset: str | None) -> tuple[str, list[str]]:
@@ -258,12 +286,6 @@ def plan_text(cfgs: list[RunConfig], dataset: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def study_epochs(dataset: str, arm: str) -> str:
-    rows = read(REPO_ROOT / FIRST_VOLUME_EXPORTS / f"m3-final-{dataset}.csv")
-    return span([int(r["epochs"]) for r in rows
-                 if (r["arm"], r["split"], r["shuffle"]) == (arm, "loo", "none")], "d")  # fmt: skip
-
-
 def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
     """What the runs show: a first line with the answer, the table, and what it rests on."""
     summaries, tests, ranks, lost = {}, {}, {}, []
@@ -291,7 +313,7 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
     ranked = sorted(score, key=score.get, reverse=True)
     reference = REFERENCE if REFERENCE in score else ranked[0]
     best, compared = ranked[0], [a for a in score if a != reference]
-    n_seeds = min((len(x) for a, x in summaries.items() if a not in FLOOR_ARMS), default=1)
+    seeds = [len(x) for a, x in summaries.items() if a not in FLOOR_ARMS]
     found = {}
     if tested and compared:
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -305,11 +327,10 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
             return "reference"
         if a not in found:
             return ""
-        whole = all(math.isfinite(v) for v in found[a].values())
-        return interval(found[a]) if whole else "no interval: too few hits"
+        return interval(found[a]) if whole(a) else "no interval: too few hits"
 
-    def apart(a: str) -> bool:
-        return found[a]["low"] > 0 or found[a]["high"] < 0
+    def whole(a: str) -> bool:
+        return all(math.isfinite(v) for v in found[a].values())
 
     def row(a: str) -> list[str]:
         runs = summaries[a]
@@ -328,47 +349,48 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
     other = next(iter(ranked[1:]), None) if best == reference else reference
     if tested and other:
         rival = other if best == reference else best
-        word = "excludes" if apart(rival) else "includes"
-        first += (f". The 95% interval of its difference to {ARM_NAMES[other]}"
-                  f"{', the next arm,' if best == reference else ''} {word} 0")  # fmt: skip
-        if not apart(rival):
-            first += ", so this file does not separate the two"
+        name = ARM_NAMES[other] + (", the next arm," if best == reference else "")
+        if not whole(rival):
+            first += f". There are too few hits to separate it from {name.rstrip(',')}"
+        elif found[rival]["low"] > 0 or found[rival]["high"] < 0:
+            first += f". The 95% interval of its difference to {name} excludes 0"
+        else:
+            first += (f". The 95% interval of its difference to {name} includes 0, so this file "
+                      "does not separate the two")  # fmt: skip
     header = ["Arm", "Seeds", "Validation NDCG@10"]
     if tested:
         header += ["Test NDCG@10", "Test HR@10", f"Against {ARM_NAMES[reference]} (95% interval)"]
     header += ["Best epoch", "Stopped by", "Minutes"]
     lines = [first + ".", "", table(header, [row(a) for a in ranked]).rstrip("\n"), "", *lost]
     if not tested:
+        chosen = "Each arm's best epoch was chosen on these same users, so no interval is given. "
         lines.append(
-            "Each arm's best epoch was chosen on these same users, so no interval is "
-            "given. Without --validation-only the command reads test data, once per run."
+            (chosen if seeds else "")
+            + "Without --validation-only the command reads test data, once per run."
         )
     elif found:
-        lines.append(seeds_line(n_seeds, users))
+        lines.append(seeds_line(seeds, users))
     limited = [ARM_NAMES[a] for a, x in summaries.items() if any(s["truncated"] for s in x)]
     if limited:
         lines.append(f"{listing(limited)} stopped at a limit, not by patience. Where the best "
                      "epoch is near the last one, more epochs may raise the score.")  # fmt: skip
-    waited = [ARM_NAMES[a] for a, x in summaries.items()
-              if any(s["start_reference"] and s["start_epoch"] is None for s in x)]  # fmt: skip
-    if waited:
-        lines.append(
-            f"{listing(waited)} never passed 1.5 times MostPop's validation score, so "
-            "patience did not count and the runs went on to their limit (D035)."
-        )
     return lines
 
 
-def seeds_line(n: int, users: int) -> str:
-    """What the intervals cover with `n` seeds per arm."""
-    if n == 1:
+def seeds_line(seeds: list[int], users: int) -> str:
+    """What the intervals cover with these numbers of seeds, one for each arm that learns. A
+    diverged run leaves its arm with fewer than the others."""
+    if not seeds:
+        return f"The intervals draw the {users:,} test users anew."
+    if max(seeds) == 1:
         return (
             f"The intervals hold for these trained models: they draw the {users:,} test users "
             f"anew and know one seed per arm. Whether the loss makes the difference takes "
             f"{ENOUGH_SEEDS} seeds: --seeds 1 2 3 4 5."
         )
+    n = span(seeds, "d")
     text = f"The intervals draw the {users:,} test users and the {n} seeds of each arm anew."
-    if n < ENOUGH_SEEDS:
+    if min(seeds) < ENOUGH_SEEDS:
         text += (
             f" Fewer than {ENOUGH_SEEDS} seeds understate how much training varies, so they still "
             "speak for these trained models more than for the loss."
@@ -397,22 +419,20 @@ def compare(
     if not path.is_file():
         raise Stop(f"there is no file {path}")
     try:
-        splits = prepare(path, flags, out, since, log)
+        git_commit()  # which every run records
+    except RuntimeError as err:
+        raise Stop(f"{err}; a ZIP download has no commit: clone it with git") from err
+    try:
+        splits, ties = prepare(path, flags, out, since, log)
     except BadFile as err:
         raise Stop(str(err)) from err
     chosen, said = settings(splits, dataset)
     cfgs = configs(splits, chosen, tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds)),
                    max_epochs, ce_chunk)  # fmt: skip
-    for line in said:
-        log(f"[compare] {line}")
-    for cfg in {c.arm: c for c in cfgs if c.arm not in FLOOR_ARMS}.values():
-        params = ", ".join(f"{k} {v:.3g}" if isinstance(v, float) else f"{k} {v}"
-                           for k, v in cfg.params.items())  # fmt: skip
-        log(
-            f"[compare] {cfg.arm}: {params}, inputs of {cfg.max_len} items; at most "
-            f"{cfg.max_epochs} epochs (the study's runs took {study_epochs(chosen, cfg.arm)})"
-        )
+    if all(c.arm in FLOOR_ARMS for c in cfgs):  # which have no settings
+        said = []
     runs_dir, plan = out / "runs", out / "plan.toml"
+    log(f"[compare] the runs and their settings are in {plan}")
     if clash := config_conflicts(cfgs, runs_dir):
         raise Stop(f"{out} holds {clash[0]} with other settings; give the flags it was started "
                    "with, or name another --dir")  # fmt: skip
@@ -426,7 +446,7 @@ def compare(
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
         raise Stop("a test read failed or was refused, as the lines above say")
     lines = result(cfgs, runs_dir, not validation_only, splits)
-    lines += [f"{line[0].upper()}{line[1:]}." for line in said]
+    lines += [f"{line[0].upper()}{line[1:]}." for line in ties + said]
     text = "\n".join(lines) + "\n"
     (out / "result.md").write_text(text, encoding="utf-8")
     log("\n" + text)

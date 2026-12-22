@@ -39,7 +39,7 @@ import numpy as np
 import torch
 
 from seqrec.data.invariants import check_batch_positions, check_split
-from seqrec.data.registry import SPECS
+from seqrec.data.registry import OWN, SPECS
 from seqrec.data.splits import (
     EvalSplit,
     SealedOff,
@@ -645,7 +645,9 @@ def test_run(
         raise TestRefused(f"{cfg.run_id}: final run read test data on another machine")
 
     access_log = run_dir / "test_access.jsonl"
-    if cfg.phase == "final" and count_reads(access_log)["final"]:
+    # On a reader's own file a read that was cut before its scores were written is made again
+    # (D103); in the study it stays the run's one read.
+    if cfg.phase == "final" and cfg.dataset != OWN and count_reads(access_log)["final"]:
         raise TestRefused(
             f"{cfg.run_id}: an earlier test read did not complete; final runs read test data once"
         )
