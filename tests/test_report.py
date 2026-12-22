@@ -24,7 +24,7 @@ APPROVED_TABLE = "17a162e1af7d711066a7d9ea4817501706174c53003379ba2f12d68adaa4de
 @pytest.fixture
 def copy(tmp_path):
     """The files `seqrec report` reads and writes, copied from the repository."""
-    for name in report.DOCUMENTS:
+    for name in TYPED:
         if (REPO / name).exists():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / name, tmp_path / name)
@@ -43,7 +43,7 @@ def test_the_readme_table_is_the_approved_one():
     assert hashlib.sha256(table.encode()).hexdigest() == APPROVED_TABLE
 
 
-TYPED = report.DOCUMENTS
+TYPED = (*report.DOCUMENTS, "docs/RERUN.md")
 PERCENT = r"[+\-−]?\d+(?:\.\d+)?%"
 GROUP = re.compile(rf"{PERCENT} \({PERCENT} to {PERCENT}\)")
 # Outside the generated blocks of the README and the report, every such number must lie in a
@@ -77,6 +77,7 @@ P_VALUE = re.compile(
 A1, A2, A3, A4, A5 = families.A1, families.A2, families.A3, families.A4, families.A5
 P_ROWS = {
     "README.md": [],
+    "docs/RERUN.md": [],
     "docs/REPORT.md": [
         (("Video_Games", "against sampled softmax"), [("primary", "F6", "video-games", A2, A3)]),
         (
@@ -317,13 +318,16 @@ def typed_errors(root: Path) -> list[str]:
         f"gSASRec scores {gap(row(A4, A5)[steam])} BERT4Rec",
         f"has it {gap(math.log(published[A4] / published[A5]))}",
     ]
+    ss = [float(r.test("primary", "F2", d, A3, A2)["estimate"]) for d in report.STUDIED]
+    ss_span = f"{size(max(ss))} to {size(min(ss))}"
     ce, bert = ([size(x) for x in row(a, b)] for a, b in ((A2, A1), (A2, A5)))
     headlines = {
         "README.md": [
-            f"beats BCE with one negative by {span(A2, A1)}",
-            f"{span(A2, A5)} above BERT4Rec",
+            f"original loss, by {span(A2, A1)} in NDCG@10, and it scores {span(A2, A5)} above "
+            f"BERT4Rec. Sampled softmax ends {ss_span} below it",
             *steam_sentences,
         ],
+        "docs/RERUN.md": [],
         "docs/REPORT.md": [
             f"above SASRec-BCE by {span(A2, A1)} and above BERT4Rec by {span(A2, A5)}, and "
             f"gSASRec is {span(A4, A2)} below it",
@@ -439,6 +443,8 @@ def typed_errors(root: Path) -> list[str]:
     (host,) = {x["host"] for d in report.STUDIED for x in r.batches[d]}  # one kind of host
     _, _, cpu, cpus, _ = host.split(" | ")
     cpu = re.sub(r"^AMD | \d+-Core Processor$", "", cpu)
+    sizes = [int(x["items"]) for x in r.stats
+             if x["split"] == "loo" and x["dataset"] in report.STUDIED]  # fmt: skip
     k, n = reach("video-games", A3)
     tuning = {(x["dataset"], x["arm"]): x for x in
               report.read(root / "results" / "volume-g2f1edjgjj" / "tuning_best.csv")}  # fmt: skip
@@ -449,18 +455,21 @@ def typed_errors(root: Path) -> list[str]:
         "README.md": [
             f"{bt['truncated']} of its {bt['trials']} tuning trials were truncated",
             f"on a catalogue {catalogue} than [5]'s",
-            f"H2a is decided on one kind of host, a {cpu} with {cpus} CPUs",
+            f"Three datasets with {min(sizes):,} to {max(sizes):,} items",
+            MEASURED,
+            f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
+            f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
+        ],
+        "docs/RERUN.md": [
             f"all but the {slow_tests()} marked slow",
             f"MovieLens-1M only, a {sources['ml-1m']} download",
             f"the three datasets of the analysis: {sources['ml-1m']}, {sources['video-games']} "
             f"(Video_Games) and {sources['steam']} (Steam)",
             f"MovieLens-20M ({sources['ml-20m']}, D070) and Toys_and_Games "
             f"({sources['toys-and-games']}, D085)",
-            MEASURED,
-            f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
-            f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
         ],
         "docs/REPORT.md": [
+            f"times on one kind of host, a {cpu} with {cpus} CPUs",
             f"scores {st[A5]}, between the values of {steam_bert}; a BERT4Rec at [4]'s value "
             f"{above_it}",
             f"(p = {float(me['p']):.4f} against a Holm threshold of {holm:.4f})",
@@ -583,7 +592,7 @@ def typed_errors(root: Path) -> list[str]:
                  *RATIO.findall(rest_of_text)]  # fmt: skip
         if name != "docs/RESULTS.md":
             found += [*DECIMAL.findall(rest_of_text), *ABOVE_OR_BELOW.findall(rest_of_text)]
-        if name == "README.md":
+        if name in ("README.md", "docs/RERUN.md"):
             found += SIZE.findall(rest_of_text)
         errors += [f"{name}: {n} follows from no committed result" for n in found]
     return errors
@@ -598,6 +607,8 @@ def test_the_typed_numbers_follow_from_the_committed_results():
     [
         ("README.md", "by 26.5% to 39.7%", "by 26.5% to 37.9%"),
         ("README.md", "2.9% to 22.8% above", "2.9% to 28.2% above"),
+        ("README.md", "ends 1.8% to 4.8% below", "ends 1.8% to 4.1% below"),
+        ("README.md", "with 3,416 to 25,612 items", "with 3,416 to 52,612 items"),
         ("README.md", "gSASRec scores 1.5% above", "gSASRec scores 1.9% above"),
         ("docs/REPORT.md", "gSASRec is 1.3% to 8.0% below", "gSASRec is 1.3% to 8.1% below"),
         ("docs/RESULTS.md", "(-4.1%, -8.0%, -1.3%)", "(-4.1%, -8.0%, -1.4%)"),
@@ -679,10 +690,10 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("docs/RESULTS.md", "| 0.02584 |", "| 0.02854 |"),
         ("README.md", "a catalogue 8% smaller", "a catalogue 18% smaller"),
         ("docs/REPORT.md", "our catalogue is 8% smaller", "our catalogue is 9% smaller"),
-        ("README.md", "and 1.33 GB (Steam)", "and 1.03 GB (Steam)"),
-        ("README.md", "a 5.9 MB download", "a 5.9 MB download of 1.2 GB"),
-        ("README.md", "with 14 CPUs", "with 16 CPUs"),
-        ("README.md", "all but the 20 marked slow", "all but the 12 marked slow"),
+        ("docs/RERUN.md", "and 1.33 GB (Steam)", "and 1.03 GB (Steam)"),
+        ("docs/RERUN.md", "a 5.9 MB download", "a 5.9 MB download of 1.2 GB"),
+        ("docs/REPORT.md", "with 14 CPUs", "with 16 CPUs"),
+        ("docs/RERUN.md", "all but the 20 marked slow", "all but the 12 marked slow"),
         ("docs/RESULTS.md", "| 0.1913 (0.0024) |", "| 0.1931 (0.0024) |"),
         ("docs/RESULTS.md", "| 0.0739 | 0.1249 |", "| 0.0793 | 0.1249 |"),
         (
@@ -709,7 +720,8 @@ def test_an_edited_typed_number_fails(copy, name, typed, edited):
 def test_the_check_says_what_it_checked(capsys):
     assert cli_main(["report", "--check", "--root", str(REPO)]) == 0
     said = capsys.readouterr().out
-    blocks = sum(len(report.BLOCK.findall((REPO / n).read_text(encoding="utf-8"))) for n in TYPED)
+    texts = [(REPO / n).read_text(encoding="utf-8") for n in report.DOCUMENTS]
+    blocks = sum(len(report.BLOCK.findall(t)) for t in texts)
     assert said.startswith(f"[report] {blocks} generated blocks and ")
     assert "sentences that name a verdict in README.md, docs/REPORT.md and docs/RESULTS.md" in said
 
@@ -919,7 +931,7 @@ def test_small_rounds_an_upper_bound_up_to_two_significant_figures():
 def test_every_block_renders_from_the_committed_results():
     """Blocks no committed document uses yet are still built from the committed files, so a
     change to those files cannot break them unseen."""
-    prose = {"rq4-readme", "rq4-summary", "rq4-checks", "rq4-machine", "rq4-post-hoc",
+    prose = {"answer", "rq4-readme", "rq4-summary", "rq4-checks", "rq4-machine", "rq4-post-hoc",
              "temporal-readme"}  # fmt: skip
     for name, generate in report.blocks(report.Results(REPO)).items():
         text = generate()

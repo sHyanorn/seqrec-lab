@@ -140,6 +140,85 @@ def h2a_cell(r: Results, dataset: str) -> str:
             "the other arms never reach the target")  # fmt: skip
 
 
+def loo_runs(r: Results, dataset: str, a: str) -> list[dict]:
+    """An arm's final runs on leave-one-out with the order kept."""
+    return [x for x in r.batches[dataset]
+            if (x["split"], x["shuffle"], x["arm"]) == ("loo", "none", a)]  # fmt: skip
+
+
+def answer(r: Results) -> str:
+    """The README's answer to its first question, in plain words: the arm with the highest mean
+    on every dataset, and how far below it the others end. A difference with a directional test
+    is stated only if the test rejects on all three datasets."""
+    A1, A2, A3, _, A5 = NEURAL
+    mean = {(x["dataset"], x["arm"]): float(x["test_ndcg@10_mean"]) for x in r.arms
+            if (x["split"], x["shuffle"]) == ("loo", "none")}  # fmt: skip
+    for d in STUDIED:
+        if max(NEURAL, key=lambda a: mean[d, a]) != A2:
+            raise ValueError(f"SASRec-CE has not the highest mean on {d}")
+        for b in (A1, A5):
+            t = r.test("primary", "F1", d, A2, b)
+            if (t["status"], float(t["estimate"]) > 0) != ("rejected", True):
+                raise ValueError(f"SASRec-CE is not above {b} on {d}")
+
+    def size(family: str, a: str, b: str) -> str:
+        found = [abs(math.expm1(float(r.test("primary", family, d, a, b)["estimate"])))
+                 for d in STUDIED]  # fmt: skip
+        return f"{100 * min(found):.1f}% to {100 * max(found):.1f}%"
+
+    return (
+        "**Train SASRec with full cross-entropy.** With the same tuning budget for every model "
+        "it scored highest on all three datasets. It beats BCE with one negative, SASRec's "
+        f"original loss, by {size('F1', A2, A1)} in NDCG@10, and it scores {size('F1', A2, A5)} "
+        f"above BERT4Rec. Sampled softmax ends {size('F2', A3, A2)} below it and needs less "
+        "memory, so it is the one to try when the catalogue is too large for full "
+        "cross-entropy.\n"
+    )
+
+
+def start_here(r: Results) -> str:
+    """Where to start, per dataset in the order of its catalogue's size: its size after
+    preprocessing, the settings its tuning selected for the two losses, and what a final run
+    with them took."""
+    stats = {(x["dataset"], x["split"]): x for x in r.stats}
+    datasets = sorted(STUDIED, key=lambda d: int(stats[d, "loo"]["items"]))
+
+    def count(d: str, what: str) -> str:
+        return f"{int(stats[d, 'loo'][what]):,}"
+
+    def repeats(d: str) -> str:
+        log = stats[d, "log"]
+        read = int(log["rows_read"]) - int(log["rows_skipped"])
+        return f"{(read - int(log['interactions'])) / int(log['rows_read']):.1%}"
+
+    def settings(d: str, a: str) -> str:
+        (text,) = {x["params"] for x in loo_runs(r, d, a)}
+        p = json.loads(text)
+        if not p["shared_output"]:
+            raise ValueError(f"{a} on {d}: the README says that the output embeddings are shared")
+        parts = [f"lr {p['lr']:.2g}", f"dim {p['dim']}", f"{p['blocks']} blocks",
+                 f"{p['heads']} head{'s' * (p['heads'] > 1)}",
+                 f"dropout {p['dropout']:.2f}"]  # fmt: skip
+        if p["weight_decay"]:
+            parts.append(f"weight decay {p['weight_decay']:g}")
+        if "negatives" in p:
+            parts.append(f"{p['negatives']:,} negatives")
+        return ", ".join(parts)
+
+    def cost(d: str, a: str) -> str:
+        runs = loo_runs(r, d, a)
+        minutes = span([60 * float(x["gpu_hours"]) for x in runs], ".1f")
+        return f"{minutes} min, {max(float(x['torch_allocated_gib_max']) for x in runs):.1f} GiB"
+
+    rows = [["Users, items", *(f"{count(d, 'users')}, {count(d, 'items')}" for d in datasets)],
+            ["Interactions", *(count(d, "interactions") for d in datasets)],
+            ["Repeats removed from the file", *map(repeats, datasets)]]  # fmt: skip
+    for name, a in (("Full cross-entropy", families.A2), ("Sampled softmax", families.A3)):
+        rows += [[name, *(settings(d, a) for d in datasets)],
+                 ["Time, GPU memory", *(cost(d, a) for d in datasets)]]  # fmt: skip
+    return table(["", *(DATASET_NAMES[d] for d in datasets)], rows)
+
+
 def results_table(r: Results) -> str:
     """The README's results table."""
 
@@ -543,16 +622,15 @@ def rq4_readme(r: Results) -> str:
     post_hoc = [x[f"hnsw{ef}_l2_reduction"] for x in r.rq4_indep
                 if (x["arm"], x["dataset"]) == (low["arm"], low["dataset"])]  # fmt: skip
     return (
-        f"**RQ4, exploratory**. On the item vectors of the {n} leave-one-out final "
-        "runs of the SASRec-backbone arms, mean recall@10 at the primary points is "
+        f"**RQ4, exploratory**: approximate search on the item vectors of the {n} leave-one-out "
+        "final runs of the SASRec-backbone arms. Mean recall@10 at the primary points is "
         f"{recall('hnsw')} with HNSW and {recall('ivf')} with IVF-Flat. The hypothesis that it "
         f"differs across objectives by more than 0.02 holds in {count} "
-        f"{NUMBER_WORDS[len(readings)]} readings, one per dataset and index, between tuned "
-        "configurations ([report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors)). "
-        f"The lowest is {ARM_NAMES[low['arm']]}'s on {DATASET_NAMES[low['dataset']]}; in a post "
-        f"hoc check, its {NUMBER_WORDS[len(post_hoc)]} runs there reach {span(post_hoc, '.3f')} "
-        "at the same HNSW point after the standard reduction of inner-product search to "
-        "nearest-neighbour search ([report](docs/REPORT.md#post-hoc-check-of-gsasrecs-recall)).\n"
+        f"{NUMBER_WORDS[len(readings)]} readings, between tuned configurations. The lowest is "
+        f"{ARM_NAMES[low['arm']]}'s on {DATASET_NAMES[low['dataset']]}; in a [post hoc check]"
+        f"(docs/REPORT.md#post-hoc-check-of-gsasrecs-recall), its {NUMBER_WORDS[len(post_hoc)]} "
+        f"runs there reach {span(post_hoc, '.3f')} after the standard reduction to "
+        "nearest-neighbour search.\n"
     )
 
 
@@ -684,6 +762,8 @@ def rq4_machine(r: Results) -> str:
 
 def blocks(r: Results) -> dict[str, Callable[[], str]]:
     out = {
+        "answer": lambda: answer(r),
+        "start-here": lambda: start_here(r),
         "results-table": lambda: results_table(r),
         "conclusions": lambda: conclusions_table(r),
         "hypotheses": lambda: hypotheses_table(r),
@@ -861,11 +941,9 @@ def verdict_sentences(r: Results) -> dict[str, list[str]]:
     readme = [
         f"On Steam, both published gaps over BERT4Rec {reverse}.",
         "its equivalence test " + shows(status("F5", st, (A4, A5)), "rejects", "does not reject"),
-        f"the published gaps of SASRec-CE and gSASRec over BERT4Rec are {ml_gaps}",
-        f"the published gap of BERT4Rec over SASRec-BCE is {result('G1', ml)}: "
-        + shows(one([status(f, ml, (A5, A1)) for f in ("F1", "F5")]), "both", "neither")
-        + " its directional nor its equivalence test is rejected",
-        f"On Steam the published gap of BERT4Rec over SASRec-BCE is {result('G1', st)}",
+        f"On MovieLens-1M the published gaps of SASRec-CE and gSASRec over BERT4Rec are {ml_gaps}",
+        f"That of BERT4Rec over SASRec-BCE is {result('G1', ml)} there and {result('G1', st)} on "
+        "Steam",
     ]
     if steam_gaps == "reversed":  # sentences that take the reversal as given
         report += ["the G2 reversal comes from the BERT4Rec arm",
