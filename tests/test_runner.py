@@ -1191,6 +1191,64 @@ def test_a_run_that_never_beats_popularity_stops_at_its_start_limit(workspace):
     assert row["start_limit"] == "8" and row["start_epoch"] == ""
 
 
+def _said(runs, data, cfg):
+    messages = []
+    summary = run_mod.execute(cfg, runs, data, CPU, log=messages.append)
+    return summary, [m.removeprefix(f"[run] {cfg.run_id}: ") for m in messages]
+
+
+def test_a_run_ends_with_its_score_its_best_epoch_and_why_it_stopped(workspace):
+    """D102. Epochs are counted from 1 in the text and from 0 in summary.json."""
+    runs, data = workspace
+    PopularityModel.peak = 6
+    summary, said = _said(runs, data, _cfg())
+    assert (summary["best_epoch"], summary["epochs"]) == (6, 10)
+    assert said[-1] == (
+        f"validation NDCG@10 {summary['validation']['ndcg@10']:.4f}, best after epoch 7 of 10; "
+        "stopped by patience: 3 epochs without a better score"
+    )
+    assert not any("never counted" in m for m in said)  # it passed 1.5 times MostPop's score
+
+
+@pytest.mark.parametrize(
+    "limits, stop", [({"start_limit": 8}, "no_start"), ({"max_epochs": 5}, "max_epochs")]
+)
+def test_a_run_says_when_patience_never_counted(workspace, limits, stop):
+    """D035: below 1.5 times MostPop's score patience does not count, so the run goes on to a
+    limit; the closing lines name the two scores."""
+    runs, data = workspace
+    PopularityModel.peak = 1000
+    summary, said = _said(runs, data, _cfg(**limits))
+    assert summary["stop_reason"] == stop and f"stopped by {stop}: " in said[-2]
+    times = summary["validation"]["ndcg@10"] / summary["start_reference"]
+    assert times < 1.5
+    assert said[-1].startswith(
+        f"patience never counted: the best score is {times:.2f} times MostPop's "
+        f"{summary['start_reference']:.4f}, and patience counts from 1.5 times on"
+    )
+
+
+def test_a_run_prints_its_progress_at_an_interval(workspace, monkeypatch):
+    """The first epoch of a session is always said, with the longest the run can still take;
+    later ones only when PROGRESS_EVERY_S has passed."""
+    runs, data = workspace
+    PopularityModel.peak = 1000
+    progress = [m for m in _said(runs, data, _cfg(start_limit=8))[1] if "at most" in m]
+    assert len(progress) == 1 and progress[0].startswith("epoch 1 of at most 8, validation ")
+    monkeypatch.setattr(run_mod, "PROGRESS_EVERY_S", 0.0)
+    progress = [m for m in _said(runs, data, _cfg(tag="b", start_limit=8))[1] if "at most" in m]
+    assert [m.split(",")[0] for m in progress] == [f"epoch {i} of at most 8" for i in range(1, 9)]
+
+
+def test_the_time_left_is_the_mean_pace_times_the_epochs_left_within_the_guard():
+    state = {"epoch": 4, "wall_s": 80.0, "best": 0.2, "best_epoch": 2, "started": True}
+    line = run_mod.progress_line(state, _cfg(), 0.1)
+    assert "20 s per epoch, at most 15 min left" in line  # 46 epochs of 20 s
+    assert "at most 40 s left" in run_mod.progress_line(state, _cfg(guard_hours=1 / 30), 0.1)
+    waiting = state | {"started": False}
+    assert "at most 80 s left" in run_mod.progress_line(waiting, _cfg(start_limit=8), 0.1)
+
+
 def test_start_limits_default_by_arm_and_can_be_set():
     assert _cfg(arm="gsasrec").start_limit == 300 and _cfg(arm="bert4rec").start_limit == 300
     assert _cfg(arm="mostpop").start_limit == 0 and _cfg(arm="transition").start_limit == 0

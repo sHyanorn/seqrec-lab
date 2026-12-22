@@ -59,6 +59,7 @@ CPU_QUOTA = Path("/sys/fs/cgroup/cpu.max")  # cgroup v2: "<quota> <period>" or "
 # cgroup v1: cpu.cfs_quota_us (-1 without a quota) and cpu.cfs_period_us in one of these
 CPU_QUOTA_V1 = (Path("/sys/fs/cgroup/cpu"), Path("/sys/fs/cgroup/cpu,cpuacct"))
 START_FACTOR = 1.5  # D035: a run starts once validation NDCG@10 exceeds this times MostPop's
+PROGRESS_EVERY_S = 30.0  # between two progress lines of a run (D102)
 
 
 class Model(Protocol):
@@ -260,6 +261,58 @@ def _stop_reason(state: dict, cfg: RunConfig) -> str | None:
     return None
 
 
+def duration(seconds: float) -> str:
+    """0.8 s, 45 s, 12 min or 3.4 h."""
+    if seconds < 90:
+        return f"{seconds:.0f} s" if seconds >= 10 else f"{seconds:.1f} s"
+    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"
+
+
+def progress_line(state: dict, cfg: RunConfig, ndcg: float) -> str:
+    """Where a run stands after an epoch, and the longest it can still take: to the epoch cap,
+    or to the start limit while the run has not started (D035), at its mean pace so far."""
+    limit = cfg.max_epochs
+    if not state.get("started", True):
+        limit = min(limit, cfg.start_limit)
+    pace = state["wall_s"] / state["epoch"]
+    left = min((limit - state["epoch"]) * pace, cfg.guard_hours * 3600 - state["wall_s"])
+    return (
+        f"epoch {state['epoch']} of at most {limit}, validation NDCG@10 {ndcg:.4f}, best "
+        f"{state['best']:.4f} after epoch {state['best_epoch'] + 1}; {duration(pace)} per epoch, at "
+        f"most {duration(max(left, 0))} left"
+    )
+
+
+def closing_lines(state: dict, cfg: RunConfig, stop: str) -> list[str]:
+    """How a run ended: its best score, the epoch that gave it and why training stopped. A
+    second line says when patience never counted (D035), since the run then used every epoch
+    it was allowed and its last epochs say nothing about convergence."""
+    why = {
+        "patience": f"{cfg.patience} epochs without a better score",
+        "max_epochs": f"the cap of {cfg.max_epochs} epochs",
+        "no_start": f"the start limit of {cfg.start_limit} epochs",
+        "guard": f"the limit of {cfg.guard_hours:g} hours",
+        "converged": "nothing to train",
+        "pruned": "pruned by its study",
+        "diverged": "scores that are not finite",
+    }[stop]
+    if state["best_epoch"] < 0:
+        return [f"no usable epoch; stopped by {stop}: {why}"]
+    lines = [
+        f"validation NDCG@10 {state['best']:.4f}, best after epoch {state['best_epoch'] + 1} of "
+        f"{state['epoch']}; stopped by {stop}: {why}"
+    ]
+    if not state.get("started", True):
+        ratio = state["best"] / max(state["start_reference"], 1e-12)
+        lines.append(
+            f"patience never counted: the best score is {ratio:.2f} times MostPop's "
+            f"{state['start_reference']:.4f}, and patience counts from {START_FACTOR} times on "
+            "(D035). The run learned little beyond popularity and did not stop early, so its "
+            "length says nothing about convergence"
+        )
+    return lines
+
+
 def _keep_metrics_before(path: Path, epoch: int) -> None:
     """Drop metric lines of epochs that will be repeated after a resume."""
     if path.exists():
@@ -459,6 +512,7 @@ def execute(
     sampler = NvmlSampler(interval_s=1.0) if device.type == "cuda" else None
     if sampler and sampler.available:
         sampler.start()
+    said = -math.inf  # when the last progress line was printed
     try:
         while (stop := _stop_reason(state, cfg)) is None:
             t_start = time.perf_counter()
@@ -510,6 +564,9 @@ def execute(
             checkpoint()  # with the stop decision, so that a retry does not train on
             if state.get("stop"):
                 break
+            if t_evaluated - said >= PROGRESS_EVERY_S:
+                said = t_evaluated
+                log(f"[run] {cfg.run_id}: {progress_line(state, cfg, ndcg)}")
     finally:
         samples = sampler.stop() if sampler and sampler.available else []
         if samples:
@@ -557,7 +614,8 @@ def execute(
             path.unlink(missing_ok=True)
         except OSError as err:
             log(f"[run] {cfg.run_id}: could not remove {path.name} ({err})")
-    log(f"[run] {cfg.run_id}: {stop} after {state['epoch']} epochs")
+    for line in closing_lines(state, cfg, stop):
+        log(f"[run] {cfg.run_id}: {line}")
     return summary
 
 

@@ -19,11 +19,23 @@ import pandas as pd
 _EPOCH = dt.date(1970, 1, 1)
 
 
-def _complete(df: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame, int]:
-    """Drop rows with an empty key or timestamp; return the rest and the number dropped."""
-    kept = df.dropna(subset=columns)
-    kept = kept[(kept[columns[0]] != "") & (kept[columns[1]] != "")]
-    return kept, len(df) - len(kept)
+REASONS = ("no user", "no item", "no time")  # why a row is skipped, in the order they are read
+
+
+def _complete(df: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Drop rows with an empty user, item or timestamp; return the rest and the number dropped
+    for each reason, a row counting once, for the first that applies."""
+    skipped = {}
+    for column, reason in zip(columns, REASONS, strict=True):
+        blank = df[column].isna() | (df[column] == "")
+        skipped[reason] = int(blank.sum())
+        df = df[~blank]
+    return df, skipped
+
+
+def _info(rows_read: int, skipped: dict[str, int]) -> dict:
+    """What a reader reports: rows read, rows skipped, and the skipped ones by reason."""
+    return {"rows_read": rows_read, "rows_skipped": sum(skipped.values()), "skipped": skipped}
 
 
 def _finish(user, item, ts) -> pd.DataFrame:
@@ -47,7 +59,7 @@ def read_movielens_1m(path: Path) -> tuple[pd.DataFrame, dict]:
         names=["user", "item", "rating", "ts"],
         dtype={"user": str, "item": str},
     )
-    return _finish(df["user"], df["item"], df["ts"]), {"rows_read": len(df), "rows_skipped": 0}
+    return _finish(df["user"], df["item"], df["ts"]), _info(len(df), {})
 
 
 def read_movielens_20m(path: Path) -> tuple[pd.DataFrame, dict]:
@@ -56,7 +68,7 @@ def read_movielens_20m(path: Path) -> tuple[pd.DataFrame, dict]:
         raw = pd.read_csv(f, usecols=columns, dtype=str)
     df, skipped = _complete(raw, columns)
     out = _finish(df["userId"], df["movieId"], df["timestamp"].astype(np.int64))
-    return out, {"rows_read": len(raw), "rows_skipped": skipped}
+    return out, _info(len(raw), skipped)
 
 
 def read_steam(path: Path, log=print) -> tuple[pd.DataFrame, dict]:
@@ -65,7 +77,7 @@ def read_steam(path: Path, log=print) -> tuple[pd.DataFrame, dict]:
     Malformed lines and records without username, product or date are skipped and counted.
     """
     users, items, days = [], [], []
-    skipped, malformed = 0, 0
+    skipped = {"malformed line": 0} | dict.fromkeys(REASONS, 0)
     with gzip.open(path, "rt", encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             try:
@@ -74,20 +86,20 @@ def read_steam(path: Path, log=print) -> tuple[pd.DataFrame, dict]:
                 date = record.get("date")
                 day = (dt.date.fromisoformat(date) - _EPOCH).days if date else None
             except (ValueError, SyntaxError, AttributeError, TypeError):
-                malformed += 1
-                if malformed <= 5:
+                skipped["malformed line"] += 1
+                if skipped["malformed line"] <= 5:
                     log(f"[data] steam: skipping malformed line {n}")
                 continue
-            if not user or not item or day is None:
-                skipped += 1
+            missing = [r for r, x in zip(REASONS, (user, item, date), strict=True) if not x]
+            if missing:
+                skipped[missing[0]] += 1
                 continue
             users.append(user)
             items.append(item)
             days.append(day)
             if n % 1_000_000 == 0:
                 log(f"[data] steam: {n:,} lines")
-    info = {"rows_read": len(days) + skipped + malformed, "rows_skipped": skipped + malformed}
-    return _finish(users, items, days), info
+    return _finish(users, items, days), _info(len(days) + sum(skipped.values()), skipped)
 
 
 def read_amazon_2023(path: Path) -> tuple[pd.DataFrame, dict]:
@@ -95,7 +107,7 @@ def read_amazon_2023(path: Path) -> tuple[pd.DataFrame, dict]:
     raw = pd.read_csv(path, usecols=columns, dtype=str)
     df, skipped = _complete(raw, columns)
     out = _finish(df["user_id"], df["parent_asin"], df["timestamp"].astype(np.int64))
-    return out, {"rows_read": len(raw), "rows_skipped": skipped}
+    return out, _info(len(raw), skipped)
 
 
 READERS = {

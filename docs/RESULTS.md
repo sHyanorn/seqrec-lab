@@ -8,6 +8,7 @@ SASRec with full cross-entropy (SASRec-CE) is above SASRec-BCE in NDCG@10 by 34.
 
 The main limit is power on MovieLens-1M: one BERT4Rec run lies apart from the others, every directional and equivalence comparison there is underpowered, and a non-rejection does not show the absence of an effect (note 1). Other limits are under Limits.
 
+<!-- BEGIN generated:hypotheses -->
 | Hypothesis | MovieLens-1M | Video_Games | Steam |
 |---|---|---|---|
 | H1a: SASRec-CE not below BERT4Rec by more than the SESOI | supported | not registered | not registered |
@@ -21,6 +22,7 @@ The main limit is power on MovieLens-1M: one BERT4Rec run lies apart from the ot
 | G1: BERT4Rec above SASRec-BCE | inconclusive | not registered | confirmed |
 | G2: gSASRec above BERT4Rec | confirmed | not registered | reversed |
 | G3: SASRec-CE above BERT4Rec | confirmed | not registered | reversed |
+<!-- END generated:hypotheses -->
 
 Not registered: METHODS 7.4 registers H1a on the two MovieLens datasets only, METHODS 3.3 the BERT4Rec shuffle control on the two MovieLens datasets only, and METHODS 7.3 lists a published sign for a gap only where its table gives one. The table has no MovieLens-20M column: it was dropped (D070). H1a is supported on its one dataset, MovieLens-1M; H1b is supported on 2 of 3 (Video_Games, Steam) and not supported on MovieLens-1M (METHODS 7.4).
 

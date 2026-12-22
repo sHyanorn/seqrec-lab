@@ -24,7 +24,7 @@ APPROVED_TABLE = "17a162e1af7d711066a7d9ea4817501706174c53003379ba2f12d68adaa4de
 @pytest.fixture
 def copy(tmp_path):
     """The files `seqrec report` reads and writes, copied from the repository."""
-    for name in ("README.md", "docs/REPORT.md", "docs/RESULTS.md"):
+    for name in report.DOCUMENTS:
         if (REPO / name).exists():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / name, tmp_path / name)
@@ -43,7 +43,7 @@ def test_the_readme_table_is_the_approved_one():
     assert hashlib.sha256(table.encode()).hexdigest() == APPROVED_TABLE
 
 
-TYPED = ("README.md", "docs/REPORT.md", "docs/RESULTS.md")
+TYPED = report.DOCUMENTS
 PERCENT = r"[+\-−]?\d+(?:\.\d+)?%"
 GROUP = re.compile(rf"{PERCENT} \({PERCENT} to {PERCENT}\)")
 # Outside the generated blocks of the README and the report, every such number must lie in a
@@ -704,6 +704,44 @@ def test_an_edited_typed_number_fails(copy, name, typed, edited):
     path.write_text(text.replace(typed, edited), encoding="utf-8")
     errors = typed_errors(copy)
     assert errors and all(e.startswith(f"{name}: ") for e in errors)
+
+
+def test_the_check_says_what_it_checked(capsys):
+    assert cli_main(["report", "--check", "--root", str(REPO)]) == 0
+    said = capsys.readouterr().out
+    blocks = sum(len(report.BLOCK.findall((REPO / n).read_text(encoding="utf-8"))) for n in TYPED)
+    assert said.startswith(f"[report] {blocks} generated blocks and ")
+    assert "sentences that name a verdict in README.md, docs/REPORT.md and docs/RESULTS.md" in said
+
+
+@pytest.mark.parametrize(
+    "name, typed, edited",
+    [
+        (  # RESULTS' table of verdicts: H2a of Video_Games
+            "docs/RESULTS.md",
+            "SASRec-SS and gSASRec | supported | not supported | supported |",
+            "SASRec-SS and gSASRec | supported | supported | supported |",
+        ),
+        ("README.md", "gSASRec over BERT4Rec are confirmed", "gSASRec over BERT4Rec are reversed"),
+        ("docs/REPORT.md", "over BERT4Rec are confirmed**", "over BERT4Rec are reversed**"),
+        ("docs/REPORT.md", "published gaps over BERT4Rec reverse.**", "published gaps hold.**"),
+        ("docs/REPORT.md", "H1b holds on Video_Games and Steam.", "H1b holds on all datasets."),
+        ("docs/REPORT.md", "so H2a is not supported there", "so H2a is supported there"),
+        ("docs/RESULTS.md", "- **H2a: not supported.**", "- **H2a: supported.**"),
+        ("docs/RESULTS.md", "G2 and G3 are **reversed**", "G2 and G3 are **confirmed**"),
+        ("docs/RESULTS.md", "BERT4Rec, is confirmed on Movie", "BERT4Rec, is reversed on Movie"),
+        # A sentence added with a verdict that no committed result gives.
+        ("docs/REPORT.md", "These are context rows", "H1c is supported. These are context rows"),
+    ],
+)
+def test_an_edited_verdict_fails_the_check(copy, capsys, name, typed, edited):
+    """D102: the verdicts in the three documents follow from conclusions.csv and tests.csv."""
+    path = copy / name
+    text = path.read_text(encoding="utf-8")
+    assert text.count(typed) == 1
+    path.write_text(text.replace(typed, edited), encoding="utf-8")
+    assert cli_main(["report", "--check", "--root", str(copy)]) == 1
+    assert name in capsys.readouterr().err
 
 
 def test_an_edited_number_in_a_block_fails_the_check(copy, capsys):

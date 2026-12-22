@@ -145,7 +145,9 @@ def main(argv=None) -> int:
     )
     rep.add_argument("--root", type=Path, default=Path("."), help="the repository")
     rep.add_argument(
-        "--check", action="store_true", help="write nothing; fail if a block or data file differs"
+        "--check",
+        action="store_true",
+        help="write nothing; fail if a block, a data file or a verdict in the prose differs",
     )
 
     figs = sub.add_parser(
@@ -312,8 +314,9 @@ def main(argv=None) -> int:
         for d in diffs:
             print(d, file=sys.stderr)
         if diffs:
-            print(f"[report] {len(diffs)} file(s) differ from the committed results; run "
-                  "`seqrec report`", file=sys.stderr)  # fmt: skip
+            print(f"[report] {len(diffs)} difference(s) from the committed results; `seqrec "
+                  "report` rewrites the blocks and data files, a sentence is edited by hand",
+                  file=sys.stderr)  # fmt: skip
         return 1 if diffs else 0
     if args.command == "figures":
         from seqrec.analysis.report import FIGURES_DIR, render
