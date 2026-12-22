@@ -27,7 +27,7 @@ from seqrec.data.registry import FIRST_VOLUME_EXPORTS
 from seqrec.data.stats import _check_aggregate as check_aggregate
 from seqrec.runner.final_plan import H2A_ARMS, H2A_SEEDS
 
-DOCUMENTS = ("README.md", "docs/REPORT.md")
+DOCUMENTS = ("README.md", "docs/REPORT.md", "docs/RESULTS.md")
 FIGURES_DIR = Path("results/report")
 STUDIED = ("ml-1m", "video-games", "steam")  # the order of the README's columns
 DATASET_NAMES = {"ml-1m": "MovieLens-1M", "video-games": "Video_Games", "steam": "Steam"}
@@ -201,6 +201,30 @@ def conclusions_table(r: Results) -> str:
     rows = [[q, *(r.conclusions.get((q, d), "not registered") for d in STUDIED)]
             for q in questions]  # fmt: skip
     return table(["", *(DATASET_NAMES[d] for d in STUDIED)], rows)
+
+
+HYPOTHESES = {  # question of conclusions.csv: its row in RESULTS
+    "H1a": "H1a: SASRec-CE not below BERT4Rec by more than the SESOI",
+    "H1b": "H1b: SASRec-CE, gSASRec, BERT4Rec each above SASRec-BCE by more than the SESOI",
+    "H2a": "H2a: SASRec-CE reaches the target before SASRec-BCE, SASRec-SS and gSASRec",
+    "H2b sampled softmax": "H2b: sampled softmax equivalent to full cross-entropy within the SESOI",
+    "H2b gBCE": "H2b: gBCE equivalent to full cross-entropy within the SESOI",
+    "H2b BCE": "H2b: BCE with one negative worse than full cross-entropy by more than the SESOI",
+    "shuffle control sasrec-ce": "F4: shuffled order drops SASRec-CE by more than the SESOI",
+    "shuffle control bert4rec": "F4: shuffled order drops BERT4Rec by more than the SESOI",
+    "G1": "G1: BERT4Rec above SASRec-BCE",
+    "G2": "G2: gSASRec above BERT4Rec",
+    "G3": "G3: SASRec-CE above BERT4Rec",
+}
+
+
+def hypotheses_table(r: Results) -> str:
+    """RESULTS' table of verdicts: every question of conclusions.csv, spelled out."""
+    if missing := {q for q, _ in r.conclusions} - set(HYPOTHESES):
+        raise ValueError(f"conclusions.csv holds questions without a row: {sorted(missing)}")
+    rows = [[text, *(r.conclusions.get((q, d), "not registered") for d in STUDIED)]
+            for q, text in HYPOTHESES.items()]  # fmt: skip
+    return table(["Hypothesis", *(DATASET_NAMES[d] for d in STUDIED)], rows)
 
 
 def runs_table(r: Results) -> str:
@@ -662,6 +686,7 @@ def blocks(r: Results) -> dict[str, Callable[[], str]]:
     out = {
         "results-table": lambda: results_table(r),
         "conclusions": lambda: conclusions_table(r),
+        "hypotheses": lambda: hypotheses_table(r),
         "runs": lambda: runs_table(r),
         "published": lambda: published_table(r),
         "arms": lambda: arms_table(r),
@@ -753,6 +778,149 @@ def fill(text: str, generated: dict[str, Callable[[], str]], where: str) -> str:
     )
 
 
+# A verdict in prose: of a hypothesis, a published gap or a registered test. Outside the
+# generated blocks of the README and the report, each must lie in a sentence that
+# `verdict_sentences` builds, or in one of UNBOUND.
+VERDICT = re.compile(
+    r"\b(?:confirmed|reverse[sd]?|reversals?|(?:un|not )?supported|inconclusive|reject(?:s|ed)?|"
+    r"shown equivalent|H\d[ab]? holds|by more than the SESOI|target sooner)\b"
+)
+UNBOUND = (
+    "count as not rejected",  # tests that were not run (D068, D070)
+    "without it H1b on MovieLens-1M would be supported and G1 confirmed",  # not a result (D053)
+)
+# RESULTS sets a verdict in bold in its bullets, a section per dataset.
+BOLD_VERDICT = re.compile(r"\*\*[^*\n]*(?:supported|confirmed|reversed|inconclusive)[^*\n]*\*\*")
+
+
+def verdict_sentences(r: Results) -> dict[str, list[str]]:
+    """Per document, the sentences outside the generated blocks that name a verdict, with the
+    verdict taken from conclusions.csv and the status of a test from tests.csv. RESULTS'
+    sentences come under its name and a dataset's, as they stand in that dataset's section."""
+    A1, A2, A3, A4, A5 = NEURAL
+    ml, vg, st = STUDIED
+
+    def one(values: list[str]) -> str:
+        """What several results share; a sentence that says it of all needs them equal."""
+        if len(set(values)) != 1:
+            raise ValueError(f"a sentence gives one verdict for results that differ: {values}")
+        return values[0]
+
+    def result(question: str, *datasets: str) -> str:
+        return one([r.conclusions[question, d] for d in datasets])
+
+    def status(family: str, d: str, *pairs: tuple[str, str]) -> str:
+        return one([r.test("primary", family, d, a, b)["status"] for a, b in pairs])
+
+    def where(question: str, verdict: str) -> str:
+        return listing([DATASET_NAMES[d] for d in STUDIED
+                        if r.conclusions.get((question, d)) == verdict])  # fmt: skip
+
+    def shows(verdict: str, yes: str, no: str) -> str:
+        return yes if verdict in ("supported", "rejected") else no
+
+    over = [(A4, A5), (A2, A5)]  # G2 and G3, against BERT4Rec
+    steam_gaps, ml_gaps = (one([result(g, d) for g in ("G2", "G3")]) for d in (st, ml))
+    reverse = "reverse" if steam_gaps == "reversed" else f"are {steam_gaps}"
+    directional, tost = status("F1", st, *over), status("F5", st, *over)
+    reject = shows(directional, "reject", "do not reject")
+    each = one([status("F1", d, (A2, A1), (A2, A5), (A4, A2)) for d in STUDIED])
+    bce = shows(result("H2b BCE", *STUDIED), "worse", "not shown worse")
+    same = one([result(f"H2b {k}", *STUDIED) for k in ("sampled softmax", "gBCE")])
+    me, late = status("F1-ME", ml, (A5, A1)), r.test("primary", "F6", vg, A2, A3)
+    controls = one([result("shuffle control sasrec-ce", *STUDIED),
+                    result("shuffle control bert4rec", ml)])  # fmt: skip
+    report = [
+        f"each of these directional tests {shows(each, 'rejects', 'does not reject')} on all "
+        "three datasets",
+        f"BCE with one negative is {bce} than full cross-entropy by more than the SESOI on all "
+        "three; sampled softmax and gBCE are shown equivalent to it on "
+        f"{shows(same, 'all three', 'none')}",
+        f"On Steam, both published gaps over BERT4Rec {reverse}.",
+        f"both directional tests {reject} and "
+        f"{shows(tost, 'both equivalence tests do', 'neither equivalence test does')}",
+        f"On MovieLens-1M the published gaps of SASRec-CE and gSASRec over BERT4Rec are {ml_gaps}",
+        f"H1b is {result('H1b', ml)} there because the minimum-effect test of BERT4Rec against "
+        f"SASRec-BCE is {me}",
+        "SASRec-CE reaches the validation target sooner** than SASRec-BCE, sampled softmax and "
+        f"gSASRec on {where('H2a', 'supported')} (H2a)",
+        f"On {where('H2a', 'not supported')} the test against sampled softmax is {late['status']}",
+        f"H1b holds on {where('H1b', 'supported')}. On {where('H1b', 'not supported')} its "
+        f"minimum-effect test of BERT4Rec against SASRec-BCE is {me}",
+        f"both directional tests {reject}, so both gaps are {steam_gaps}. Their F5 equivalence "
+        f'tests are {tost}, so neither is classed "{steam_gaps} below SESOI"',
+        f"BCE with one negative is {bce} than full cross-entropy by more than the SESOI on all "
+        "three datasets (F1-ME). Sampled softmax and gBCE are "
+        f"{shows(same, 'shown', 'not shown')} equivalent to full cross-entropy on "
+        f"{shows(same, 'all', 'any')} (F2)",
+        f"the test is {late['status']} (p = {float(late['p']):.2f}), so H2a is "
+        f"{result('H2a', vg)} there",
+        f"{shows(controls, 'lowers', 'is not shown to lower')} SASRec-CE by more than the SESOI "
+        "on every dataset and BERT4Rec on MovieLens-1M",
+    ]
+    readme = [
+        f"On Steam, both published gaps over BERT4Rec {reverse}.",
+        "its equivalence test " + shows(status("F5", st, (A4, A5)), "rejects", "does not reject"),
+        f"the published gaps of SASRec-CE and gSASRec over BERT4Rec are {ml_gaps}",
+        f"the published gap of BERT4Rec over SASRec-BCE is {result('G1', ml)}: "
+        + shows(one([status(f, ml, (A5, A1)) for f in ("F1", "F5")]), "both", "neither")
+        + " its directional nor its equivalence test is rejected",
+        f"On Steam the published gap of BERT4Rec over SASRec-BCE is {result('G1', st)}",
+    ]
+    if steam_gaps == "reversed":  # sentences that take the reversal as given
+        report += ["the G2 reversal comes from the BERT4Rec arm",
+                   "the G3 reversal comes mostly from SASRec-CE",
+                   "both Steam reversals would change sign"]  # fmt: skip
+        readme += ["The Steam reversal of [5]'s order"]
+    out = {"README.md": readme, "docs/REPORT.md": report}
+    for d in STUDIED:
+        found = [f"- **{q}: {r.conclusions[q, d]}.**" for q in ("H1a", "H1b", "H2a")
+                 if (q, d) in r.conclusions]  # fmt: skip
+        found.append(f"- **H2b: sampled softmax and gBCE {same}, BCE {result('H2b BCE', d)}.**")
+        control = [ARM_NAMES[a] for a in (A2, A5) if (f"shuffle control {a}", d) in r.conclusions]
+        found.append(f"**{controls}** for {' and for '.join(control)}")
+        out[f"docs/RESULTS.md {d}"] = found
+    out[f"docs/RESULTS.md {ml}"] += [f"G2 and G3 are **{ml_gaps}**; G1 is **{result('G1', ml)}**"]
+    out[f"docs/RESULTS.md {st}"] += [
+        f"G1 is **{result('G1', st)}**. G2 and G3 are **{steam_gaps}**"
+    ]
+    out["docs/RESULTS.md"] = [
+        f"SASRec-CE ahead of BERT4Rec, is {result('G3', ml)} on MovieLens-1M",
+        f"the directional test {shows(directional, 'rejects', 'does not reject')}, so G3 is "
+        f"{steam_gaps} there, and so is G2",
+        f"H1a is {result('H1a', ml)} on its one dataset, MovieLens-1M",
+    ]
+    return out
+
+
+def verdict_errors(root: Path, r: Results) -> tuple[list[str], int]:
+    """Where the documents' prose gives a verdict that the committed results do not, and the
+    number of sentences compared (D102)."""
+    errors, compared = [], 0
+    sections = {v: k for k, v in DATASET_NAMES.items()}
+    for key, sentences in verdict_sentences(r).items():
+        name, _, dataset = key.partition(" ")
+        if not (root / name).exists():
+            continue
+        text = BLOCK.sub("", (root / name).read_text(encoding="utf-8"))
+        if dataset:
+            text = {sections[s.splitlines()[0]]: s for s in re.split(r"^## ", text, flags=re.M)
+                    if s.splitlines() and s.splitlines()[0] in sections}[dataset]  # fmt: skip
+        errors += [f"{key}: the committed results give '{s}', which it does not say"
+                   for s in sentences if s not in text]  # fmt: skip
+        compared += len(sentences)
+        pattern = BOLD_VERDICT if dataset else VERDICT
+        if name == "docs/RESULTS.md" and not dataset:
+            continue
+        for s in (*sentences, *UNBOUND):
+            text = text.replace(s, "")
+        for m in pattern.finditer(text):
+            begin, end = text.rfind("\n", 0, m.start()) + 1, m.end() + 30
+            context = text[max(begin, m.start() - 60) : end].splitlines()[0]
+            errors.append(f"{key}: '{context}' names a verdict that no committed result gives")
+    return errors, compared
+
+
 # On a Mac `analyze` changes about the last of 16 significant digits of some values (D003).
 RELATIVE_TOLERANCE = 1e-12
 
@@ -780,20 +948,23 @@ def same_numbers(current: str, text: str) -> bool:
     return True
 
 
-def run(root: Path, check: bool) -> list[str]:
+def run(root: Path, check: bool, log=print) -> list[str]:
     """Rewrite or, with `check`, compare every generated block and figure data file; return
-    a unified diff per file that differs. A figure data file whose numbers are within
+    a unified diff per file that differs, and an error per sentence of the prose that gives a
+    verdict other than the committed results'. A figure data file whose numbers are within
     RELATIVE_TOLERANCE of the generated ones counts as the same and is not rewritten. Without
-    `check` the figures are rendered too."""
+    `check` the figures are rendered too; with it, `log` says what agreed."""
     if not check:
         import matplotlib  # noqa: F401  (in the dev group; fail before anything is written)
     r = Results(root)
     generated = blocks(r)
-    expected = {}
+    expected, filled = {}, 0
     for name in DOCUMENTS:
         path = root / name
         if path.exists():
-            expected[path] = fill(path.read_text(encoding="utf-8"), generated, name)
+            text = path.read_text(encoding="utf-8")
+            expected[path] = fill(text, generated, name)
+            filled += len(BLOCK.findall(text))
     data = figure_data(r)
     for name, rows in data.items():
         expected[root / FIGURES_DIR / f"{name}.csv"] = csv_text(rows, f"{name}.csv")
@@ -813,7 +984,13 @@ def run(root: Path, check: bool) -> list[str]:
             path.write_text(text, encoding="utf-8", newline="\n")
     if not check:
         render(root / FIGURES_DIR, root / FIGURES_DIR)
-    return diffs
+    errors, compared = verdict_errors(root, r)
+    if check and not diffs and not errors:
+        log(f"[report] {filled} generated blocks and {compared} sentences that name a verdict in "
+            f"{listing(list(DOCUMENTS))}, and {len(data)} figure data files, agree with the "
+            "committed results; the other numbers of the prose are checked by "
+            "tests/test_report.py")  # fmt: skip
+    return diffs + errors
 
 
 SESOI = 0.02  # METHODS 7.2, as a relative difference

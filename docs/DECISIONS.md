@@ -1,6 +1,6 @@
 # Decisions
 
-Numbered decision records (range D001 to D099). Reference numbers point to [SPEC.md](SPEC.md#12-references). A decision changed later keeps its entry and gains a dated amendment.
+Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](SPEC.md#12-references). A decision changed later keeps its entry and gains a dated amendment.
 
 ## D001 Research questions
 
@@ -1379,3 +1379,12 @@ Numbered decision records (range D001 to D099). Reference numbers point to [SPEC
 - Date: 2026-12-20. Status: accepted. No registered rule, test, family, threshold or committed result changes.
 - Problem: after D096 the sentence called only SASRec-CE's gap a reversal, which read as if gSASRec's were none, though G2 on Steam is classed reversed (`results/analysis/conclusions.csv:25`) because its directional test rejects and its equivalence test does not (`results/analysis/tests.csv:33`, p = 0.100), as METHODS 7.3 defines that class.
 - Decision: the README and the report's summary say that both published gaps over BERT4Rec reverse on Steam and that gSASRec's equivalence test does not reject, beside its estimate under the SESOI.
+
+## D102 Runs, preparation and the report's check say what they did
+
+- Date: 2026-12-22. Status: accepted. No registered rule, test, family, threshold or committed result changes, no default changes, and no recorded file gains or loses a field.
+- Problem: `seqrec run` printed no score and no progress, and a run whose patience never counted (D035) did not say so. `data prepare` printed neither its bad and repeated rows nor what the 5-core takes. Two edits of a conclusion passed every check: H2a of Video_Games set to supported in RESULTS' table, and "confirmed" set to "reversed" in the README.
+- Runs: a run prints a line after the first epoch of a session and then at most every 30 s, with the longest it can still take. It ends with its validation NDCG@10, the epoch that gave it and why it stopped, and a second line if patience never counted. The text counts epochs from 1; the files keep counting from 0.
+- Preparation: each reader counts the rows it skips by reason, and `data prepare` prints them with the repeats and with the users, items and interactions the 5-core of leave-one-out drops. On Steam the repeats are 11.6% of the rows; on Video_Games the 5-core drops 96.6% of the users.
+- Verdicts: RESULTS' table of verdicts is a generated block. The sentences of the README, the report and RESULTS that name a verdict are built from `conclusions.csv` and `tests.csv` (`verdict_sentences`), and `report --check` fails when one is missing. In the README and the report it also fails on a verdict in any other sentence, and in RESULTS on a bold one. Two phrases are exempt: the treatment of tests that were not run (D068, D070), and what D053 says of MovieLens-1M without BERT4Rec's seed 2.
+- `report --check` says what it compared when all agrees, and that the other numbers of the prose are checked by the tests (D095).

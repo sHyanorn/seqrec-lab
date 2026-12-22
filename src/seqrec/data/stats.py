@@ -34,6 +34,32 @@ def log_stats(dataset: str, log: Log, read_info: dict) -> dict:
     }
 
 
+def _lost(what: str, before: int, after: int) -> str:
+    share = (before - after) / before if before else 0.0
+    return f"{before - after:,} of {before:,} {what} ({share:.1%})"
+
+
+def preparation_lines(read_info: dict, log: Log, kept: dict) -> list[str]:
+    """What preprocessing did to a file, for the reader of the terminal: rows read, rows
+    skipped by reason, repeats removed (METHODS 2.4), and what the 5-core of leave-one-out
+    drops (METHODS 2.5). `kept` holds the split's users, items and interactions."""
+    rows = read_info["rows_read"]
+    skipped = {k: n for k, n in read_info["skipped"].items() if n}
+    repeats = rows - read_info["rows_skipped"] - len(log)
+    reasons = ", ".join(f"{k} {n:,}" for k, n in skipped.items()) or "none"
+    return [
+        f"{rows:,} rows read; skipped: {reasons}",
+        f"{repeats:,} repeats of a user and an item removed, {repeats / max(rows, 1):.1%} of the "
+        "rows; the earliest of each stays",
+        "the 5-core of leave-one-out drops "
+        f"{_lost('users', len(log.user_keys), kept['users'])}, "
+        f"{_lost('items', len(log.item_keys), kept['items'])} and "
+        f"{_lost('interactions', len(log), kept['interactions'])}",
+        f"left: {kept['users']:,} users, {kept['items']:,} items, "
+        f"{kept['interactions']:,} interactions",
+    ]
+
+
 def split_stats(dataset: str, splits: SplitSet) -> dict:
     full = splits.full
     lengths = full.lengths()

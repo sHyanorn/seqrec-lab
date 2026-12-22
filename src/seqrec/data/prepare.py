@@ -9,7 +9,14 @@ from seqrec.data.download import download
 from seqrec.data.preprocess import build_log
 from seqrec.data.readers import READERS
 from seqrec.data.registry import DATASETS
-from seqrec.data.stats import compare_published, log_stats, merge_rows, split_stats, write_csv
+from seqrec.data.stats import (
+    compare_published,
+    log_stats,
+    merge_rows,
+    preparation_lines,
+    split_stats,
+    write_csv,
+)
 from seqrec.data.store import build_splits, log_path
 
 PUBLISHED = Path(__file__).resolve().parents[3] / "configs" / "published_stats.csv"
@@ -31,6 +38,9 @@ def prepare(datasets: list[str], data_dir: Path, results_dir: Path, log=print) -
         for kind in ("loo",) if spec.extension else ("loo", "gts"):  # D085: no temporal split
             splits, checks = build_splits(events, kind)
             stats.append(split_stats(name, splits) | {"invariants_passed": len(checks)})
+            if kind == "loo":
+                for line in preparation_lines(read_info, events, splits.meta):
+                    log(f"[data] {name}: {line}")
         _write_results(results_dir, name, source, stats)
         log(f"[data] {name} done in {time.perf_counter() - t0:.0f} s")
 

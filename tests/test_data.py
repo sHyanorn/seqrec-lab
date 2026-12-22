@@ -223,6 +223,43 @@ def test_readers_and_prepare_end_to_end(tmp_path, monkeypatch):
         assert list(csv.DictReader(f))
 
 
+def test_prepare_says_what_it_dropped(tmp_path, monkeypatch):
+    """D102: rows read, bad rows by reason, repeats, and users and items lost to the 5-core,
+    against numbers known from how the file is made: 12 users with the same 8 items (12 x 8
+    rows) survive; 3 users with one row each and their 3 items do not."""
+    path = tmp_path / "data" / "raw" / "steam" / "steam_reviews.json.gz"
+    path.parent.mkdir(parents=True)
+
+    def line(user, item, date="2017-01-05"):
+        return f"{{u'username': {user!r}, u'product_id': {item!r}, u'date': {date!r}}}\n"
+
+    kept = [line(f"user {u}", f"game {i}") for u in range(12) for i in range(8)]
+    lost = [line(f"once {u}", f"rare {u}") for u in range(3)]
+    repeats = [line("user 0", "game 0", "2017-02-01")] * 4
+    bad = [line("", "game 1")] * 2 + [line("user 1", None)] * 5 + [line("user 1", "game 1", "")]
+    with gzip.open(path, "wt", encoding="utf-8") as f:
+        f.writelines([*kept, *lost, *repeats, *bad, "{not a record\n"])
+
+    def offline(spec, raw_dir, log):
+        return {"dataset": spec.name, "url": spec.url, "file": spec.filename, "bytes": 1,
+                "sha256": "test"}  # fmt: skip
+
+    monkeypatch.setattr(prepare_mod, "download", offline)
+    said = []
+    prepare_mod.prepare(["steam"], tmp_path / "data", tmp_path / "results", log=said.append)
+    said = [m.removeprefix("[data] steam: ") for m in said]
+    for expected in (
+        "112 rows read; skipped: malformed line 1, no user 2, no item 5, no time 1",
+        "4 repeats of a user and an item removed, 3.6% of the rows; the earliest of each stays",
+        "the 5-core of leave-one-out drops 3 of 15 users (20.0%), 3 of 11 items (27.3%) and "
+        "3 of 99 interactions (3.0%)",
+        "left: 12 users, 8 items, 96 interactions",
+    ):
+        assert expected in said
+    with (tmp_path / "results" / "stats.csv").open() as f:
+        assert next(csv.DictReader(f))["rows_skipped"] == "9"  # the recorded file is unchanged
+
+
 def test_prepare_twice_with_different_datasets(tmp_path, monkeypatch):
     raw = tmp_path / "data" / "raw"
     _write_raw_files(raw)
