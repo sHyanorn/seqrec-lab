@@ -1,0 +1,53 @@
+# A trained model for a server
+
+`seqrec export-model` trains the loss that `seqrec compare` ranked first on every row of the files it is given and writes a directory that a server can load. This page is the contract: what the directory holds and what a server does with it. The format is that of [recserve](https://github.com/sHyanorn/recserve), section 8 of its `docs/SPEC.md`. The reasons are in [D105](DECISIONS.md).
+
+```
+uv run seqrec compare shop/Shop.train.csv.gz
+uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/export/<version>/
+```
+
+- **The cut-off is the end of the files.** Nothing is held out. A later stage, such as a ranker, may learn only from events after `train_cutoff_ts`. recserve's `make split` writes a file for each stage, so both commands read the first one, `Shop.train.csv.gz`, and see nothing of the later ones.
+- **Several files are joined.** `seqrec export-model shop/Shop.train.csv.gz shop/Shop.valid.csv.gz shop/Shop.test.csv.gz` trains on all three, with the loss, the settings and the epochs of the comparison in `own/Shop.train`.
+- `--arm` takes another loss of the comparison and `--seed` another seed. The epochs are the median of the best epochs of the comparison's seeds.
+
+## The files
+
+| File | Content |
+|---|---|
+| `items.ids` | A raw item id on each line, UTF-8, sorted. Line i is the item with id i, from 1 to n |
+| `items.npy` | float32, (n + 1) by D. Row i is the vector of item i. Row 0 is zero and no other row is |
+| `user_encoder.onnx` | Input `item_seq`, int64, 1 by `max_seq_len`. Output `user_emb`, float32, 1 by D. Opset 17 |
+| `golden.jsonl` | 20 customers, fewer in a small shop: `history` in ids, `history_raw` in raw ids, `user_emb` and `top10`, the ids of the list without the history |
+| `manifest.json` | The fields below, and the SHA-256 of each other file |
+
+| Field of `manifest.json` | Meaning |
+|---|---|
+| `format_version` | 1 |
+| `model_version` | The first 12 hex digits of the SHA-256 of all names and checksums. It is the directory's name |
+| `train_cutoff_ts` | In milliseconds, the latest time that the training or the comparison read. The comparison chose the loss, so its rows count |
+| `item_count`, `dim` | n and D |
+| `max_seq_len` | The events the encoder takes |
+| `metric`, `normalized`, `pad_id`, `user_encoder` | `dot`, false, 0, `onnx` |
+| `build` | For people: loss, settings, seed, epochs, rows, versions, `items_read` (the different items the network reads) and `check`, the figures of the check below |
+
+## What a server does
+
+1. **Order.** It sorts a customer's events by time in milliseconds, then by event id, with each event once. The event id is the first eight bytes, as a little-endian number, of the SHA-256 of the user, the item, the time as decimal digits and the word `rating`, each after its length in bytes as four little-endian bytes. For user `u`, item `i` and time 1 it is `0x34d8a4c785e89872`. The lines of one order have one time, and the training data had them in this order too.
+2. **Ids.** It keeps ids 1 to n for the items of `items.ids`. Items that are not there have no vector. It may list them after n, with zero vectors.
+3. **History.** It gives the encoder the ids of the latest `max_seq_len` events, oldest first, with zeros before them. Repeats and ids above n go in as they are. The encoder leaves out the ids above n, keeps the earliest of a repeated item, as the training data did, and reads the last `items_read` that remain.
+4. **No vector.** A user vector of zeros means that no event was on an item with a vector. Another source answers then. A customer needs one such item and no place in the training data.
+5. **List.** The score is the product of the user vector and the item vector. The history's items are left out, and equal scores go to the lower id.
+
+## Who gives what
+
+| recserve reads | From |
+|---|---|
+| `items.ids`, `items.npy`, `user_encoder.onnx`, `golden.jsonl`, `manifest.json` | this directory. Without one of them recserve's `verify.py` stops |
+| `cooc_ids.npy`, `cooc_counts.npy`, `popular.npy`, `first_ts.npy`, `ranker.onnx` | recserve's build. `verify.py` accepts a directory without them |
+
+The directory passes recserve's `verify.py` as it is (tried with recserve at ff56853). A build that adds items or files writes `manifest.json` and `golden.jsonl` anew.
+
+## The same model
+
+Before the directory gets its name, the command loads its files with NumPy and ONNX Runtime and draws up to 1,000 customers with the run's seed. For each it compares the user vector and the first ten items with those of the trained network. A user vector may differ by 1e-4 in a coordinate, which is recserve's tolerance. Two items may change places if their scores by the network are less than 1e-4 apart. Otherwise no directory is kept. `tests/serve_alone.py` does what this page asks of a server in a process without PyTorch and without this package, and the tests compare its lists with the network's.

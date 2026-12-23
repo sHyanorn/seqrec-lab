@@ -42,13 +42,19 @@ dev = [
 compile = [
     "triton-windows>=3.9,<3.10; sys_platform == 'win32'",
 ]
+# Writes and checks the encoder of `seqrec export-model` (D105): onnx (Apache-2.0), which
+# torch.onnx needs, and ONNX Runtime (MIT), at the versions of the server it was tried with.
+serve = [
+    "onnx==1.23.2",
+    "onnxruntime==1.31.1",
+]
 # Third-party metric cross-check (MIT); heavy, so not installed by default.
 crosscheck = [
     "ranx>=0.3.21",
 ]
 
 [tool.uv]
-default-groups = ["dev", "compile"]
+default-groups = ["dev", "compile", "serve"]
 environments = [
     "sys_platform == 'win32'",
     "sys_platform == 'linux'",
