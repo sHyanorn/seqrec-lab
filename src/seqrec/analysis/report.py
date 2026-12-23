@@ -34,7 +34,7 @@ DATASET_NAMES = {"ml-1m": "MovieLens-1M", "video-games": "Video_Games", "steam":
 ARM_NAMES = {
     "sasrec-bce": "SASRec-BCE", "sasrec-ce": "SASRec-CE", "sasrec-ss": "SASRec-SS",
     "gsasrec": "gSASRec", "bert4rec": "BERT4Rec", "mostpop": "MostPop",
-    "transition": "Transition", "bm25": "BM25 item-item",
+    "transition": "Transition", "bm25": "BM25 item-item", "als": "ALS",
 }  # fmt: skip
 NUMBER_WORDS = {5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
 NEURAL = (families.A1, families.A2, families.A3, families.A4, families.A5)

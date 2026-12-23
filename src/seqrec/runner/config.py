@@ -40,6 +40,8 @@ DEFAULT_LIMITS = (300, 30)
 # counts (D035); the floor baselines do not train, so the rule is off for them.
 START_LIMIT = 300
 FLOOR_ARMS = ("mostpop", "transition")
+# The arms of `seqrec compare` that are fitted in seconds, once for all seeds and without settings.
+SIMPLE = (*FLOOR_ARMS, "bm25", "als")
 
 
 def default_limits(arm: str) -> tuple[int, int]:

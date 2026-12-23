@@ -40,18 +40,18 @@ from seqrec.eval.ranking import NonFiniteScores, evaluate
 from seqrec.models.trainer import BATCH_SIZE
 from seqrec.runner import run
 from seqrec.runner.batch import run_batch, test_batch
-from seqrec.runner.config import FLOOR_ARMS, RunConfig, load_plan
+from seqrec.runner.config import SIMPLE, RunConfig, load_plan
 from seqrec.runner.final_plan import _value
 from seqrec.runner.run import REPO_ROOT, config_conflicts, duration, git_commit, run_dir_of
 
-UNTRAINED = (*FLOOR_ARMS, "bm25")  # they count, once for all seeds, and have no settings
-ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", *UNTRAINED)
-REFERENCE = "sasrec-ce"  # the arm the others are compared with where none of UNTRAINED is there
-# What each of UNTRAINED counts, for the reader who should use it (D111).
-COUNTS = {
+ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", *SIMPLE)
+REFERENCE = "sasrec-ce"  # the arm the others are compared with where none of SIMPLE is there
+# What each of SIMPLE goes by, for the reader who should use it (D111).
+GOES_BY = {
     "mostpop": "the best sellers",
     "transition": "what customers bought right after an item",
     "bm25": "which items the same customers bought",
+    "als": "a vector for each item and each customer, fitted to who bought what",
 }
 BATCH = "compare"
 KIND = {core: kind for kind, core in OWN_SPLITS.items()}
@@ -65,9 +65,6 @@ ENOUGH_SEEDS = 5
 # or 600 cost a small file hours, and D103 measured with 80. BERT4Rec and gSASRec keep the
 # study's: gSASRec needed about 80 epochs to pass there.
 START_LIMIT = 80
-# The fewest and the most epochs that the runs on four shops' files took, SASRec-CE and -SS
-# with a cap of 80 (D103).
-USUAL_EPOCHS = (42, 80)
 TIMED_STEPS = 20  # of a model that is dropped, to say how long the training will take (D105)
 BYTES_PER_ROW = 300  # reading, sorting and splitting; 270 measured on 4.6 million rows (D103)
 FAR = 2.0  # a catalogue this many times beyond the study's smallest or largest is far outside
@@ -199,26 +196,31 @@ def epoch_seconds(
 
 def say_time(cfgs: list[RunConfig], splits: SplitSet, runs_dir: Path, device, log) -> None:
     """Before the first run: how long an epoch of each arm takes here, and about how long all
-    runs do. With several settings an arm's later seeds have those that its first seed keeps,
-    so they count with the mean of its times."""
-    waiting = [c for c in cfgs if c.arm not in UNTRAINED
+    runs do, from the earliest end that their patience allows to their last epoch. With several
+    settings an arm's later seeds have those that its first seed keeps, so they count with the
+    mean of its times."""
+    waiting = [c for c in cfgs if c.arm not in SIMPLE
                and not (run_dir_of(c, runs_dir) / "summary.json").exists()]  # fmt: skip
     if not waiting:
         return
     first = {}  # one run for each arm and settings
     for cfg in waiting:
         first.setdefault((cfg.arm, cfg.tag), cfg)
-    took = {k: epoch_seconds(c, splits.train, device, splits.validation) for k, c in first.items()}
-    arms = {a: [t for (b, _), t in took.items() if b == a] for a, _ in took}
+    arms = {}  # of each run the seconds of an epoch, of the shortest run and of the longest
+    for (arm, _), cfg in first.items():
+        epochs = np.array([1, min(cfg.patience + 1, cfg.max_epochs), cfg.max_epochs])
+        pace = epoch_seconds(cfg, splits.train, device, splits.validation)
+        arms.setdefault(arm, []).append(pace * epochs)
     seeds = len({c.seed for c in waiting})
     whole = sum(sum(t) + (seeds - 1) * sum(t) / len(t) for t in arms.values())
-    low, high = (min(n, max(c.max_epochs for c in waiting)) for n in USUAL_EPOCHS)
-    each = listing([f"{duration(sum(t) / len(t))} for {ARM_NAMES[a]}" for a, t in arms.items()])
-    in_all = " to ".join(dict.fromkeys(duration(n * whole) for n in (low, high)))
-    more = "" if set(arms) <= set(ARMS) else ", and longer for gSASRec and BERT4Rec"
-    log(f"[compare] an epoch takes about {each} on this machine. Runs on four shops' files took "
-        f"{USUAL_EPOCHS[0]} to {USUAL_EPOCHS[1]} epochs; all runs may take about {in_all}{more}. "
-        "After a stop the same command goes on")  # fmt: skip
+    each = listing([f"{duration(sum(t)[0] / len(t))} for {ARM_NAMES[a]}" for a, t in arms.items()])
+    in_all = " to ".join(dict.fromkeys(duration(x) for x in whole[1:]))
+    patience, last = (" or ".join(str(n) for n in sorted({getattr(c, k) for c in waiting}))
+                      for k in ("patience", "max_epochs"))  # fmt: skip
+    log(f"[compare] an epoch takes about {each} on this machine. A run ends {patience} epochs "
+        f"after its best validation score, and after {last} in any case, so all runs take about "
+        f"{in_all}. On a shop with 3,615 customers they took 92 to 192 epochs. After a stop the "
+        "same command goes on")  # fmt: skip
 
 
 def prepare(
@@ -346,16 +348,16 @@ def configs(
     splits: SplitSet, datasets, arms, seeds, max_epochs: int | None, ce_chunk: int | None
 ) -> list[RunConfig]:
     """For each of the datasets one run per arm and seed: the study's final run of that arm on
-    it, on the file, with the dataset as its tag. An arm that needs no training has no settings
-    and runs once, and BM25 reads whole histories. The inputs of the others are as long as the
-    study's, or as the longest history when that is shorter, which cuts padding only."""
+    it, on the file, with the dataset as its tag. A simple model has no settings and runs once,
+    and BM25 reads whole histories. The inputs of the others are as long as the study's, or as
+    the longest history when that is shorter, which cuts padding only."""
     longest = splits.meta["longest_input"]
     source = {d: study_runs(d) for d in datasets}
     out = []
     for dataset, seed, arm in product(datasets, seeds, arms):
-        cfg = replace(source[dataset]["mostpop" if arm in UNTRAINED else arm], arm=arm,
+        cfg = replace(source[dataset]["mostpop" if arm in SIMPLE else arm], arm=arm,
                       batch=BATCH, dataset=OWN, split=splits.kind, seed=seed)  # fmt: skip
-        if arm in UNTRAINED:
+        if arm in SIMPLE:
             if (dataset, seed) == (datasets[0], seeds[0]):
                 whole = longest if arm == "bm25" else SPECS[OWN].max_len
                 out.append(replace(cfg, max_len=whole))
@@ -451,8 +453,8 @@ def scores(
 
 
 def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
-    """What the runs show: first whether a trained arm beats the best of those that need no
-    training, with its seeds, then which loss is ahead, what the intervals cover and the table."""
+    """What the runs show: first whether a trained network beats the best of the simple models,
+    with its seeds, then which loss is ahead, what the intervals cover and the table."""
     summaries, tests, score, lost = scores(cfgs, runs_dir, tested)
     ranks = {}
     for cfg in cfgs if tested else []:
@@ -460,9 +462,9 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
             with np.load(run_dir_of(cfg, runs_dir) / "test_ranks.npz") as kept:  # D056
                 ranks.setdefault(cfg.arm, []).append(ndcg(kept["test"]))
     validation = {a: mean([s["validation"] for s in x], "ndcg@10") for a, x in summaries.items()}
-    trained = [a for a in score if a not in UNTRAINED]
-    counted = [a for a in score if a in UNTRAINED]
-    reference = next(iter(counted or [a for a in trained if a == REFERENCE] or trained))
+    trained = [a for a in score if a not in SIMPLE]
+    simple = [a for a in score if a in SIMPLE]
+    reference = next(iter(simple or [a for a in trained if a == REFERENCE] or trained))
     used = {c.arm: DATASET_NAMES.get(c.tag, "") for c in cfgs}
     seeds = [len(summaries[a]) for a in trained]
     pairs = [(a, reference) for a in summaries if a != reference] + [tuple(trained[:2])]
@@ -483,15 +485,15 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
                 d = found[a, reference]
                 against = interval(d) if whole(d) else "no interval: too few hits"
             cells += [f"{score[a]:.4f}", f"{mean(tests[a], 'hr@10'):.4f}", against]
-        epochs = "" if a in UNTRAINED else (
+        epochs = "" if a in SIMPLE else (
             f"{span([s['best_epoch'] + 1 for s in runs], 'd')} of "
             f"{span([s['epochs'] for s in runs], 'd')}")  # fmt: skip
-        stops = "" if a in UNTRAINED else ", ".join(dict.fromkeys(s["stop_reason"] for s in runs))
+        stops = "" if a in SIMPLE else ", ".join(dict.fromkeys(s["stop_reason"] for s in runs))
         return [*cells, epochs, stops, f"{sum(s['wall_s'] for s in runs) / 60:.1f}"]
 
     users = len(splits.validation)
-    if tested and trained and counted:
-        head = against_counts(trained[0], reference, found[trained[0], reference],
+    if tested and trained and simple:
+        head = against_simple(trained[0], reference, found[trained[0], reference],
                               len(summaries[trained[0]]), users)  # fmt: skip
     else:
         best = next(iter(score))
@@ -530,33 +532,34 @@ def count_seeds(n: int) -> str:
     return "one seed" if n == 1 else f"{n} seeds"
 
 
-def against_counts(best: str, counts: str, found: dict, seeds: int, users: int) -> list[str]:
-    """The shop's question: whether the best trained arm beats the best of those that need no
-    training. Where that is not shown, also what to use in its place."""
+def against_simple(best: str, simple: str, found: dict, seeds: int, users: int) -> list[str]:
+    """The shop's question: whether the best trained network beats the best of the simple
+    models. Where that is not shown, also what to use in its place."""
     begin, asked = f"With {count_seeds(seeds)}, ", f"on the test items of {users:,} users"
-    name, rival = ARM_NAMES[best], f"{ARM_NAMES[counts]}, which needs no training"
+    name, rival = ARM_NAMES[best], f"{ARM_NAMES[simple]}, which is fitted in seconds"
     if not whole(found):
-        first = (f"{begin}there are too few hits {asked} to say whether a trained model beats "
+        first = (f"{begin}there are too few hits {asked} to say whether a trained network beats "
                  f"{rival}.")  # fmt: skip
-        so = "Until more is known, use counts"
+        so = "Until more is known, use"
     else:
         estimate, low, high = (100 * math.expm1(found[k]) for k in ("estimate", "low", "high"))
         by = f"{abs(estimate):.1f}% {'higher' if estimate >= 0 else 'lower'} in NDCG@10"
         within = f"95% interval {low:+.1f}% to {high:+.1f}%"
         if low > 0:
-            return [f"{begin}training beats counting on this file: {name} scores {by} than {rival} "
-                    f"({within}), {asked}."]  # fmt: skip
-        verdict, so = "no trained model is shown to beat", "Until one is, use counts"
+            return [f"{begin}a trained network beats the simple models on this file: {name} scores "
+                    f"{by} than {rival} ({within}), {asked}."]  # fmt: skip
+        verdict, so = "no trained network is shown to beat", "Until one is, use"
         if high < 0:
-            verdict, so = "no trained model beats", "So use counts"
+            verdict, so = "no trained network beats", "So use"
         first = f"{begin}{verdict} {rival}: {name}, the best of them, scores {by} ({within}), "
         first += f"{asked}."
     return [
         first,
-        f"{so}: {COUNTS[counts]}. recserve counts for itself which items are bought close "
-        "together and which sell best, and needs neither this training nor a graphics card. In a "
-        "clone of https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` "
-        "prints the commands that build and serve it. Its lists were not scored here.",
+        f"{so} {ARM_NAMES[simple]}: {GOES_BY[simple]}. recserve builds ALS with the settings it "
+        "has here, counts which items are bought close together and which sell best, and joins "
+        "them into one list, without this training or a graphics card. In a clone of "
+        "https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` prints the "
+        "commands that build and serve it. Its joined lists were not scored here.",
     ]
 
 
@@ -625,7 +628,7 @@ def compare(
     except BadFile as err:
         raise Stop(str(err)) from err
     arms, seeds = tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds))
-    if all(a in UNTRAINED for a in arms):  # which have no settings
+    if all(a in SIMPLE for a in arms):  # which have no settings
         used, said = STUDIED[:1], []
     else:
         used, said = settings(splits, dataset)

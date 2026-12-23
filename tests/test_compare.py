@@ -665,7 +665,7 @@ def test_max_epochs_sets_both_limits_and_the_study_gives_the_rest(shop):
             study = compare.study_runs(cfg.tag or "ml-1m")[cfg.arm if cfg.tag else "mostpop"]
             start = 80 if cfg.arm in ("sasrec-ce", "sasrec-ss", "sasrec-bce") else study.start_limit
             limits = (n or study.max_epochs, n or start)
-            if cfg.arm in compare.UNTRAINED:
+            if cfg.arm in compare.SIMPLE:
                 limits = (study.max_epochs, 0)
             assert (cfg.max_epochs, cfg.start_limit, cfg.patience) == (*limits, study.patience)
 
@@ -684,8 +684,8 @@ def test_a_directory_begun_with_another_default_goes_on_with_it(shop, monkeypatc
     assert cli_main([*arms, "--max-epochs", "3"]) == 1  # a flag that changes is still refused
 
 
-def test_arms_that_need_no_training_alone_are_given_without_settings_or_seeds(shop):
-    assert _compare("--arms", "mostpop", "transition", "bm25") == 0
+def test_the_simple_models_alone_are_given_without_settings_or_seeds(shop):
+    assert _compare("--arms", *compare.SIMPLE) == 0
     text = Path("own/secret-shop/result.md").read_text()
     head, *_, below = text.split("\n\nWhat was read")[0].split("|")
     assert "scored highest on this file, on the test items of" in head and "test users anew" in head
@@ -748,11 +748,11 @@ def test_the_answer_comes_first_and_the_table_holds_the_runs_scores(shop, capsys
     lines = Path("own/secret-shop/result.md").read_text().splitlines()
     scores = {a: _scores(a)[1] for a in compare.ARMS}
     names = {a: compare.ARM_NAMES[a] for a in compare.ARMS}
-    counts = max(("mostpop", "transition", "bm25"), key=scores.get)
-    assert lines[0].startswith("With one seed, ") and f"{names[counts]}, which needs no" in lines[0]
+    simple = max(compare.SIMPLE, key=scores.get)
+    assert lines[0].startswith("With one seed, ") and f"{names[simple]}, which is fi" in lines[0]
     assert "95% interval" in lines[0] and lines[0].endswith("on the test items of 60 users.")
     rows = [[c.strip() for c in x.strip("|").split("|")] for x in lines if x.startswith("| ")]
-    assert f"Against {names[counts]} (95% interval)" in rows[0]
+    assert f"Against {names[simple]} (95% interval)" in rows[0]
     assert {r[0]: r[4] for r in rows[1:]} == {names[a]: f"{v:.4f}" for a, v in scores.items()}
     assert any("hold for these trained models" in x for x in lines)
     assert any("SASRec-BCE stopped at a limit, not by" in x for x in lines)
@@ -780,9 +780,24 @@ def test_the_time_is_said_before_the_first_run_and_only_for_runs_to_come(shop, m
     out = capsys.readouterr().out
     said = "an epoch takes about 2 min for SASRec-CE and 40 s for SASRec-SS on this machine"
     assert said in out and out.index(said) < out.index("[batch]")
-    assert "all runs may take about 9 min. After a stop" in out  # two seeds, at most two epochs
+    assert "after 2 in any case, so all runs take about 9 min." in out  # two seeds, two epochs
     assert _compare("--arms", "sasrec-ce", "sasrec-ss", "mostpop", "--seeds", "1", "2") == 0
     assert "an epoch takes" not in capsys.readouterr().out
+
+
+def test_the_time_of_all_runs_follows_from_their_limits(shop, monkeypatch):
+    """Full cross-entropy may end after 31 to 300 epochs and sampled softmax after 61 to 600, and
+    a second seed takes as long as the first."""
+    monkeypatch.setattr(compare, "epoch_seconds", lambda cfg, *a: 60.0 if "ce" in cfg.arm else 30)
+    assert _compare("--arms", "mostpop") == 0
+    s = load_splits(Path("own/secret-shop/data"), OWN, "orders5")[0]
+    said = []
+    for seeds in ((1,), (1, 2)):
+        cfgs = compare.configs(s, ["video-games"], ("sasrec-ce", "sasrec-ss"), seeds, None, None)
+        compare.say_time(cfgs, s, Path("none"), CPU, said.append)
+    assert "A run ends 30 or 60 epochs after its best" in said[0]
+    assert "after 300 or 600 in any case, so all runs take about 62 min to 10.0 h." in said[0]
+    assert "all runs take about 2.0 h to 20.0 h." in said[1]
 
 
 def test_the_time_of_an_epoch_counts_all_its_steps_and_the_scoring(shop, monkeypatch):
@@ -954,13 +969,13 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=()):
     return compare.result(cfgs, tmp_path, True, Split)
 
 
-COUNTED = {"mostpop": [9] * 200, "bm25": [5] * 200}
+FITTED = {"mostpop": [9] * 200, "bm25": [5] * 200}
 
 
 @pytest.mark.parametrize("seeds, begin", [(1, "With one seed, "), (3, "With 3 seeds, ")])
-def test_the_first_line_says_whether_training_beats_counting(tmp_path, seeds, begin):
-    def told(name, counted=COUNTED, **ranks):
-        lines = _result(tmp_path / name, ranks | counted, seeds)
+def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path, seeds, begin):
+    def told(name, simple=FITTED, **ranks):
+        lines = _result(tmp_path / name, ranks | simple, seeds)
         text = "\n".join(lines[: next(n for n, x in enumerate(lines) if x.startswith("|"))])
         assert lines[0].startswith(begin) and lines[0].endswith("on the test items of 200 users.")
         return lines[0].removeprefix(begin), text
@@ -968,21 +983,22 @@ def test_the_first_line_says_whether_training_beats_counting(tmp_path, seeds, be
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
     first, text = told("up", **{"sasrec-ce": [2] * 200, "sasrec-ss": [1] * 200})
     assert first.startswith(
-        "training beats counting on this file: SASRec-SS scores 158.5% higher in NDCG@10 than "
-        "BM25 item-item, which needs no training (95% interval +158.5% to +158.5%), "
+        "a trained network beats the simple models on this file: SASRec-SS scores 158.5% higher in "
+        "NDCG@10 than BM25 item-item, which is fitted in seconds (95% interval +158.5% to "
+        "+158.5%), "
     )
-    assert "use counts" not in text
+    assert "recserve" not in text
     first, text = told("down", **{"sasrec-ce": [8] * 200, "sasrec-ss": [7] * 200})
     assert first.startswith(
-        "no trained model beats BM25 item-item, which needs no training: SASRec-SS, the best of "
-        "them, scores 13.8% lower in NDCG@10 (95% interval -13.8% to -13.8%), "
+        "no trained network beats BM25 item-item, which is fitted in seconds: SASRec-SS, the best "
+        "of them, scores 13.8% lower in NDCG@10 (95% interval -13.8% to -13.8%), "
     )
-    assert "So use counts: which items the same customers bought." in text
+    assert "So use BM25 item-item: which items the same customers bought." in text
     assert "https://github.com/sHyanorn/recserve, `make split CSV=" in text
-    first, text = told("level", {"bm25": luck[0]}, **{"sasrec-ce": luck[1]})
-    assert first.startswith("no trained model is shown to beat BM25 item-item, which needs no ")
+    first, text = told("level", {"als": luck[0]}, **{"sasrec-ce": luck[1]})
+    assert first.startswith("no trained network is shown to beat ALS, which is fitted in seconds: ")
     low, high = (float(x) for x in first.split("interval ")[1].split("%)")[0].split("% to "))
-    assert low < 0 < high and "Until one is, use counts:" in text
+    assert low < 0 < high and "Until one is, use ALS: a vector for each" in text
 
 
 def test_the_losses_are_compared_with_each_other(tmp_path):
@@ -1015,7 +1031,7 @@ def test_the_first_line_says_what_the_table_says_when_there_are_too_few_hits(tmp
     lines = _result(tmp_path, {"sasrec-ce": [1] * 50, "mostpop": [11] * 50})
     assert any("| no interval: too few hits |" in x for x in lines)
     assert lines[0].startswith("With one seed, there are too few hits on the test items of 50 ")
-    assert "Until more is known, use counts: the best sellers." in "\n".join(lines)
+    assert "Until more is known, use MostPop: the best sellers." in "\n".join(lines)
 
 
 @pytest.mark.parametrize(
