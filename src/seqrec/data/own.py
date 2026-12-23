@@ -16,7 +16,7 @@ import time
 import zlib
 from array import array
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -278,3 +278,27 @@ def by_event(df: pd.DataFrame) -> pd.DataFrame:
     rows = df.loc[tied, ["user", "item", "ts"]].itertuples(index=False)
     row[tied] = np.array([event_id(*r) for r in rows], dtype=np.uint64)
     return df.assign(row=row)
+
+
+def read_files(
+    files: Sequence[Path], flags: dict, out: Path, since: str | None, log
+) -> pd.DataFrame:
+    """The rows of all files, equal times in the order of their event ids. Bad rows are listed
+    in a file each."""
+    after = parse_time(since) if since else (FIRST_MS, "")
+    if after is None:
+        raise BadFile(f"--since {since!r} is no time; write 2024-01-31")
+    parts = []
+    for n, path in enumerate(files, 1):
+        if not path.is_file():
+            raise BadFile(f"there is no file {path}")
+        bad = out / f"bad-rows-export-{n}.csv"
+        try:
+            df, info = read_own(path, flags, bad, after[0])
+        except BadFile as err:
+            raise BadFile(f"{path}: {err}") from err
+        skipped = ", ".join(f"{k} {v:,}" for k, v in info["skipped"].items()) or "none"
+        log(f"{path}: {info['rows_read']:,} rows read; skipped: {skipped}"
+            + (f", listed in {bad}" if info["lines"] else ""))  # fmt: skip
+        parts.append(df)
+    return by_event(pd.concat(parts, ignore_index=True))

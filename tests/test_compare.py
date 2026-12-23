@@ -575,9 +575,18 @@ def test_rows_joined_by_a_stray_pair_of_quotes_are_said(shop, capsys):
 
 
 def test_inputs_hold_the_longest_history_before_the_test_order(shop):
-    assert _compare("--arms", "sasrec-bce", "--validation-only") == 0
+    assert _compare("--arms", "sasrec-bce", "bm25", "--validation-only") == 0
+    longest = max(len(history) for history, _ in _questions(shop)[2].values())
+    assert [r.max_len for r in load_plan(Path("own/secret-shop/plan.toml")).runs] == [longest] * 2
+
+
+def test_bm25_reads_whole_histories(shop):
+    """Of up to 70 items, where the losses read 50."""
+    _shop(Path("secret-shop.csv"), random_frame(users=80, items=90, per_user=(40, 71)))
+    assert _compare("--arms", "bm25", "--validation-only") == 0
     (run,) = load_plan(Path("own/secret-shop/plan.toml")).runs
-    assert run.max_len == max(len(history) for history, _ in _questions(shop)[2].values())
+    split = load_splits(Path("own/secret-shop/data"), OWN, "orders5")[0]
+    assert run.max_len == split.meta["longest_input"] > 60
 
 
 def test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data(shop, capsys):
@@ -627,7 +636,7 @@ def test_the_plain_command_ends_with_the_flag_that_tries_the_other_settings(shop
     for flags in ((), ("--validation-only",), ("--settings", "ml-1m")):
         assert _compare("--arms", "sasrec-bce", *flags) == 0
         text = Path("own/secret-shop/result.md").read_text()
-        assert "`--settings all` gives each loss its own best" in text.splitlines()[-2]
+        assert "`--settings all` gives each loss its own best" in text.split("\n\nWhat was read")[0]
         assert text in capsys.readouterr().out
 
 
@@ -653,10 +662,10 @@ def test_max_epochs_sets_both_limits_and_the_study_gives_the_rest(shop):
     arms = (*compare.ARMS, "gsasrec", "bert4rec")
     for n in (None, 200):
         for cfg in compare.configs(found, ("ml-1m", "steam", "video-games"), arms, (1,), n, None):
-            study = compare.study_runs(cfg.tag or "ml-1m")[cfg.arm]
+            study = compare.study_runs(cfg.tag or "ml-1m")[cfg.arm if cfg.tag else "mostpop"]
             start = 80 if cfg.arm in ("sasrec-ce", "sasrec-ss", "sasrec-bce") else study.start_limit
             limits = (n or study.max_epochs, n or start)
-            if cfg.arm == "mostpop":
+            if cfg.arm in compare.UNTRAINED:
                 limits = (study.max_epochs, 0)
             assert (cfg.max_epochs, cfg.start_limit, cfg.patience) == (*limits, study.patience)
 
@@ -675,11 +684,12 @@ def test_a_directory_begun_with_another_default_goes_on_with_it(shop, monkeypatc
     assert cli_main([*arms, "--max-epochs", "3"]) == 1  # a flag that changes is still refused
 
 
-def test_floor_arms_alone_are_given_without_settings_or_seeds(shop):
-    assert _compare("--arms", "mostpop", "transition") == 0
-    below = Path("own/secret-shop/result.md").read_text().rsplit("|", 1)[1]
-    assert "test users anew" in below
-    assert not any(word in below for word in ("seed", "loss", "settings", "epoch"))
+def test_arms_that_need_no_training_alone_are_given_without_settings_or_seeds(shop):
+    assert _compare("--arms", "mostpop", "transition", "bm25") == 0
+    text = Path("own/secret-shop/result.md").read_text()
+    head, *_, below = text.split("\n\nWhat was read")[0].split("|")
+    assert "scored highest on this file, on the test items of" in head and "test users anew" in head
+    assert not any(w in head + below for w in ("seed", "loss", "settings", "epoch", "trained"))
 
 
 def test_a_copy_without_git_is_told_to_clone(shop, tmp_path, monkeypatch, capsys):
@@ -734,17 +744,34 @@ def test_nothing_of_the_file_is_written_outside_its_directory(shop, tmp_path):
 
 
 def test_the_answer_comes_first_and_the_table_holds_the_runs_scores(shop, capsys):
-    assert _compare("--arms", "sasrec-ce", "sasrec-bce", "mostpop") == 0
+    assert _compare() == 0
     lines = Path("own/secret-shop/result.md").read_text().splitlines()
-    scores = {a: _scores(a)[1] for a in ("sasrec-ce", "sasrec-bce", "mostpop")}
-    best = max(scores, key=scores.get)
-    name = {"sasrec-ce": "SASRec-CE", "sasrec-bce": "SASRec-BCE", "mostpop": "MostPop"}
-    assert lines[0].startswith(f"{name[best]} scored highest on this file, on the test items of ")
-    assert "The 95% interval of its difference to " in lines[0]
-    rows = [[c.strip() for c in x.strip("|").split("|")] for x in lines if x.startswith("| ")][1:]
-    assert {r[0]: r[4] for r in rows} == {name[a]: f"{v:.4f}" for a, v in scores.items()}
+    scores = {a: _scores(a)[1] for a in compare.ARMS}
+    names = {a: compare.ARM_NAMES[a] for a in compare.ARMS}
+    counts = max(("mostpop", "transition", "bm25"), key=scores.get)
+    assert lines[0].startswith("With one seed, ") and f"{names[counts]}, which needs no" in lines[0]
+    assert "95% interval" in lines[0] and lines[0].endswith("on the test items of 60 users.")
+    rows = [[c.strip() for c in x.strip("|").split("|")] for x in lines if x.startswith("| ")]
+    assert f"Against {names[counts]} (95% interval)" in rows[0]
+    assert {r[0]: r[4] for r in rows[1:]} == {names[a]: f"{v:.4f}" for a, v in scores.items()}
     assert any("hold for these trained models" in x for x in lines)
-    assert any(x.startswith("SASRec-CE and SASRec-BCE stopped at a limit, not by") for x in lines)
+    assert any("SASRec-BCE stopped at a limit, not by" in x for x in lines)
+
+
+def test_the_result_says_what_was_read_and_what_was_not(shop):
+    """A file with two forms of dates, a missing user and ids written in two ways."""
+    with Path("secret-shop.csv").open("a", encoding="utf-8") as f:
+        f.writelines(f"u000,i00{n},1,13/12/2009 08:0{n}\n" for n in range(7))
+        f.write(f",i001,1,{DAY}\nu001.0,i002,1,{DAY}\nu002.0,i002,1,{DAY}\n")
+    assert _compare("--arms", "mostpop") == 0
+    _, read = Path("own/secret-shop/result.md").read_text().split("\n\nWhat was read:\n\n")
+    rows = len(shop) + 10
+    assert f"- {rows:,} rows read; skipped: unusable time 7, no user 1." in read.splitlines()
+    assert "in seconds, 2023-11-14 to 2023-11-14." in read
+    lines = ", ".join(str(len(shop) + 2 + n) for n in range(5))
+    assert f"- Unusable time: line {lines}, ...." in read
+    assert "- WARNING: 2 user ids are there twice, with and without .0 at the end, as u001 " in read
+    assert "item ids are there twice" not in read
 
 
 def test_the_time_is_said_before_the_first_run_and_only_for_runs_to_come(shop, monkeypatch, capsys):
@@ -927,22 +954,53 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=()):
     return compare.result(cfgs, tmp_path, True, Split)
 
 
-def test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0(tmp_path):
-    clear = {"sasrec-ce": [1] * 200, "sasrec-ss": [2] * 200, "mostpop": [9] * 200}
-    first = _result(tmp_path / "a", clear)[0]
-    assert first == (
-        "SASRec-CE scored highest on this file, on the test items of 200 users. The 95% interval "
-        "of its difference to SASRec-SS, the next arm, excludes 0."
-    )
+COUNTED = {"mostpop": [9] * 200, "bm25": [5] * 200}
+
+
+@pytest.mark.parametrize("seeds, begin", [(1, "With one seed, "), (3, "With 3 seeds, ")])
+def test_the_first_line_says_whether_training_beats_counting(tmp_path, seeds, begin):
+    def told(name, counted=COUNTED, **ranks):
+        lines = _result(tmp_path / name, ranks | counted, seeds)
+        text = "\n".join(lines[: next(n for n, x in enumerate(lines) if x.startswith("|"))])
+        assert lines[0].startswith(begin) and lines[0].endswith("on the test items of 200 users.")
+        return lines[0].removeprefix(begin), text
+
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
-    even = {"sasrec-ce": luck[0], "sasrec-bce": luck[1]}
-    lines = _result(tmp_path / "b", even)
-    assert lines[0].endswith("includes 0, so this file does not separate the two.")
+    first, text = told("up", **{"sasrec-ce": [2] * 200, "sasrec-ss": [1] * 200})
+    assert first.startswith(
+        "training beats counting on this file: SASRec-SS scores 158.5% higher in NDCG@10 than "
+        "BM25 item-item, which needs no training (95% interval +158.5% to +158.5%), "
+    )
+    assert "use counts" not in text
+    first, text = told("down", **{"sasrec-ce": [8] * 200, "sasrec-ss": [7] * 200})
+    assert first.startswith(
+        "no trained model beats BM25 item-item, which needs no training: SASRec-SS, the best of "
+        "them, scores 13.8% lower in NDCG@10 (95% interval -13.8% to -13.8%), "
+    )
+    assert "So use counts: which items the same customers bought." in text
+    assert "https://github.com/sHyanorn/recserve, `make split CSV=" in text
+    first, text = told("level", {"bm25": luck[0]}, **{"sasrec-ce": luck[1]})
+    assert first.startswith("no trained model is shown to beat BM25 item-item, which needs no ")
+    low, high = (float(x) for x in first.split("interval ")[1].split("%)")[0].split("% to "))
+    assert low < 0 < high and "Until one is, use counts:" in text
+
+
+def test_the_losses_are_compared_with_each_other(tmp_path):
+    clear = {"sasrec-ce": [1] * 200, "sasrec-ss": [2] * 200, "mostpop": [9] * 200}
+    text = "\n".join(_result(tmp_path / "a", clear))
+    said = "Of the trained models SASRec-CE scored highest. The 95% interval of its difference to "
+    assert f"{said}SASRec-SS, the next, excludes 0." in text
+    luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
+    lines = _result(tmp_path / "b", {"sasrec-ce": luck[0], "sasrec-bce": luck[1]})
+    assert lines[0].endswith("with one seed scored highest on this file, on the test items of 200 "
+                             "users.")  # fmt: skip
+    assert "includes 0, so this file does not separate the two." in "\n".join(lines)
     ahead = {"sasrec-ce": [3] * 50, "sasrec-bce": [1] * 50, "sasrec-ss": [2] * 50}
-    first = _result(tmp_path / "c", ahead)[0]
-    assert "SASRec-BCE scored highest" in first and "difference to SASRec-CE excludes 0" in first
     order = {"sasrec-ce": 0.3, "sasrec-bce": 0.1, "sasrec-ss": 0.2}  # validation's, not test's
-    assert _result(tmp_path / "d", ahead, validation=order)[0] == first
+    for name, validation in (("c", None), ("d", order)):
+        lines = _result(tmp_path / name, ahead, validation=validation)
+        assert lines[0].startswith("SASRec-BCE with one seed scored highest")
+        assert "difference to SASRec-SS, the next, excludes 0." in "\n".join(lines)
 
 
 def test_the_table_gives_the_cutoff_its_header_names(tmp_path):
@@ -956,7 +1014,8 @@ def test_the_table_gives_the_cutoff_its_header_names(tmp_path):
 def test_the_first_line_says_what_the_table_says_when_there_are_too_few_hits(tmp_path):
     lines = _result(tmp_path, {"sasrec-ce": [1] * 50, "mostpop": [11] * 50})
     assert any("| no interval: too few hits |" in x for x in lines)
-    assert lines[0].endswith("There are too few hits to separate it from MostPop, the next arm.")
+    assert lines[0].startswith("With one seed, there are too few hits on the test items of 50 ")
+    assert "Until more is known, use counts: the best sellers." in "\n".join(lines)
 
 
 @pytest.mark.parametrize(

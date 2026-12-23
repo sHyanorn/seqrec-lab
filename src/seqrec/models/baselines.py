@@ -1,6 +1,7 @@
-"""Floor baselines B1 (MostPop) and B2 (first-order transition), METHODS 4.4.
+"""Floor baselines B1 (MostPop) and B2 (first-order transition), METHODS 4.4, and the BM25
+item-item model of `seqrec compare` (D111).
 
-Both statistics come from the training split only and carry its fingerprint. They need no
+All statistics come from the training split only and carry its fingerprint. They need no
 training, so the first epoch reports convergence and the runner stops after it.
 """
 
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import torch
+from scipy import sparse
 
 from seqrec.data.invariants import item_popularity, require_from_train
 from seqrec.data.splits import TrainSplit
@@ -105,5 +107,49 @@ class Transition(_Baseline):
         return dense_rank_rows(key)
 
 
+K1, B, NEIGHBOURS = 1.2, 0.75, 20  # the defaults of implicit's BM25Recommender
+ROWS = 1000  # items whose neighbours are looked for at a time
+
+
+def item_neighbours(train: TrainSplit) -> sparse.csr_matrix:
+    """The similarity of each item, a row, to its NEIGHBOURS nearest, itself among them, as
+    implicit 0.7.3 has it: with BM25 weights an item is a document and its users are the terms.
+    Of equally similar items those with the lower ids are taken."""
+    seqs, n = train.seqs, train.n_items + 1
+    lengths = seqs.lengths()
+    user = np.repeat(np.arange(len(seqs)), lengths)
+    buyers = np.bincount(seqs.items, minlength=n)
+    norm = 1 - B + B * buyers / buyers[1:].mean()
+    weight = (K1 + 1) / (K1 * norm[seqs.items] + 1) * (np.log(n - 1) - np.log1p(lengths))[user]
+    weights = sparse.csr_matrix((weight, (seqs.items, user)), shape=(n, len(seqs)))
+    users = weights.T.tocsr()
+    parts = []
+    for a in range(0, n, ROWS):
+        near = (weights[a : a + ROWS] @ users).tocsr()
+        row = np.repeat(np.arange(near.shape[0]), np.diff(near.indptr))
+        order = np.lexsort((near.indices, -near.data, row))
+        kept = order[np.arange(len(row)) - near.indptr[row] < NEIGHBOURS]
+        parts.append(sparse.csr_matrix((near.data[kept], (row[kept], near.indices[kept])),
+                                       shape=near.shape))  # fmt: skip
+    return sparse.vstack(parts, format="csr")
+
+
+class ItemItem(_Baseline):
+    """Score of j: the sum over the input items of their similarity to j. The runner gives it
+    the user's whole history."""
+
+    def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
+        super().__init__(cfg, train, device)
+        self.near = item_neighbours(train)
+
+    def score(self, inputs: torch.Tensor) -> torch.Tensor:
+        items = inputs.cpu().numpy()
+        row, at = np.nonzero(items)
+        shape = len(items), self.near.shape[0]
+        history = sparse.csr_matrix((np.ones(len(row)), (row, items[row, at])), shape=shape)
+        return dense_rank_rows(torch.from_numpy((history @ self.near).toarray())).to(inputs.device)
+
+
+register_arm("bm25")(ItemItem)
 register_arm("mostpop")(MostPop)
 register_arm("transition")(Transition)

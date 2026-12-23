@@ -29,7 +29,7 @@ import torch
 
 from seqrec.analysis.report import ARM_NAMES, DATASET_NAMES
 from seqrec.data.invariants import check_interactions
-from seqrec.data.own import FIRST_MS, BadFile, by_event, parse_time, read_own
+from seqrec.data.own import read_files
 from seqrec.data.preprocess import Interactions, Log, build_log, csr_from_sorted, kcore_mask, remap
 from seqrec.data.registry import OWN, OWN_SPLITS, SPECS
 from seqrec.data.splits import TrainSplit, select
@@ -37,6 +37,7 @@ from seqrec.data.store import log_path
 from seqrec.models.sasrec import OBJECTIVES
 from seqrec.runner.compare import Stop, epoch_seconds, read_summary, scores
 from seqrec.runner.config import RunConfig, load_plan
+from seqrec.runner.lists import HISTORY, TOP, Exported, histories, top
 from seqrec.runner.run import (
     ARMS,
     PROGRESS_EVERY_S,
@@ -54,10 +55,9 @@ NO_PRODUCT = {
     "bert4rec": "its score adds a bias for each item to the product of the two vectors",
     "mostpop": "it has no vectors, and a server's list of best sellers does the same",
     "transition": "it has no vectors, and a server's counts of items bought together do the same",
+    "bm25": "it has no vectors, and a server's counts of items bought together do much the same",
 }
-HISTORY = 500  # the most events of a customer that recserve reads for a request
 WINDOW = 4  # events the encoder takes for each item it reads: room for repeats and unknown items
-TOP = 10
 TOLERANCE = 1e-4  # recserve's on a user vector, and here also on the scores of items that swap
 CHECKED = 1000  # customers whose lists are compared before the directory gets its name
 GOLDEN = 20
@@ -97,28 +97,6 @@ def choice(out: Path, arm: str | None, log) -> tuple[RunConfig, int]:
         f"with the settings of {DATASET_NAMES[cfg.tag]}, for {epochs} epochs: the best of each "
         f"seed was {', '.join(f'{e} of {n}' for e, n in ends)}")  # fmt: skip
     return cfg, epochs
-
-
-def read(files: Sequence[Path], flags: dict, out: Path, since: str | None, log) -> pd.DataFrame:
-    """The rows of all files, equal times in the order of their event ids. Bad rows are listed
-    in a file each."""
-    after = parse_time(since) if since else (FIRST_MS, "")
-    if after is None:
-        raise Stop(f"--since {since!r} is no time; write 2024-01-31")
-    parts = []
-    for n, path in enumerate(files, 1):
-        if not path.is_file():
-            raise Stop(f"there is no file {path}")
-        bad = out / f"bad-rows-export-{n}.csv"
-        try:
-            df, info = read_own(path, flags, bad, after[0])
-        except BadFile as err:
-            raise Stop(f"{path}: {err}") from err
-        skipped = ", ".join(f"{k} {v:,}" for k, v in info["skipped"].items()) or "none"
-        log(f"{path}: {info['rows_read']:,} rows read; skipped: {skipped}"
-            + (f", listed in {bad}" if info["lines"] else ""))  # fmt: skip
-        parts.append(df)
-    return by_event(pd.concat(parts, ignore_index=True))
 
 
 def sequences(df: pd.DataFrame, core: int) -> tuple[Interactions, list[str]]:
@@ -205,13 +183,6 @@ def read_by_training(history: list[int], n_items: int, length: int) -> list[int]
     return list(dict.fromkeys(i for i in history if 0 < i <= n_items))[-length:]
 
 
-def top(score: np.ndarray, history: Sequence[int]) -> list[int]:
-    """The ids of the highest scores without those of `history`, equal scores by id."""
-    score = score.astype(np.float64)
-    score[[0, *history]] = -np.inf
-    return np.lexsort((np.arange(len(score)), -score))[:TOP].tolist()
-
-
 def same_list(score: np.ndarray, got: Sequence[int], want: Sequence[int]) -> bool:
     """Whether `got` is the list `want`. At a place where they differ, the two items' scores by
     the network must lie less than TOLERANCE apart."""
@@ -219,42 +190,6 @@ def same_list(score: np.ndarray, got: Sequence[int], want: Sequence[int]) -> boo
         a == b or abs(float(score[a]) - float(score[b])) < TOLERANCE
         for a, b in zip(got, want, strict=True)
     )
-
-
-class Exported:
-    """The files of a directory, read with NumPy and ONNX Runtime."""
-
-    def __init__(self, path: Path, window: int):
-        import onnxruntime as ort
-
-        self.window = window
-        self.vectors = np.load(path / "items.npy")
-        self.ids = ["", *(path / "items.ids").read_bytes().decode().removesuffix("\n").split("\n")]
-        self.place = {raw: i for i, raw in enumerate(self.ids) if i}
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 1
-        options.log_severity_level = 3
-        model = (path / "user_encoder.onnx").read_bytes()
-        self.session = ort.InferenceSession(model, options, providers=["CPUExecutionProvider"])
-
-    def history(self, raw: Sequence[str]) -> list[int]:
-        """Ids of raw items. One without a vector gets the id after the last, as from a server
-        whose list goes on with items that this one lacks."""
-        return [self.place.get(r, len(self.ids)) for r in raw]
-
-    def encode(self, history: Sequence[int]) -> np.ndarray:
-        seq = np.zeros((1, self.window), dtype=np.int64)
-        if history := history[-self.window :]:
-            seq[0, -len(history) :] = history
-        return self.session.run(["user_emb"], {"item_seq": seq})[0][0]
-
-
-def histories(df: pd.DataFrame, users: Sequence[str]) -> dict[str, list[str]]:
-    """The latest events of each of these users as a server holds them: raw item ids, oldest
-    first, one for each event, repeats and items without a vector among them."""
-    rows = df[df["user"].isin(users)].drop_duplicates(["user", "item", "ts"])
-    rows = rows.sort_values(["user", "ts", "row"], kind="stable")
-    return {u: g.tolist()[-HISTORY:] for u, g in rows.groupby("user", sort=False)["item"]}
 
 
 def check(files: Exported, model, ids: list[str], raw: dict[str, list[str]], length: int) -> dict:
@@ -335,7 +270,7 @@ def export_model(
         raise Stop(f"{err}; `uv sync --locked`, with your --extra, installs it") from err
     commit = git_commit()
     cfg, epochs = choice(out, arm, log)
-    df = read(paths, flags, out, since, log)
+    df = read_files(paths, flags, out, since, log)
     core = OWN_SPLITS[cfg.split]
     full, ids = sequences(df, core)
     log(f"training on {full.n_users:,} customers, {full.n_items:,} items and "
