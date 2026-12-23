@@ -186,6 +186,10 @@ def start_here(r: Results) -> str:
     def count(d: str, what: str) -> str:
         return f"{int(stats[d, 'loo'][what]):,}"
 
+    def per_user(d: str) -> str:
+        size = stats[d, "loo"]
+        return f"{int(size['interactions']) / int(size['users']):.1f}"
+
     def repeats(d: str) -> str:
         log = stats[d, "log"]
         read = int(log["rows_read"]) - int(log["rows_skipped"])
@@ -211,7 +215,7 @@ def start_here(r: Results) -> str:
         return f"{minutes} min, {max(float(x['torch_allocated_gib_max']) for x in runs):.1f} GiB"
 
     rows = [["Users, items", *(f"{count(d, 'users')}, {count(d, 'items')}" for d in datasets)],
-            ["Interactions", *(count(d, "interactions") for d in datasets)],
+            ["Interactions per user", *map(per_user, datasets)],
             ["Repeats removed from the file", *map(repeats, datasets)]]  # fmt: skip
     for name, a in (("Full cross-entropy", families.A2), ("Sampled softmax", families.A3)):
         rows += [[name, *(settings(d, a) for d in datasets)],

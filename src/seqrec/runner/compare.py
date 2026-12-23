@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shlex
 from dataclasses import replace
 from pathlib import Path
 
@@ -59,17 +60,18 @@ def study_runs(dataset: str) -> dict[str, RunConfig]:
     return {r.arm: r for r in reversed(plan.runs) if (r.split, r.shuffle) == ("loo", "none")}
 
 
-def study_items() -> dict[str, int]:
-    """The number of items of each studied dataset after preprocessing."""
+def study_sizes() -> dict[str, tuple[int, float]]:
+    """The items and the interactions per user of each studied dataset after preprocessing."""
     rows = read(REPO_ROOT / "results" / "data" / "stats.csv")
-    return {r["dataset"]: int(r["items"]) for r in rows
-            if r["split"] == "loo" and r["dataset"] in STUDIED}  # fmt: skip
+    return {r["dataset"]: (int(r["items"]), int(r["interactions"]) / int(r["users"]))
+            for r in rows if r["split"] == "loo" and r["dataset"] in STUDIED}  # fmt: skip
 
 
-def nearest(n_items: int) -> str:
-    """The studied dataset whose catalogue is nearest in size, as a ratio."""
-    sizes = study_items()
-    return min(sizes, key=lambda d: abs(math.log(sizes[d] / n_items)))
+def nearest(per_user: float) -> str:
+    """The studied dataset nearest in interactions per user, as a ratio: of the three rules
+    measured on shops' files, the one that lost least (D103)."""
+    sizes = study_sizes()
+    return min(sizes, key=lambda d: abs(math.log(sizes[d][1] / per_user)))
 
 
 def free_bytes(device: torch.device) -> int | None:
@@ -228,21 +230,34 @@ def equal_times(user: np.ndarray, ts: np.ndarray) -> list[str]:
 
 def settings(splits: SplitSet, dataset: str | None) -> tuple[str, list[str]]:
     """The studied dataset whose settings are used, and the sentences that say so."""
-    sizes, n = study_items(), splits.n_items
-    chosen = dataset or nearest(n)
-    why = "as --settings asks" if dataset else "its nearest catalogue in size"
+    sizes, n = study_sizes(), splits.n_items
+    per_user = splits.meta["interactions"] / splits.meta["users"]
+    chosen = dataset or nearest(per_user)
+    rule = f"the nearest in interactions per user, {sizes[chosen][1]:.1f} to your {per_user:.1f}"
+    why = "as --settings asks" if dataset else rule
     said = [
-        f"the settings are those the study tuned on {DATASET_NAMES[chosen]} ({sizes[chosen]:,} "
-        f"items), {why}. That they suit your {n:,} items is a guess: nothing was tuned on your "
-        "file"
+        f"the settings are those the study tuned on {DATASET_NAMES[chosen]}, {why}. That they "
+        "suit your file is a guess: nothing was tuned on it"
     ]
-    low, high = min(sizes.values()), max(sizes.values())
+    items = [x for x, _ in sizes.values()]
+    low, high = min(items), max(items)
     if not low / FAR <= n <= high * FAR:
         said.append(
             f"your {n:,} items lie far outside the study's {low:,} to {high:,}, so the guess is a "
             "weak one"
         )
     return chosen, said
+
+
+def other_settings(argv: list[str], path: Path, out: Path, chosen: str) -> str:
+    """The reader's own command on validation, once for each of the other studied datasets. Of
+    two --dir the last one counts, so theirs stays in the line."""
+    uv = "uv run --with pyarrow" if path.suffix == ".parquet" else "uv run"
+    theirs = shlex.join(x for x in argv if x != "--validation-only")
+    return "\n".join(
+        f"{uv} seqrec {theirs} --settings {d} --validation-only --dir {shlex.quote(f'{out}-{d}')}"
+        for d in study_sizes() if d != chosen
+    )  # fmt: skip
 
 
 def configs(
@@ -410,6 +425,7 @@ def compare(
     max_epochs: int | None = None,
     ce_chunk: int | None = None,
     validation_only: bool = False,
+    argv: list[str] | None = None,
     log=print,
 ) -> int:
     """The command; returns its exit status. Run again with the same flags it goes on where it
@@ -450,4 +466,9 @@ def compare(
     text = "\n".join(lines) + "\n"
     (out / "result.md").write_text(text, encoding="utf-8")
     log("\n" + text)
+    if said and argv and not dataset:  # in no file, since the lines name the reader's
+        log("Other settings may suit your file better. These lines try the other two on "
+            "validation. Keep the settings with the highest validation NDCG@10, and run their "
+            "line without --validation-only for the test scores:\n\n"
+            + other_settings(argv, path, out, chosen))  # fmt: skip
     return 0

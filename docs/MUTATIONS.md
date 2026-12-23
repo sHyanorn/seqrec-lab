@@ -285,7 +285,11 @@ Added with D103, in the same way:
 | Runs on a reader's file exported, or `results/` taken as their directory | `tests/test_compare.py::test_runs_on_ones_own_data_are_never_exported` | the refusals; the second in `test_the_studys_directory_and_changed_flags_or_rows_are_refused` |
 | The file's name written into the plan | `tests/test_compare.py::test_nothing_of_the_file_is_written_outside_its_directory` | a search of every text the command writes |
 | `--validation-only` reading test data | `tests/test_compare.py::test_the_command_reads_test_data_once_and_goes_on_where_it_stopped` | no `test_access.jsonl` |
-| The nearest catalogue taken by difference instead of ratio | `tests/test_compare.py::test_the_nearest_catalogue_is_chosen_and_a_far_one_is_said` | 7,000 items are nearer to 11,961 than to 3,416 |
+| The nearest dataset taken by items, or by difference instead of ratio | `tests/test_compare.py::test_the_nearest_in_interactions_per_user_is_chosen_and_a_far_catalogue_is_said` | 60 interactions per user are nearer to 165.5 than to 12.4 as a ratio |
+| A far catalogue not said | the same test | 300 and 60,000 items |
+| The lines for the other settings without a flag of the reader's, with the settings already used, with `--validation-only` twice or not at all, with the directory of the first run or an unquoted one, for a Parquet file without pyarrow, or after `--settings` | `tests/test_compare.py::test_the_command_ends_with_the_lines_that_try_the_other_settings` | the test runs the printed lines |
+| These lines after floor arms alone | `tests/test_compare.py::test_floor_arms_alone_are_given_without_settings_or_seeds` | the output |
+| These lines in `result.md` | `tests/test_compare.py::test_nothing_of_the_file_is_written_outside_its_directory` | the file's name |
 | "excludes 0" said of every interval | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | two arms of equal skill |
 | Three seeds taken for enough | `tests/test_compare.py::test_the_table_says_what_its_seeds_can_carry` | the line under the table |
 | Memory not checked before training | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | no run directory after the refusal |
@@ -312,7 +316,7 @@ Added with D104, in the same way:
 
 | Mutation | Test | Caught by |
 |---|---|---|
-| The README's answer or a time of its table edited, or taken from another arm | `tests/test_report.py::test_the_committed_blocks_and_figure_data_follow_from_the_committed_results` | `seqrec report --check` |
+| The README's answer or a time of its table edited, or taken from another arm, or its interactions per user divided by the items | `tests/test_report.py::test_the_committed_blocks_and_figure_data_follow_from_the_committed_results` | `seqrec report --check` |
 | A setting of the README's table edited | `tests/test_compare.py::test_the_readme_starts_from_the_settings_the_command_uses` | the plan the command takes its settings from |
 | The temporal split's sentence in the README or a share in the report edited | `tests/test_report.py::test_what_the_temporal_split_says_is_generated` | `seqrec report --check` |
 | The README's sentence on the temporal split kept although one of its tests rejects | `tests/test_report.py::test_the_readmes_temporal_sentence_needs_two_tests_that_do_not_reject` | `temporal_readme` stops |
