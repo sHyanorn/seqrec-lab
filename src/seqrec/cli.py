@@ -18,6 +18,7 @@ from seqrec.data.registry import (
     EXTENSION,
     EXTENSION_CAP_USD,
     FIRST_VOLUME_EXPORTS,
+    OWN_SPLITS,
     RQ5_SEEDS,
 )
 
@@ -41,7 +42,12 @@ def main(argv=None) -> int:
     comp.add_argument(
         "--settings", choices=[*STUDIED, "all"],
         help="whose tuned settings to use, or all: each loss keeps those of the three that score "
-        "highest on validation; default: the dataset nearest in interactions per user",
+        "highest on validation; default: those of Video_Games",
+    )  # fmt: skip
+    comp.add_argument(
+        "--core", type=int, choices=sorted(OWN_SPLITS.values()), default=5,
+        help="train on users with N different items or more and items with N such users or more; "
+        "the questions are the same for both; default: 5",
     )  # fmt: skip
     comp.add_argument("--since", metavar="DATE", help="leave out rows from before this day")
     comp.add_argument(
@@ -481,7 +487,7 @@ def _own(args) -> int:
             return 0
         return compare(
             args.file, out, device, flags, args.arms, args.seeds, args.settings, args.since,
-            args.max_epochs, args.ce_chunk, args.validation_only,
+            args.max_epochs, args.ce_chunk, args.validation_only, args.core,
         )  # fmt: skip
     except Stop as err:
         print(f"[{args.command}] {err}", file=sys.stderr)

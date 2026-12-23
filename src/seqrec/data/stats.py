@@ -39,7 +39,9 @@ def _lost(what: str, before: int, after: int) -> str:
     return f"{before - after:,} of {before:,} {what} ({share:.1%})"
 
 
-def preparation_lines(read_info: dict, log: Log, kept: dict) -> list[str]:
+def preparation_lines(
+    read_info: dict, log: Log, kept: dict, core: str = "5-core of leave-one-out"
+) -> list[str]:
     """What preprocessing did to a file, for the reader of the terminal: rows read, rows
     skipped by reason, repeats removed (METHODS 2.4), and what the 5-core of leave-one-out
     drops (METHODS 2.5). `kept` holds the split's users, items and interactions."""
@@ -51,7 +53,7 @@ def preparation_lines(read_info: dict, log: Log, kept: dict) -> list[str]:
         f"{rows:,} rows read; skipped: {reasons}",
         f"{repeats:,} repeats of a user and an item removed, {repeats / max(rows, 1):.1%} of the "
         "rows; the earliest of each stays",
-        "the 5-core of leave-one-out drops "
+        f"the {core} drops "
         f"{_lost('users', len(log.user_keys), kept['users'])}, "
         f"{_lost('items', len(log.item_keys), kept['items'])} and "
         f"{_lost('interactions', len(log), kept['interactions'])}",

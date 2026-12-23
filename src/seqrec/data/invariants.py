@@ -9,8 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 
 from seqrec.data.preprocess import Interactions, Log
+from seqrec.data.registry import OWN_SPLITS
 from seqrec.data.splits import EvalSplit, Sequences, SplitSet, TrainSplit
 
 GTS_QUANTILE = 0.9
@@ -201,6 +203,63 @@ def _check_gts_against_log(
     )
 
 
+def _check_last_orders(
+    splits: SplitSet, test: EvalSplit, log: Log, k: int, asked_k: int, passed: list[str]
+) -> None:
+    """The split of a reader's own file (D106) against its log, by tables of its orders."""
+    full = splits.full
+    users_k, items_k = _core(log.user, log.item, k)
+    users_asked, items_asked = _core(log.user, log.item, asked_k)
+    keep = users_k[log.user] & items_k[log.item]
+    asked = (users_asked[log.user] & items_asked[log.item])[keep]
+    codes = [*np.flatnonzero(items_asked), *np.flatnonzero(items_k & ~items_asked)]
+    ids = {code: n for n, code in enumerate(codes, 1)}
+    _require(
+        np.array_equal(full.items, [ids[i] for i in log.item[keep].tolist()])
+        and np.array_equal(full.ts, log.ts[keep])
+        and np.array_equal(owner_of(full), np.unique(log.user[keep], return_inverse=True)[1])
+        and full.n_items == len(codes),
+        f"orders: rows of the {k}-core, the items of the {asked_k}-core first",
+        passed,
+    )
+    rows = pd.DataFrame({"user": owner_of(full), "ts": full.ts, "pos": np.arange(len(full.ts))})
+    orders = rows[asked].groupby(["user", "ts"], as_index=False)["pos"].min()
+    orders = orders[orders.groupby("user")["ts"].transform("size") >= 3]
+    wanted = {"test": orders.groupby("user").tail(1)}
+    wanted["validation"] = orders.drop(wanted["test"].index).groupby("user").tail(1)
+    for split in (splits.validation, test):
+        want, name = wanted[split.phase], split.phase
+        _require(
+            np.array_equal(split.target_pos, want["pos"])
+            and np.array_equal(split.target_ts, want["ts"])
+            and np.array_equal(split.targets, full.items[split.target_pos])
+            and split.n_items == int(items_asked.sum()),
+            f"{name}: the first asked row of each user's order",
+            passed,
+        )
+        _require((split.targets <= split.n_items).all(), f"{name}: targets are candidates", passed)
+        before = rows.merge(want[["user", "ts"]], on="user", suffixes=("", "_asked"))
+        before = before[before["ts"] < before["ts_asked"]]
+        lengths = before.groupby("user").size()
+        _require(
+            np.array_equal(split.inputs.pos, before["pos"])
+            and np.array_equal(split.inputs.lengths(), lengths)
+            and np.array_equal(split.inputs.items, full.items[split.inputs.pos]),
+            f"{name}: inputs are all rows from before the order",
+            passed,
+        )
+    held = rows.merge(wanted["validation"][["user", "ts"]], on="user", how="left",
+                      suffixes=("", "_asked"))  # fmt: skip
+    train = held[~(held["ts"] >= held["ts_asked"])]  # a user who is not asked has no time there
+    _require(
+        np.array_equal(splits.train.seqs.pos, train["pos"])
+        and np.array_equal(splits.train.seqs.lengths(),
+                           np.bincount(train["user"], minlength=full.n_users)),
+        "train: every row from before the validation order, and all rows of the other users",
+        passed,
+    )  # fmt: skip
+
+
 def check_split(splits: SplitSet, log: Log | None = None, k: int = 5) -> list[str]:
     """Structural checks for a split set. With the source log, both splits are also compared
     with it; the temporal split's construction is checked only then."""
@@ -212,6 +271,9 @@ def check_split(splits: SplitSet, log: Log | None = None, k: int = 5) -> list[st
     _require((train.items > 0).all(), "train: items in vocabulary", passed)
     targets = np.concatenate([splits.validation.target_pos, test.target_pos])
     _require(not np.isin(train.pos, targets).any(), "train: no evaluation targets", passed)
+    if splits.kind in OWN_SPLITS:
+        _check_last_orders(splits, test, log, OWN_SPLITS[splits.kind], k, passed)
+        return passed
     for split in (splits.validation, test):
         _check_eval(full, split, passed)
 

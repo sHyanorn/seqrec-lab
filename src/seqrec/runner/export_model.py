@@ -31,9 +31,9 @@ from seqrec.analysis.report import ARM_NAMES, DATASET_NAMES
 from seqrec.data.invariants import check_interactions
 from seqrec.data.own import FIRST_MS, BadFile, by_event, parse_time, read_own
 from seqrec.data.preprocess import Interactions, Log, build_log, csr_from_sorted, kcore_mask, remap
-from seqrec.data.registry import OWN, SPECS
+from seqrec.data.registry import OWN, OWN_SPLITS, SPECS
 from seqrec.data.splits import TrainSplit, select
-from seqrec.data.store import K_CORE, log_path
+from seqrec.data.store import log_path
 from seqrec.models.sasrec import OBJECTIVES
 from seqrec.runner.compare import Stop, epoch_seconds, read_summary, scores
 from seqrec.runner.config import RunConfig, load_plan
@@ -71,6 +71,9 @@ def choice(out: Path, arm: str | None, log) -> tuple[RunConfig, int]:
     if not plan.exists():
         raise Stop(f"{out} holds no comparison: run `seqrec compare` first, or name its --dir")
     cfgs = load_plan(plan).runs
+    if any(c.split not in OWN_SPLITS for c in cfgs):
+        raise Stop(f"the comparison in {out} asked for a user's last row, as an earlier version "
+                   "did (D106); run it again with another --dir")  # fmt: skip
     if not all((run_dir_of(c, runs_dir) / "summary.json").exists() for c in cfgs):
         raise Stop(f"the comparison in {out} has not finished; run it again")
     trained = [c for c in cfgs if read_summary(c, runs_dir)["status"] == "trained"]
@@ -118,17 +121,17 @@ def read(files: Sequence[Path], flags: dict, out: Path, since: str | None, log) 
     return by_event(pd.concat(parts, ignore_index=True))
 
 
-def sequences(df: pd.DataFrame) -> tuple[Interactions, list[str]]:
-    """Every order as `compare` prepares it, repeats removed and the 5-core kept, with nothing
+def sequences(df: pd.DataFrame, core: int) -> tuple[Interactions, list[str]]:
+    """Every row as `compare` prepares it, repeats removed and the k-core kept, with nothing
     held out; and the raw id of each item, the first at place 1."""
     log = build_log(df)
-    keep = kcore_mask(log.user, log.item, K_CORE)
+    keep = kcore_mask(log.user, log.item, core)
     kept = np.unique(log.item[keep])
     if len(kept) < TOP:
-        raise Stop(f"{len(kept)} items are left after the 5-core, and a list has {TOP}")
+        raise Stop(f"{len(kept)} items are left after the {core}-core, and a list has {TOP}")
     items = remap(log.item[keep], kept, start=1)
     full = csr_from_sorted(log.user[keep], items, log.ts[keep], len(kept))
-    check_interactions(full, K_CORE)
+    check_interactions(full, core)
     ids = ["", *log.item_keys[kept].tolist()]
     if bad := next((i for i in ids if "\n" in i), None):
         raise Stop(
@@ -333,9 +336,10 @@ def export_model(
     commit = git_commit()
     cfg, epochs = choice(out, arm, log)
     df = read(paths, flags, out, since, log)
-    full, ids = sequences(df)
+    core = OWN_SPLITS[cfg.split]
+    full, ids = sequences(df, core)
     log(f"training on {full.n_users:,} customers, {full.n_items:,} items and "
-        f"{len(full.items):,} rows, after the 5-core and without repeats")  # fmt: skip
+        f"{len(full.items):,} rows, after the {core}-core and without repeats")  # fmt: skip
     log(coverage(df, ids))
     newest = int(df["ts"].max())
     seen = int(Log.load(log_path(out / "data", OWN), keys=False).ts.max())
@@ -391,10 +395,11 @@ def export_model(
         "user_encoder": "onnx",
         "build": {
             "seqrec_lab": commit, "arm": cfg.arm, "settings": cfg.tag, "params": cfg.params,
-            "seed": cfg.seed, "epochs": epochs, "items_read": length, "customers": full.n_users,
-            "rows": len(full.items), "newest_ts": newest, "comparison_newest_ts": seen,
-            "opset": OPSET, "torch": torch.__version__, "onnx": onnx.__version__,
-            "onnxruntime": onnxruntime.__version__, "check": {"seed": cfg.seed} | found,
+            "seed": cfg.seed, "epochs": epochs, "core": core, "items_read": length,
+            "customers": full.n_users, "rows": len(full.items), "newest_ts": newest,
+            "comparison_newest_ts": seen, "opset": OPSET, "torch": torch.__version__,
+            "onnx": onnx.__version__, "onnxruntime": onnxruntime.__version__,
+            "check": {"seed": cfg.seed} | found,
         },
         "sha256": sums,
     }  # fmt: skip

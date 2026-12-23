@@ -172,15 +172,20 @@ def evaluate(
     # Inputs hold distinct items (METHODS 2.4, checked by the split invariants),
     # so each input length is the number of distinct history items.
     sizes = ds.indptr[1:] - ds.indptr[:-1]
+    # A reader's own file can have items in its histories that are no candidates (D106).
+    beyond = bool((split.inputs.items > split.n_items).any())
     ranks, ties = [], []
     for a in range(0, len(split), batch_size):
         b = min(a + batch_size, len(split))
         with eval_autocast(device):
             inputs = model_inputs(ds, a, b, max_len)
             scores = scorer(inputs, input_times(ds, a, b, max_len)) if timed else scorer(inputs)
-        r, t = rank_targets(
-            scores, ds.targets[a:b], history_entries(ds, a, b), sizes[a:b], split.n_items
-        )
+        (rows, items), seen = history_entries(ds, a, b), sizes[a:b]
+        if beyond:
+            candidate = items <= split.n_items
+            rows, items = rows[candidate], items[candidate]
+            seen = torch.bincount(rows, minlength=b - a)
+        r, t = rank_targets(scores, ds.targets[a:b], (rows, items), seen, split.n_items)
         ranks.append(r.cpu().numpy())
         ties.append(t.cpu().numpy())
     all_ranks = np.concatenate(ranks) if ranks else np.zeros(0, dtype=np.int64)

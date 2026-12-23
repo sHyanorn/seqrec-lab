@@ -8,7 +8,7 @@ Which loss should you train a sequential recommender with, and does the answer h
 
 ## Start here
 
-Take the settings of the dataset nearest to yours in interactions per user:
+Take the settings of the dataset nearest to yours in interactions per user, or Video_Games' for a shop's orders:
 
 <!-- BEGIN generated:start-here -->
 | | MovieLens-1M | Steam | Video_Games |
@@ -38,9 +38,9 @@ uv run seqrec export-model orders.csv    # the loss that scored highest, for a s
 `compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside MostPop, a popularity baseline. It ends with the arm that scored highest, whether the interval of its lead excludes 0, and a table.
 
 - **Rows.** `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Bad rows are listed. Parquet needs `--with pyarrow` after `uv run`.
-- **Measure.** Each user's last item is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Users and items stay only while each has five interactions, the 5-core. Repeated purchases are removed, so the result says nothing about them.
-- **Equal times.** With days only, or orders of several lines, the order of the file decides which item is a user's last.
-- **Settings and seeds.** The first look takes the table's settings for the dataset nearest in interactions per user, a guess that can turn the order of two losses round ([D103](docs/DECISIONS.md)). `--settings all` tries all three on validation. One seed compares trained models, five compare the losses.
+- **Measure.** The question is what a user's next order holds: of the last order, or row where each has its own time, one item new to the user is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Repeated purchases are removed, so the result says nothing about them.
+- **Users and items.** They stay only while each has five of the other, the 5-core. `--core 2` trains on more, and asks the same questions ([D106](docs/DECISIONS.md)).
+- **Settings and seeds.** The first look takes Video_Games' settings, a guess that can turn the order of two losses round. `--settings all` tries all three on validation. One seed compares trained models, five compare the losses.
 - **Time.** An estimate is printed first, and after a stop the same command goes on. A run ends 30 or 60 epochs after its best validation score, or at `--max-epochs`. With 100,000 users and 40,000 items a loss takes 7 to 19 hours on four CPU threads and minutes on a GPU, as above.
 - **Serving.** `export-model` trains on every row and writes item vectors and an ONNX user encoder that [recserve](https://github.com/sHyanorn/recserve) loads ([EXPORT](docs/EXPORT.md)). Give both commands the train file of its `make split`: its ranker learns from later rows. In UCI Online Retail II 0.5% of the next three weeks' rows are of items that file never had.
 

@@ -26,11 +26,11 @@ import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from seqrec.data.registry import EXTENSION_ARMS, SPECS
+from seqrec.data.registry import EXTENSION_ARMS, OWN, OWN_SPLITS, SPECS
 
 PHASES = ("tune", "final", "anchor")
 SHUFFLES = ("none", "train_eval")
-SPLITS = ("loo", "gts")
+SPLITS = ("loo", "gts", *OWN_SPLITS)
 # Epoch cap and patience per arm family (METHODS 5.2); a plan may override them.
 LIMITS = {"bert4rec": (1000, 100)}
 DEFAULT_LIMITS = (300, 30)
@@ -74,6 +74,8 @@ class RunConfig:
             raise ValueError(f"shuffle must be one of {SHUFFLES}, got {self.shuffle!r}")
         if self.dataset not in SPECS or self.split not in SPLITS:
             raise ValueError(f"unknown dataset {self.dataset!r} or split {self.split!r}")
+        if self.split in OWN_SPLITS and self.dataset != OWN:
+            raise ValueError(f"split {self.split!r} is for a reader's own file, not {self.dataset}")
         # MostPop is allowed for the start rule's reference (D035), which the run builds from
         # its training split; a plan that lists MostPop is refused (`seqrec.runner.batch`).
         if SPECS[self.dataset].extension and (

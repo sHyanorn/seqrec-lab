@@ -11,7 +11,14 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from seqrec.data.preprocess import Interactions, Log, fingerprint, kcore_mask, remap
+from seqrec.data.preprocess import (
+    Interactions,
+    Log,
+    csr_from_sorted,
+    fingerprint,
+    kcore_mask,
+    remap,
+)
 
 
 @dataclass(frozen=True)
@@ -56,7 +63,7 @@ class TrainSplit:
 @dataclass(frozen=True)
 class EvalSplit:
     phase: str  # "validation" or "test"
-    n_items: int
+    n_items: int  # the candidates, ids 1..n_items
     inputs: Sequences  # everything before the target; models truncate to their length
     targets: np.ndarray  # item ids; -1 marks an out-of-vocabulary target (always a miss)
     target_ts: np.ndarray
@@ -105,7 +112,7 @@ class SealedOff(TestHandle):
 
 @dataclass(frozen=True)
 class SplitSet:
-    kind: str  # "loo" or "gts"
+    kind: str  # "loo", "gts" or a key of OWN_SPLITS
     full: Interactions  # every user's full sequence; -1 marks out-of-vocabulary items
     train: TrainSplit
     validation: EvalSplit
@@ -168,6 +175,66 @@ def leave_one_out(full: Interactions) -> SplitSet:
     return SplitSet(
         "loo", full, TrainSplit(full.n_items, train), validation, TestHandle(test), meta
     )
+
+
+def last_orders_out(log: Log, k: int, asked_k: int) -> SplitSet:
+    """The split of a reader's own file (D106). A user's rows of one time are an order. The
+    rows of the `asked_k`-core give the questions: of a user with three orders or more there,
+    the last order is the test and the one before it validation. The target is the order's
+    first row in the log, and the input is every row from before the order. The training rows
+    are those of the k-core, k at most `asked_k`: a user who is asked about gives the rows from
+    before the validation order, and every other user all rows. The items of the `asked_k`-core
+    have the first ids and are the candidates, so the questions are the same for every k. Where
+    each row has a time of its own and k is `asked_k`, this is leave-one-out."""
+    if k > asked_k:
+        raise ValueError(
+            f"the {k}-core lacks rows of the {asked_k}-core, which gives the questions"
+        )
+    asked = kcore_mask(log.user, log.item, asked_k)
+    keep = asked if k == asked_k else kcore_mask(log.user, log.item, k)
+    candidates = np.unique(log.item[asked])
+    others = np.setdiff1d(log.item[keep], candidates)
+    number = np.zeros(log.item.max(initial=-1) + 1, dtype=np.int64)
+    number[np.concatenate([candidates, others])] = np.arange(1, len(candidates) + len(others) + 1)
+    n_items = len(candidates) + len(others)
+    full = csr_from_sorted(log.user[keep], number[log.item[keep]], log.ts[keep], n_items)
+    owner, rows = _row_owner(full), np.arange(len(full.items))
+
+    def first_of_order(at: np.ndarray) -> np.ndarray:
+        """Which of the rows `at`, in log order, begin an order."""
+        u, t = owner[at], full.ts[at]
+        return np.concatenate([[True], (u[1:] != u[:-1]) | (t[1:] != t[:-1])])[: len(at)]
+
+    order_start = np.maximum.accumulate(np.where(first_of_order(rows), rows, 0))
+    questions = rows[asked[keep]]
+    questions = questions[first_of_order(questions)]
+    orders = np.bincount(owner[questions], minlength=full.n_users)
+    users = np.flatnonzero(orders >= 3)
+    last = np.cumsum(orders)[users] - 1
+    dense = np.zeros(full.n_users, dtype=np.int64)
+    dense[users] = np.arange(len(users))
+    train_end = full.indptr[1:].copy()
+    train_end[users] = order_start[questions[last - 1]]
+
+    def evaluation(phase: str, target: np.ndarray) -> EvalSplit:
+        end = np.zeros(full.n_users, dtype=np.int64)
+        end[users] = order_start[target]
+        inputs = select(full, dense[owner], rows < end[owner], len(users))
+        return EvalSplit(
+            phase, len(candidates), inputs, full.items[target], full.ts[target], target
+        )
+
+    test = evaluation("test", questions[last])
+    meta = {
+        "users": full.n_users, "items": n_items, "interactions": len(full.items),
+        "asked": len(users), "candidates": len(candidates),
+        "longest_input": int(test.inputs.lengths().max(initial=0)),
+    }  # fmt: skip
+    return SplitSet(
+        f"orders{k}", full, TrainSplit(n_items, select(full, owner, rows < train_end[owner],
+                                                       full.n_users)),
+        evaluation("validation", questions[last - 1]), TestHandle(test), meta,
+    )  # fmt: skip
 
 
 def time_quantile(ts: np.ndarray, q: float) -> int:
