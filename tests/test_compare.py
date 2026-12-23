@@ -594,6 +594,40 @@ def test_the_answer_comes_first_and_the_table_holds_the_runs_scores(shop, capsys
     assert any(x.startswith("SASRec-CE and SASRec-BCE stopped at a limit, not by") for x in lines)
 
 
+def test_the_time_is_said_before_the_first_run_and_only_for_runs_to_come(shop, monkeypatch, capsys):
+    monkeypatch.setattr(compare, "epoch_seconds", lambda cfg, *a: 100.0 if "ce" in cfg.arm else 40)
+    assert _compare("--arms", "sasrec-ce", "sasrec-ss", "mostpop", "--seeds", "1", "2") == 0
+    out = capsys.readouterr().out
+    said = "an epoch takes about 2 min for SASRec-CE and 40 s for SASRec-SS on this machine"
+    assert said in out and out.index(said) < out.index("[batch]")
+    assert "all runs may take about 9 min. After a stop" in out  # two seeds, at most two epochs
+    assert _compare("--arms", "sasrec-ce", "sasrec-ss", "mostpop", "--seeds", "1", "2") == 0
+    assert "an epoch takes" not in capsys.readouterr().out
+
+
+def test_the_time_of_an_epoch_counts_all_its_steps_and_the_scoring(shop, monkeypatch):
+    """A clock that moves by a second for each step and by three for each scoring."""
+    clock = [0.0]
+    monkeypatch.setattr(compare.time, "perf_counter", lambda: clock[0])
+    monkeypatch.setattr(compare, "BATCH_SIZE", 2)
+
+    class Timed:
+        def __init__(self, cfg, train, device):
+            self.data = type("Data", (), {"rows": torch.arange(len(train.seqs))})()
+
+        def train_epoch(self, train, epoch):
+            clock[0] += math.ceil(len(self.data.rows) / 2)
+
+    monkeypatch.setitem(run_mod.ARMS, "sasrec-ce", Timed)
+    monkeypatch.setattr(Timed, "score", None, raising=False)
+    monkeypatch.setattr(compare, "evaluate", lambda *a: clock.__setitem__(0, clock[0] + 3))
+    assert _compare("--arms", "mostpop") == 0
+    s = load_splits(Path("own/secret-shop/data"), OWN, "loo")[0]
+    cfg = RunConfig("x", OWN, "loo", "sasrec-ce", 1, "final", max_len=5)
+    assert compare.epoch_seconds(cfg, s.train, CPU) == math.ceil(len(s.train.seqs) / 2)
+    assert compare.epoch_seconds(cfg, s.train, CPU, s.validation) == len(s.train.seqs) / 2 + 3
+
+
 # What it refuses
 
 

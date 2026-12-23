@@ -17,6 +17,8 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
+from contextlib import suppress
 from dataclasses import replace
 from itertools import product
 from pathlib import Path
@@ -30,14 +32,16 @@ from seqrec.analysis.report import ARM_NAMES, DATASET_NAMES, interval, listing, 
 from seqrec.data.own import BadFile, parse_time, read_own
 from seqrec.data.preprocess import Log, build_log, kcore_mask
 from seqrec.data.registry import OWN, SPECS
-from seqrec.data.splits import SplitSet
+from seqrec.data.splits import EvalSplit, SplitSet, TrainSplit
 from seqrec.data.stats import preparation_lines
 from seqrec.data.store import K_CORE, load_splits, log_path
+from seqrec.eval.ranking import NonFiniteScores, evaluate
 from seqrec.models.trainer import BATCH_SIZE
+from seqrec.runner import run
 from seqrec.runner.batch import run_batch, test_batch
 from seqrec.runner.config import FLOOR_ARMS, RunConfig, load_plan
 from seqrec.runner.final_plan import _value
-from seqrec.runner.run import REPO_ROOT, config_conflicts, git_commit, run_dir_of
+from seqrec.runner.run import REPO_ROOT, config_conflicts, duration, git_commit, run_dir_of
 
 ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", "mostpop")
 REFERENCE = "sasrec-ce"  # the arm the others are compared with, when it is among them
@@ -51,6 +55,10 @@ ENOUGH_SEEDS = 5
 # or 600 cost a small file hours, and D103 measured with 80. BERT4Rec and gSASRec keep the
 # study's: gSASRec needed about 80 epochs to pass there.
 START_LIMIT = 80
+# The fewest and the most epochs that the runs on four shops' files took, SASRec-CE and -SS
+# with a cap of 80 (D103).
+USUAL_EPOCHS = (42, 80)
+TIMED_STEPS = 20  # of a model that is dropped, to say how long the training will take (D105)
 BYTES_PER_ROW = 300  # reading, sorting and splitting; 270 measured on 4.6 million rows (D103)
 FAR = 2.0  # a catalogue this many times beyond the study's smallest or largest is far outside
 
@@ -156,6 +164,58 @@ def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device
                    f"{_gib(free)} free: {help_}")  # fmt: skip
     largest = max(needed_bytes(c, splits)[0] for c in cfgs)
     log(f"[compare] memory: at most about {_gib(largest)} of {_gib(free)} free")
+
+
+def epoch_seconds(
+    cfg: RunConfig, train: TrainSplit, device: torch.device, scored: EvalSplit | None = None
+) -> float:
+    """About the seconds of an epoch on this machine and, with `scored`, of the scoring after
+    it, from a few steps of a model that is then dropped."""
+    model = run.ARMS[cfg.arm](cfg, train, device)
+    rows = model.data.rows
+    steps = math.ceil(len(rows) / BATCH_SIZE)
+
+    def seconds(n: int) -> float:
+        model.data.rows = rows[:: max(1, len(rows) // (n * BATCH_SIZE))][: n * BATCH_SIZE]
+        start = time.perf_counter()
+        model.train_epoch(train, 0)
+        return (time.perf_counter() - start) / math.ceil(len(model.data.rows) / BATCH_SIZE)
+
+    seconds(2)  # the first steps are slower than the rest
+    total = seconds(TIMED_STEPS) * steps
+    if scored is not None:
+        n = min(len(scored), 1024)  # users scored at a time
+        inputs = replace(scored.inputs, indptr=scored.inputs.indptr[: n + 1])
+        start = time.perf_counter()
+        with suppress(NonFiniteScores):  # the run itself will say so
+            evaluate(model.score, replace(scored, inputs=inputs, targets=scored.targets[:n]),
+                     cfg.max_len, device)  # fmt: skip
+        total += (time.perf_counter() - start) * len(scored) / n
+    return total
+
+
+def say_time(cfgs: list[RunConfig], splits: SplitSet, runs_dir: Path, device, log) -> None:
+    """Before the first run: how long an epoch of each arm takes here, and about how long all
+    runs do. With several settings an arm's later seeds have those that its first seed keeps,
+    so they count with the mean of its times."""
+    waiting = [c for c in cfgs if c.arm not in FLOOR_ARMS
+               and not (run_dir_of(c, runs_dir) / "summary.json").exists()]  # fmt: skip
+    if not waiting:
+        return
+    first = {}  # one run for each arm and settings
+    for cfg in waiting:
+        first.setdefault((cfg.arm, cfg.tag), cfg)
+    took = {k: epoch_seconds(c, splits.train, device, splits.validation) for k, c in first.items()}
+    arms = {a: [t for (b, _), t in took.items() if b == a] for a, _ in took}
+    seeds = len({c.seed for c in waiting})
+    whole = sum(sum(t) + (seeds - 1) * sum(t) / len(t) for t in arms.values())
+    low, high = (min(n, max(c.max_epochs for c in waiting)) for n in USUAL_EPOCHS)
+    each = listing([f"{duration(sum(t) / len(t))} for {ARM_NAMES[a]}" for a, t in arms.items()])
+    in_all = " to ".join(dict.fromkeys(duration(n * whole) for n in (low, high)))
+    more = "" if set(arms) <= set(ARMS) else ", and longer for gSASRec and BERT4Rec"
+    log(f"[compare] an epoch takes about {each} on this machine. Runs on four shops' files took "
+        f"{USUAL_EPOCHS[0]} to {USUAL_EPOCHS[1]} epochs; all runs may take about {in_all}{more}. "
+        "After a stop the same command goes on")  # fmt: skip
 
 
 def prepare(
@@ -510,6 +570,7 @@ def compare(
         raise Stop(f"{out} holds {clash[0]} from other flags; give those it was started with, or "
                    "name another --dir")  # fmt: skip
     check_training(cfgs, splits, device, log)
+    say_time(cfgs, splits, runs_dir, device, log)
 
     def train(cfgs: list[RunConfig], plan: Path) -> None:
         plan.write_text(plan_text(cfgs), encoding="utf-8")

@@ -5,7 +5,8 @@ It reads the comparison's directory for the loss, its settings and its number of
 writes `export/<version>/` there: item ids, item vectors, a user encoder in ONNX, a manifest
 and golden cases. docs/EXPORT.md says what each holds and what a server does with them. Before
 the directory gets its name, the lists it gives with ONNX Runtime are compared with those of
-the trained network.
+the trained network. After a stop the same command goes on from the last whole epoch, which
+`export/<run>.pt` keeps until then.
 """
 
 from __future__ import annotations
@@ -34,11 +35,14 @@ from seqrec.data.registry import OWN, SPECS
 from seqrec.data.splits import TrainSplit, select
 from seqrec.data.store import K_CORE, log_path
 from seqrec.models.sasrec import OBJECTIVES
-from seqrec.runner.compare import Stop, read_summary, scores
+from seqrec.runner.compare import Stop, epoch_seconds, read_summary, scores
 from seqrec.runner.config import RunConfig, load_plan
 from seqrec.runner.run import (
     ARMS,
     PROGRESS_EVERY_S,
+    _rng_state,
+    _save_atomic,
+    _set_rng_state,
     duration,
     git_commit,
     run_dir_of,
@@ -145,17 +149,29 @@ def coverage(df: pd.DataFrame, ids: list[str]) -> str:
     )
 
 
-def fit(cfg: RunConfig, train: TrainSplit, epochs: int, device: torch.device, log):
-    """The arm trained on `train` for a fixed number of epochs, since nothing is held out."""
+def fit(cfg: RunConfig, train: TrainSplit, epochs: int, device: torch.device, last: Path, log):
+    """The arm trained on `train` for a fixed number of epochs, since nothing is held out. The
+    state after each epoch is kept in `last`, from which the same command goes on."""
+    pace = epoch_seconds(cfg, train, device)
     seed_everything(cfg.seed)
     model = ARMS[cfg.arm](cfg, train, device)
+    run, done = [cfg.to_json(), epochs, train.fingerprint], 0
+    if last.exists() and (saved := torch.load(last, weights_only=False))["run"] == run:
+        model.load_state_dict(saved["model"])
+        _set_rng_state(saved["rng"])
+        done = saved["epoch"]
+        log(f"going on after epoch {done}")
+    log(f"an epoch takes about {duration(pace)} on this machine, the {epochs - done} to train "
+        f"about {duration(pace * (epochs - done))}")  # fmt: skip
     start = said = time.perf_counter()
-    for epoch in range(epochs):
+    for epoch in range(done, epochs):
         loss = model.train_epoch(train, epoch)["loss"]
         if not math.isfinite(loss):
             raise Stop(f"training diverged in epoch {epoch + 1}")
+        state = {"run": run, "epoch": epoch + 1, "model": model.state_dict(), "rng": _rng_state()}
+        _save_atomic(state, last)
         if (now := time.perf_counter()) - said >= PROGRESS_EVERY_S:
-            pace, said = (now - start) / (epoch + 1), now
+            pace, said = (now - start) / (epoch + 1 - done), now
             log(f"epoch {epoch + 1} of {epochs}; {duration(pace)} per epoch, "
                 f"{duration(pace * (epochs - epoch - 1))} left")  # fmt: skip
     model.net.cpu().eval()
@@ -334,7 +350,9 @@ def export_model(
     length = min(SPECS[cfg.tag].max_len, int(full.lengths().max()) - 1)
     window = max(length, min(WINDOW * length, HISTORY))
     cfg = replace(cfg, seed=cfg.seed if seed is None else seed, max_len=length)
-    model = fit(cfg, train, epochs, device, log)
+    last = out / "export" / f"{cfg.run_id}.pt"
+    last.parent.mkdir(exist_ok=True)
+    model = fit(cfg, train, epochs, device, last, log)
     vectors = model.net.output_table().detach().numpy().astype("<f4", copy=True)
     vectors[0] = 0
     if not (np.isfinite(vectors).all() and vectors[1:].any(1).all()):
@@ -385,6 +403,7 @@ def export_model(
     if path.exists():  # the same files, from the same command
         shutil.rmtree(path)
     part.rename(path)
+    last.unlink()
     log(f"with ONNX Runtime alone the files give the network's lists for {found['lists']:,} of "
         f"{found['lists']:,} customers drawn; user vectors differ by at most "
         f"{found['largest_user_emb_difference']:.1e}")  # fmt: skip

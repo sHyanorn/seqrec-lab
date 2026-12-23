@@ -8,8 +8,9 @@ uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/e
 ```
 
 - **The cut-off is the end of the files.** Nothing is held out. A later stage, such as a ranker, may learn only from events after `train_cutoff_ts`. recserve's `make split` writes a file for each stage, so both commands read the first one, `Shop.train.csv.gz`, and see nothing of the later ones.
-- **Several files are joined.** `seqrec export-model shop/Shop.train.csv.gz shop/Shop.valid.csv.gz shop/Shop.test.csv.gz` trains on all three, with the loss, the settings and the epochs of the comparison in `own/Shop.train`.
+- **Several files are joined.** `seqrec export-model shop/Shop.train.csv.gz shop/Shop.valid.csv.gz shop/Shop.test.csv.gz` trains on all three, with the loss, the settings and the epochs of the comparison in `own/Shop.train`. `train_cutoff_ts` then lies after the start of the second file, so no ranker may learn from that file with these vectors.
 - `--arm` takes another loss of the comparison and `--seed` another seed. The epochs are the median of the best epochs of the comparison's seeds.
+- After a stop the same command goes on from the last whole epoch.
 
 ## The files
 
