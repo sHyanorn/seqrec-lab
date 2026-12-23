@@ -317,20 +317,30 @@ def read_summary(cfg: RunConfig, runs_dir: Path) -> dict:
     return json.loads((run_dir_of(cfg, runs_dir) / "summary.json").read_text(encoding="utf-8"))
 
 
-def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], str]:
+def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], list[str]]:
     """For each loss the dataset whose settings gave it the highest validation NDCG@10, and
-    the table of all these scores. A run that diverged has none."""
-    score, arms = {}, dict.fromkeys(c.arm for c in cfgs if c.tag)
-    for cfg in cfgs:
-        summary = read_summary(cfg, runs_dir)
-        if summary["status"] == "trained":
-            score[cfg.arm, cfg.tag] = summary["validation"]["ndcg@10"]
+    the table of all these scores. A run that diverged has none, and one that stopped at a
+    limit has its epochs beside it, since the settings not kept are named nowhere else."""
+    found = {(c.arm, c.tag): read_summary(c, runs_dir) for c in cfgs if c.tag}
+    score = {k: s["validation"]["ndcg@10"] for k, s in found.items() if s["status"] == "trained"}
+    limited = {k for k in score if found[k]["truncated"]}
+    arms = dict.fromkeys(a for a, _ in found)
     kept = {a: max(STUDIED, key=lambda d: score.get((a, d), -1)) for a in arms}
-    rows = [
-        [ARM_NAMES[a], *(f"{score[a, d]:.4f}" if (a, d) in score else "diverged" for d in STUDIED)]
-        for a in arms
-    ]
-    return kept, table(["Validation NDCG@10", *(DATASET_NAMES[d] for d in STUDIED)], rows)
+
+    def cell(k: tuple[str, str]) -> str:
+        if k not in score:
+            return "diverged"
+        epochs = f" ({found[k]['best_epoch'] + 1} of {found[k]['epochs']})" if k in limited else ""
+        return f"{score[k]:.4f}{epochs}"
+
+    rows = [[ARM_NAMES[a], *(cell((a, d)) for d in STUDIED)] for a in arms]
+    lines = [table(["Validation NDCG@10", *(DATASET_NAMES[d] for d in STUDIED)], rows)]
+    if limited:
+        lines.append(
+            "In brackets, for a run that stopped at a limit and not by patience: its best epoch "
+            "and its last. Where the two are close, more epochs may raise the score."
+        )
+    return kept, lines
 
 
 def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
@@ -506,7 +516,7 @@ def compare(
         kept, scores = choose(first, runs_dir)
         cfgs = [c for c in cfgs if kept.get(c.arm, "") == c.tag]
         tried = ["", f"Each loss kept the settings that scored highest for it, on seed {seeds[0]}:",
-                 "", scores]  # fmt: skip
+                 "", *scores]  # fmt: skip
     plan = out / "plan.toml"
     train(cfgs, plan)
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):

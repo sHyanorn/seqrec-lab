@@ -39,9 +39,9 @@ It trains SASRec with full cross-entropy, sampled softmax and BCE beside MostPop
 - **Rows.** `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Unusable rows are counted and listed. Parquet needs `--with pyarrow` after `uv run`.
 - **Measure.** Each user's last item is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Users and items stay only while each has five interactions, the 5-core. Repeated purchases are removed, so the result says nothing about them.
 - **Equal times.** With days only, or orders of several lines, the order of the file decides which item is a user's last. The command says how often.
-- **Settings.** The first look takes the table's for the dataset nearest in interactions per user, a guess that can turn the order of two losses round ([D103](docs/DECISIONS.md)). `--settings all` trains the first seed with all three; each loss keeps its best on validation, and only the runs kept read test data.
+- **Settings.** The first look takes the table's for the dataset nearest in interactions per user, a guess that can turn the order of two losses round ([D103](docs/DECISIONS.md)). `--settings all` trains the first seed with all three; each loss keeps its best on validation, and test data play no part in the choice.
 - **Seeds.** One seed compares trained models. Five compare the losses, with the settings used.
-- **Time.** A run ends when its validation score has not risen for 30 or 60 epochs, its patience, after 80 epochs if it has not beaten MostPop by half, or at a limit; `--max-epochs` sets both limits. After a stop the same command goes on. Without a GPU, expect hours, and half a day for the second command.
+- **Time.** A run ends 30 or 60 epochs after its best validation score, its patience, after 80 epochs if it has not beaten MostPop by half, or at a limit; `--max-epochs` sets both limits. After a stop the same command goes on. For 4,800 users on one CPU thread, expect two hours for the first look, six and a half with `--settings all`, and half a day with five seeds as well.
 
 It writes to `own/orders/` only, which git ignores.
 
