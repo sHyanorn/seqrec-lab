@@ -11,7 +11,7 @@ uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/e
 - **Several files are joined.** `seqrec export-model shop/Shop.train.csv.gz shop/Shop.valid.csv.gz shop/Shop.test.csv.gz` trains on all three, with the loss, the settings and the epochs of the comparison in `own/Shop.train`. `train_cutoff_ts` then lies after the start of the second file, so no ranker may learn from that file with these vectors.
 - **Items and customers.** The comparison's `--core` applies: 5, or 2, which keeps customers with two different items and items with two such customers. Everything else has no vector. The command prints how many items, rows and customers that is.
 - `--arm` takes another loss of the comparison and `--seed` another seed. The epochs are the median of the best epochs of the comparison's seeds.
-- After a stop the same command goes on from the last whole epoch.
+- After a stop the same command goes on from the last whole epoch. The same command on the same machine gives the same files, and so the same version, for SASRec-CE. For the other losses that holds on one thread; on more the weights differ by about 1e-7.
 
 ## The files
 

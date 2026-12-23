@@ -366,7 +366,19 @@ def test_a_test_item_among_the_training_rows_stops_the_command(shop, monkeypatch
     assert not RUNS.exists()
 
 
-def test_with_a_time_for_each_row_the_command_is_the_studys_leave_one_out(shop, tmp_path):
+@pytest.fixture
+def one_thread():
+    """With more, two runs of one configuration differ by about 1e-7 in the weights of SASRec-BCE
+    and -SS, whose gradients are summed over repeated items in no fixed order (D106)."""
+    before = torch.get_num_threads()
+    torch.set_num_threads(1)
+    yield
+    torch.set_num_threads(before)
+
+
+def test_with_a_time_for_each_row_the_command_is_the_studys_leave_one_out(
+    shop, tmp_path, one_thread
+):
     """The study's split and trainer on the same rows, with the settings of the plan that the
     command wrote: the same arrays, bit by bit the same weights, and the same scores."""
     apart = shop.assign(ts=shop["row"])
@@ -414,7 +426,7 @@ def test_the_order_of_the_file_changes_nothing(shop):
     found = {}
     for name, frame in (("one", _orders()), ("other", _orders()[::-1])):
         _shop(Path(f"{name}.csv"), frame)
-        flags = ["--arms", "sasrec-bce", "mostpop", "--max-epochs", "2"]
+        flags = ["--arms", "sasrec-ce", "mostpop", "--max-epochs", "2"]
         assert cli_main(["compare", f"{name}.csv", *flags]) == 0
         tests = [json.loads(p.read_text())["test"] for p in
                  sorted(Path("own", name).glob("runs/compare/*/test.json"))]  # fmt: skip
