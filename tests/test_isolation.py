@@ -26,9 +26,9 @@ def test_only_approved_modules_unseal_test_data():
 # `SplitSet.full` holds every complete sequence, test targets included, so reading it opens
 # test data for structure (METHODS 11.6). Each allowed use is counted; a new one fails here.
 FULL_USES = {
-    "data/invariants.py": 2,  # invariant checks
+    "data/invariants.py": 3,  # invariant checks, one of them of a reader's own file (D106)
     "data/stats.py": 1,  # dataset statistics
-    "data/store.py": 1,  # preprocessing checks
+    "data/store.py": 2,  # preprocessing checks, of the study's data and of a reader's own
     "runner/run.py": 3,  # data fingerprint in the manifest and before the test read;
     # item count for the test shuffle
 }

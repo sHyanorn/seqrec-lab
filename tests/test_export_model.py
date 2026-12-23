@@ -40,9 +40,9 @@ def orders(seed=0):
             for i in rng.choice(40, rng.integers(1, 5), replace=False):
                 rows.append((f"c{c:02d}", f"sku-{i:02d}", DAY + t))
         if c % 5 == 0:
-            rows.append((f"c{c:02d}", f"rare-{c % 3}{c}", DAY + t + 7200))
+            rows.append((f"c{c:02d}", f"rare-{c // 10}", DAY + t + 7200))  # two customers each
     rows += [(f"once{c}", f"sku-{c:02d}", DAY + 3600 * c) for c in range(8)]
-    rows += [("stranger", "rare-000", DAY + 60)]
+    rows += [("stranger", "rare-one", DAY + 60)]
     rows += [("c00", f"sku-{n % 3:02d}", DAY + 10**6 + 60 * n) for n in range(300)]
     return rows
 
@@ -87,18 +87,18 @@ def manifest(path):
     return json.loads((path / "manifest.json").read_text(encoding="utf-8"))
 
 
-def five_core(rows):
+def five_core(rows, k=5):
     """The (customer, sku) pairs left, counted without the package."""
     pairs = {(u, i) for u, i, _ in rows}
     while True:
         users, items = Counter(u for u, _ in pairs), Counter(i for _, i in pairs)
-        kept = {(u, i) for u, i in pairs if users[u] >= 5 and items[i] >= 5}
+        kept = {(u, i) for u, i in pairs if users[u] >= k and items[i] >= k}
         if kept == pairs:
             return pairs
         pairs = kept
 
 
-def assert_serves_the_same(path, model, rows, tmp_path):
+def assert_serves_the_same(path, model, rows, tmp_path, core=5):
     """The files, read by another process without torch and without this package, give every
     customer the list that the network gives for the row it was trained on. Raw ids are
     compared. A customer with more events than the encoder takes is left out."""
@@ -107,7 +107,7 @@ def assert_serves_the_same(path, model, rows, tmp_path):
     ran = subprocess.run(args, capture_output=True, text=True)
     assert ran.returncode == 0, ran.stderr
     lists = json.loads((tmp_path / "lists.json").read_text(encoding="utf-8"))
-    pairs = five_core(rows)
+    pairs = five_core(rows, core)
     users, items = sorted({u for u, _ in pairs}), ["", *sorted({i for _, i in pairs})]
     ptr, seen, length = model.data.indptr.tolist(), model.data.items.tolist(), model.max_len
     assert len(ptr) == len(users) + 1
@@ -322,6 +322,19 @@ def test_the_state_of_another_run_is_not_gone_on_with(shop, monkeypatch, capsys)
     assert export()[0] == whole and "going on" not in capsys.readouterr().out
 
 
+def test_it_trains_on_the_core_of_the_comparison(shop, tmp_path, monkeypatch, capsys):
+    flags = ["--arms", "sasrec-ce", "--core", "2", "--max-epochs", "2", "--validation-only"]
+    assert cli_main(["compare", "shop.csv", "--dir", "two", *flags]) == 0
+    monkeypatch.setattr(f"{__name__}.OUT", Path("two"))
+    path, model = export()
+    assert manifest(path)["build"]["core"] == 2
+    left, five = five_core(shop, 2), five_core(shop)
+    assert manifest(path)["item_count"] == len({i for _, i in left}) > len({i for _, i in five})
+    assert manifest(path)["build"]["customers"] == len({u for u, _ in left})
+    assert "after the 2-core" in capsys.readouterr().out
+    assert_serves_the_same(path, model, shop, tmp_path, core=2)
+
+
 def test_the_seed_changes_the_model_and_one_seed_gives_one(shop):
     first, _ = export()
     assert export()[0] == first
@@ -362,6 +375,13 @@ def test_a_comparison_that_is_missing_or_unfinished_is_asked_for(shop, tmp_path,
     assert "holds no comparison" in _refused("shop.csv", "--dir", str(tmp_path), capsys=capsys)
     said = _refused("shop.csv", arm=("--arm", "gsasrec"), capsys=capsys)
     assert "has no scores of gsasrec, only of " in said
+    plan = OUT / "plan.toml"
+    now = plan.read_text()
+    plan.write_text(now.replace('split = "orders5"', 'split = "loo"'))
+    try:
+        assert "as an earlier version did (D106)" in _refused("shop.csv", capsys=capsys)
+    finally:
+        plan.write_text(now)
     summary = next(OUT.glob("runs/compare/bert4rec-*/summary.json"))
     summary.rename(summary.with_name("away"))
     try:

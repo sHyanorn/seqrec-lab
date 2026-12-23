@@ -13,7 +13,8 @@ from pathlib import Path
 
 from seqrec.data.invariants import check_interactions, check_split
 from seqrec.data.preprocess import Log, leave_one_out_interactions
-from seqrec.data.splits import SplitSet, global_temporal, leave_one_out
+from seqrec.data.registry import OWN_SPLITS
+from seqrec.data.splits import SplitSet, global_temporal, last_orders_out, leave_one_out
 
 K_CORE = 5
 
@@ -38,6 +39,9 @@ def build_splits(log: Log, kind: str) -> tuple[SplitSet, list[str]]:
     elif kind == "gts":
         splits = global_temporal(log, K_CORE)
         checks = check_interactions(splits.full, 0)
+    elif kind in OWN_SPLITS:
+        splits = last_orders_out(log, OWN_SPLITS[kind], K_CORE)
+        checks = check_interactions(splits.full, OWN_SPLITS[kind])
     else:
         raise ValueError(f"unknown split kind {kind!r}")
     return splits, checks + check_split(splits, log, K_CORE)

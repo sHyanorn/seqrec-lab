@@ -339,3 +339,13 @@ Added with D105, in `tests/test_export_model.py`. The first three also make the 
 | `train_cutoff_ts` from the export's files alone | `test_the_cut_off_is_the_latest_time_that_the_files_or_the_comparison_read` | a comparison that read later rows |
 | A stopped command goes on without the random states, or from the state of another run | `test_a_stopped_command_goes_on_and_gives_the_same_files`, `test_the_state_of_another_run_is_not_gone_on_with` | the checksums of a run that was not stopped |
 | The time said before training counts one step for all, or leaves the scoring out | `tests/test_compare.py::test_the_time_of_an_epoch_counts_all_its_steps_and_the_scoring` | a clock that the test moves |
+
+Added with D106, in `tests/test_compare.py`:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| A target that is a later row of its order, an input with rows of the order asked about, short histories left out of training, or candidates outside the 5-core | `test_a_split_by_orders_with_a_fault_is_refused` | the split's own check, which rebuilds the orders from the log as tables |
+| Training rows that hold the last two orders | `test_a_test_item_among_the_training_rows_stops_the_command` | train: no evaluation targets |
+| The order of the file kept | `test_the_order_of_the_file_changes_nothing` | the same rows turned round |
+| Another split than leave-one-out where each row has its own time | `test_with_a_time_for_each_row_the_command_is_the_studys_leave_one_out` | the study's `loo`, arrays, weights and scores |
+| Questions that depend on `--core` | `test_both_cores_ask_the_same_questions` | users, targets, candidates and histories of both |

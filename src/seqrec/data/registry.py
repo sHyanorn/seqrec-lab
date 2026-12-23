@@ -71,6 +71,8 @@ DATASETS: dict[str, DatasetSpec] = {
 # which the study's commands offer and report, leaves it out, and SPECS is what a run may name.
 OWN = "own"
 SPECS = DATASETS | {OWN: DatasetSpec(OWN, "", "", max_len=50, time_unit="ms")}
+# The splits of such a file by whole orders, with the k of the k-core that is trained on (D106).
+OWN_SPLITS = {"orders5": 5, "orders2": 2}
 # Prepared by `seqrec data prepare` unless datasets are named: those the analysis uses, without
 # MovieLens-20M, dropped from the study (D070, D097).
 CORE_DATASETS = tuple(

@@ -17,10 +17,10 @@ from conftest import random_frame
 
 from seqrec import models  # noqa: F401  registers the arms
 from seqrec.cli import main as cli_main
-from seqrec.data import own, splits
-from seqrec.data.invariants import InvariantError, ItemCounts
-from seqrec.data.own import BadFile, parse_time, read_own
-from seqrec.data.preprocess import build_log
+from seqrec.data import own, splits, store
+from seqrec.data.invariants import InvariantError, ItemCounts, check_split
+from seqrec.data.own import BadFile, by_event, event_id, parse_time, read_own
+from seqrec.data.preprocess import build_log, kcore_mask
 from seqrec.data.registry import OWN
 from seqrec.data.store import load_splits, log_path
 from seqrec.eval.test_access import count_reads
@@ -264,44 +264,65 @@ def _compare(*args):
 RUNS = Path("own/secret-shop/runs/compare")
 
 
-def _histories(frame):
+def _histories(frame, k=5):
     """Every user's items with their times, oldest first, counted without the package: the
-    earliest of repeated pairs, equal times in the order of the file, and a 5-core."""
-    rows = sorted(zip(frame["user"], frame["ts"], frame["row"], frame["item"], strict=True))
+    earliest of repeated pairs, equal times by event id, and a k-core."""
+
+    def place(row):
+        user, item, ts = row
+        return user, ts, event_id(user, item, (DAY + ts) * 1000)
+
     seqs = {}
-    for user, ts, _, item in rows:
+    for user, item, ts in sorted(zip(frame["user"], frame["item"], frame["ts"].tolist(),
+                                     strict=True), key=place):  # fmt: skip
         seqs.setdefault(user, {}).setdefault(item, ts)
     while True:
         count = Counter(i for s in seqs.values() for i in s)
-        kept = {u: {i: ts for i, ts in s.items() if count[i] >= 5} for u, s in seqs.items()}
-        kept = {u: s for u, s in kept.items() if len(s) >= 5}
+        kept = {u: {i: ts for i, ts in s.items() if count[i] >= k} for u, s in seqs.items()}
+        kept = {u: s for u, s in kept.items() if len(s) >= k}
         if kept == seqs:
             return seqs
         seqs = kept
 
 
-def _by_hand(frame, popularity_from=slice(None, -2)):
-    """MostPop's NDCG@10 on the validation and test items, counted without the package: the
-    last item for test and the one before it for validation, popularity over the rest, and
-    ties against the target."""
-    seqs = {u: list(s) for u, s in _histories(frame).items()}
-    popularity = Counter(i for s in seqs.values() for i in s[popularity_from])
-    catalogue = {i for s in seqs.values() for i in s}
+def _questions(frame, k=5):
+    """The rows of each user that are trained on, and for validation and test the history and
+    the item asked for, of the users with three orders or more in the 5-core."""
+    five, seqs = _histories(frame), _histories(frame, k)
+    trained, asked = {u: list(s) for u, s in seqs.items()}, ({}, {})
+    for user, s in five.items():
+        times = sorted(set(s.values()))
+        for ts, questions in zip(times[-2:], asked, strict=len(times) > 1):
+            if len(times) >= 3:
+                target = next(i for i, t in s.items() if t == ts)
+                questions[user] = [i for i, t in seqs[user].items() if t < ts], target
+        if len(times) >= 3:
+            trained[user] = asked[0][user][0]
+    return trained, *asked
 
-    def ndcg(at):
+
+def _by_hand(frame, k=5, count_all=False):
+    """MostPop's NDCG@10 on the validation and test items, counted without the package:
+    popularity over the training rows, the items of the 5-core as candidates, and ties against
+    the target."""
+    trained, *asked = _questions(frame, k)
+    counted = _histories(frame, k) if count_all else trained
+    popularity = Counter(i for s in counted.values() for i in s)
+    catalogue = {i for s in _histories(frame).values() for i in s}
+
+    def ndcg(questions):
         total = 0.0
-        for s in seqs.values():
-            target, history = s[at], set(s[:at])
+        for history, target in questions.values():
             rank = 1 + sum(popularity[i] >= popularity[target]
-                           for i in catalogue - history - {target})  # fmt: skip
+                           for i in catalogue - set(history) - {target})  # fmt: skip
             total += 1 / math.log2(rank + 1) if rank <= 10 else 0
-        return total / len(seqs)
+        return total / len(questions)
 
-    return ndcg(-2), ndcg(-1)
+    return ndcg(asked[0]), ndcg(asked[1])
 
 
 def _run(arm, end="s1*"):
-    (path,) = RUNS.glob(f"{arm}-own-loo-{end}")
+    (path,) = RUNS.glob(f"{arm}-own-orders5-{end}")
     return path
 
 
@@ -320,35 +341,170 @@ def test_popularity_counted_over_all_rows_would_be_noticed(shop, monkeypatch):
     counted = baselines.item_popularity
 
     def over_all_rows(train):
-        full = load_splits(Path("own/secret-shop/data"), OWN, "loo")[0].full
+        full = load_splits(Path("own/secret-shop/data"), OWN, "orders5")[0].full
         return ItemCounts(np.bincount(full.items), counted(train).source)
 
     monkeypatch.setattr(baselines, "item_popularity", over_all_rows)
     assert _compare("--arms", "mostpop") == 0
-    assert _scores("mostpop") == pytest.approx(_by_hand(shop, slice(None)), abs=1e-12)
+    assert _scores("mostpop") == pytest.approx(_by_hand(shop, count_all=True), abs=1e-12)
     assert _scores("mostpop") != pytest.approx(_by_hand(shop), abs=1e-4)
 
 
 def test_a_test_item_among_the_training_rows_stops_the_command(shop, monkeypatch):
-    monkeypatch.setattr(splits, "_loo_train_len", lambda lengths: lengths)
+    split = store.last_orders_out
+
+    def leaking(*args):
+        found = split(*args)
+        full = found.full
+        owner = np.repeat(np.arange(full.n_users), full.lengths())
+        rows = splits.select(full, owner, np.ones(len(owner), dtype=bool), full.n_users)
+        return replace(found, train=splits.TrainSplit(full.n_items, rows))
+
+    monkeypatch.setattr(store, "last_orders_out", leaking)
     with pytest.raises(InvariantError, match="train: no evaluation targets"):
         _compare()
     assert not RUNS.exists()
 
 
-def test_the_command_trains_as_run_does_on_the_same_rows(shop, tmp_path):
-    """The study's reader, split and trainer: the rows as a study dataset, trained with the
-    settings of the plan the command wrote, give the same split and validation score."""
-    assert _compare("--arms", "sasrec-bce", "--validation-only") == 0
-    build_log(shop).save(log_path(tmp_path / "data", "ml-1m"))
+def test_with_a_time_for_each_row_the_command_is_the_studys_leave_one_out(shop, tmp_path):
+    """The study's split and trainer on the same rows, with the settings of the plan that the
+    command wrote: the same arrays, bit by bit the same weights, and the same scores."""
+    apart = shop.assign(ts=shop["row"])
+    _shop(Path("secret-shop.csv"), apart)
+    assert _compare("--arms", "sasrec-bce") == 0
+    log = build_log(apart.assign(ts=(DAY + apart["ts"]) * 1000))
+    log.save(log_path(tmp_path / "data", "ml-1m"))
+    study, own = (store.build_splits(log, kind)[0] for kind in ("loo", "orders5"))
+    for a, b in ((own.train.seqs, study.train.seqs), (own.full, study.full)):
+        assert all(np.array_equal(getattr(a, k), getattr(b, k)) for k in ("indptr", "items", "ts"))
+    for a, b in ((own.validation, study.validation),
+                 (own.test.unseal("check"), study.test.unseal("check"))):  # fmt: skip
+        assert a.n_items == b.n_items
+        assert all(np.array_equal(getattr(a, k), getattr(b, k)) for k in ("targets", "target_pos"))
+        assert all(np.array_equal(getattr(a.inputs, k), getattr(b.inputs, k))
+                   for k in ("indptr", "items", "ts", "pos"))  # fmt: skip
     (ours,) = load_plan(Path("own/secret-shop/plan.toml")).runs
-    study = replace(ours, dataset="ml-1m")
-    summary = execute(study, tmp_path / "runs", tmp_path / "data", CPU, log=lambda _: None)
-    own_summary = json.loads((RUNS / ours.run_id / "summary.json").read_text())
-    assert own_summary["validation"] == summary["validation"]
-    manifests = [json.loads((d / "manifest.json").read_text()) for d in
-                 (RUNS / ours.run_id, run_mod.run_dir_of(study, tmp_path / "runs"))]  # fmt: skip
-    assert len({m["train_fingerprint"] for m in manifests}) == 1
+    theirs = replace(ours, dataset="ml-1m", split="loo")
+    execute(theirs, tmp_path / "runs", tmp_path / "data", CPU, log=lambda _: None)
+    run_mod.test_run(theirs, tmp_path / "runs", tmp_path / "data", CPU, log=lambda _: None)
+    dirs = RUNS / ours.run_id, run_mod.run_dir_of(theirs, tmp_path / "runs")
+    weights = [torch.load(d / "best.pt", weights_only=True)["net"] for d in dirs]
+    assert weights[0].keys() == weights[1].keys()
+    assert all(torch.equal(w, weights[1][name]) for name, w in weights[0].items())
+    for name, key in (("summary.json", "validation"), ("test.json", "test"),
+                      ("manifest.json", "train_fingerprint")):  # fmt: skip
+        assert len({json.dumps(json.loads((d / name).read_text())[key]) for d in dirs}) == 1
+
+
+def _orders(seed=0):
+    """Rows whose users buy several items at one time. Ten users have two orders only, thirty
+    have a short history, and two dozen items are bought by three users each, with an order."""
+    many, rng = random_frame(seed=seed), np.random.default_rng(seed)
+    many = many.assign(ts=many["ts"] // np.where(many["user"] < "u010", 501, 200))
+    rare = [many.sample(3, random_state=seed + n).assign(item=f"rare{n:02d}") for n in range(24)]
+    rare = [x.drop_duplicates("user") for x in rare]
+    few = random_frame(seed=seed + 1, users=30, items=60, per_user=(1, 5))
+    few = few.assign(user="few" + few["user"], ts=few["ts"] // 400)
+    rows = pd.concat([many, *rare, few], ignore_index=True)
+    rows = rows.iloc[rng.permutation(len(rows))].reset_index(drop=True)
+    return rows.assign(row=np.arange(len(rows)))
+
+
+def test_the_order_of_the_file_changes_nothing(shop):
+    found = {}
+    for name, frame in (("one", _orders()), ("other", _orders()[::-1])):
+        _shop(Path(f"{name}.csv"), frame)
+        flags = ["--arms", "sasrec-bce", "mostpop", "--max-epochs", "2"]
+        assert cli_main(["compare", f"{name}.csv", *flags]) == 0
+        tests = [json.loads(p.read_text())["test"] for p in
+                 sorted(Path("own", name).glob("runs/compare/*/test.json"))]  # fmt: skip
+        found[name] = tests, Path("own", name, "result.md").read_text().split("|")[0]
+    assert len(found["one"][0]) == 2 and found["one"] == found["other"]
+
+
+@pytest.mark.parametrize("core", [5, 2])
+def test_the_questions_are_those_of_the_last_two_orders(shop, core):
+    frame = _orders()
+    _shop(Path("secret-shop.csv"), frame)
+    assert _compare("--arms", "mostpop", "--core", str(core)) == 0
+    found, _ = load_splits(Path("own/secret-shop/data"), OWN, f"orders{core}")
+    trained, *asked = _questions(frame, core)
+    five, all_items = ({i for s in _histories(frame, k).values() for i in s} for k in (5, core))
+    names = ["", *sorted(five), *sorted(all_items - five)]
+    rows = [[names[i] for i in found.train.seqs.row(n)] for n in range(len(found.train.seqs))]
+    assert rows == [trained[u] for u in sorted(trained)]
+    for split, questions in zip((found.validation, found.test.unseal("check")), asked, strict=True):
+        got = [([names[i] for i in split.inputs.row(n)], names[t])
+               for n, t in enumerate(split.targets)]  # fmt: skip
+        assert got == [questions[u] for u in sorted(questions)]
+        assert split.n_items == len(five)
+    (path,) = RUNS.glob(f"mostpop-own-orders{core}-s1")
+    summary, test = (json.loads((path / n).read_text()) for n in ("summary.json", "test.json"))
+    got = summary["validation"]["ndcg@10"], test["test"]["ndcg@10"]
+    assert got == pytest.approx(_by_hand(frame, core), abs=1e-12)
+    said = Path("own/secret-shop/result.md").read_text().splitlines()[2]
+    assert f" {len(asked[0])} of {len(trained)} users have the three orders" in said
+    assert 0 < len(asked[0]) < len(trained) and ("those of the 5-core" in said) is (core == 2)
+
+
+def test_both_cores_ask_the_same_questions(shop):
+    log = build_log(by_event(_orders()))
+    five, two = (store.build_splits(log, kind)[0] for kind in ("orders5", "orders2"))
+    assert two.n_items > five.n_items and len(two.train.seqs) > len(five.train.seqs)
+    keep = [np.unique(log.user[kcore_mask(log.user, log.item, k)]) for k in (5, 2)]
+    for phase in ("validation", "test"):
+        a, b = (getattr(s, phase) for s in (five, two))
+        a, b = (x.unseal("check") if phase == "test" else x for x in (a, b))
+        users = [k[np.searchsorted(s.full.indptr, x.target_pos, side="right") - 1]
+                 for k, s, x in zip(keep, (five, two), (a, b), strict=True)]  # fmt: skip
+        assert np.array_equal(*users) and np.array_equal(a.target_ts, b.target_ts)
+        assert np.array_equal(a.targets, b.targets) and a.n_items == b.n_items == five.n_items
+        # The histories differ by items that the 5-core lacks, and by nothing else.
+        assert [x[x <= five.n_items].tolist() for x in map(b.inputs.row, range(len(b)))] == [
+            a.inputs.row(n).tolist() for n in range(len(a))
+        ]
+        assert (b.inputs.items > five.n_items).any()
+
+
+@pytest.mark.parametrize(
+    "fault, check",
+    [
+        ("later target", "validation: the first asked row"),
+        ("items of the order in the input", "validation: inputs are all rows from before"),
+        ("short histories left out", "train: every row from before"),
+        ("other candidates", "validation: the first asked row"),
+    ],
+)
+def test_a_split_by_orders_with_a_fault_is_refused(fault, check):
+    log = build_log(by_event(_orders()))
+    good = store.build_splits(log, "orders2")[0]
+    v, full = good.validation, good.full
+    owner = np.repeat(np.arange(full.n_users), full.lengths())
+    user = owner[v.target_pos]
+    if fault == "later target":
+        bad = replace(good, validation=replace(v, target_pos=v.target_pos + 1))
+    elif fault == "other candidates":
+        bad = replace(good, validation=replace(v, n_items=full.n_items))
+    elif fault == "short histories left out":
+        kept = np.isin(owner, user) & np.isin(np.arange(len(owner)), good.train.seqs.pos)
+        rows = splits.select(full, owner, kept, full.n_users)
+        bad = replace(good, train=splits.TrainSplit(full.n_items, rows))
+    else:
+        dense = np.zeros(full.n_users, dtype=np.int64)
+        dense[user] = np.arange(len(user))
+        end = np.zeros(full.n_users, dtype=np.int64)
+        end[user] = v.target_pos  # rows of the order that come before the target in the log
+        inputs = splits.select(full, dense[owner], np.arange(len(owner)) < end[owner], len(user))
+        assert len(inputs.items) > len(v.inputs.items)
+        bad = replace(good, validation=replace(v, inputs=inputs))
+    with pytest.raises(InvariantError, match=check):
+        check_split(bad, log, 5)
+
+
+def test_a_file_without_three_orders_of_a_user_is_refused(shop, capsys):
+    _shop(Path("secret-shop.csv"), shop.assign(ts=shop["ts"] % 2))
+    assert _compare("--arms", "mostpop") == 1
+    assert "no user has three orders" in capsys.readouterr().err
 
 
 def test_the_command_reads_test_data_once_and_goes_on_where_it_stopped(shop, capsys):
@@ -379,7 +535,7 @@ def test_a_stop_while_test_data_are_read_costs_the_same_command_nothing(shop, mo
             _compare("--arms", "mostpop")
     assert _compare("--arms", "mostpop") == 0
     assert _scores("mostpop") == pytest.approx(_by_hand(shop), abs=1e-12)
-    reads = count_reads(RUNS / "mostpop-own-loo-s1" / "test_access.jsonl")
+    reads = count_reads(RUNS / "mostpop-own-orders5-s1" / "test_access.jsonl")
     assert (reads["final"], reads["completed"]) == (2, 1)
 
 
@@ -406,25 +562,10 @@ def test_rows_joined_by_a_stray_pair_of_quotes_are_said(shop, capsys):
     assert said in Path("own/secret-shop/result.md").read_text()
 
 
-def test_users_whose_last_items_have_equal_times_are_counted(shop, capsys):
-    few = random_frame(seed=1, users=9, per_user=(2, 4)).assign(ts=5)  # the 5-core drops them
-    few = few.assign(user="few" + few["user"], row=few["row"] + len(shop))
-    days = pd.concat([shop.assign(ts=shop["ts"] // 200), few], ignore_index=True)
-    for name, frame in (("apart", shop.assign(ts=shop["row"])), ("days", days)):
-        _shop(Path(f"{name}.csv"), frame)
-        assert cli_main(["compare", f"{name}.csv", "--arms", "mostpop", "--validation-only"]) == 0
-    assert "same time" not in Path("own/apart/result.md").read_text()
-    seqs = _histories(days)
-    n = sum(len(set(list(s.values())[-2:])) == 1 for s in seqs.values())
-    assert 0 < n < len(seqs)
-    said = f"or {n} of {len(seqs)} users ({n / len(seqs):.1%}) the last two items have the same"
-    assert said in Path("own/days/result.md").read_text() and said in capsys.readouterr().out
-
-
-def test_inputs_hold_the_longest_history_before_the_test_item(shop):
+def test_inputs_hold_the_longest_history_before_the_test_order(shop):
     assert _compare("--arms", "sasrec-bce", "--validation-only") == 0
     (run,) = load_plan(Path("own/secret-shop/plan.toml")).runs
-    assert run.max_len == max(map(len, _histories(shop).values())) - 1
+    assert run.max_len == max(len(history) for history, _ in _questions(shop)[2].values())
 
 
 def test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data(shop, capsys):
@@ -442,9 +583,9 @@ def test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data(sh
             summary["truncated"] = False
             path.write_text(json.dumps(summary))
     assert _compare(*arms, "--settings", "all", "--seeds", "1", "2") == 0
-    kept = {f"{run}-own-loo-{seed}-{dataset}" for seed in ("s1", "s2")
+    kept = {f"{run}-own-orders5-{seed}-{dataset}" for seed in ("s1", "s2")
             for run, dataset in (("sasrec-bce", "steam"), ("sasrec-ss", "ml-1m"))}  # fmt: skip
-    assert {p.parent.name for p in RUNS.glob("*/test.json")} == kept | {"mostpop-own-loo-s1"}
+    assert {p.parent.name for p in RUNS.glob("*/test.json")} == kept | {"mostpop-own-orders5-s1"}
     assert {p.name for p in RUNS.glob("*-s2-*")} == {x for x in kept if "-s2-" in x}
     text = Path("own/secret-shop/result.md").read_text()
     assert "| SASRec-BCE | Steam | 2 |" in text and "| SASRec-SS | MovieLens-1M | 2 |" in text
@@ -496,7 +637,7 @@ def test_a_run_that_stays_near_mostpop_stops_early_and_others_go_on(shop, monkey
 
 def test_max_epochs_sets_both_limits_and_the_study_gives_the_rest(shop):
     assert _compare("--arms", "mostpop") == 0
-    found, _ = load_splits(Path("own/secret-shop/data"), OWN, "loo")
+    found, _ = load_splits(Path("own/secret-shop/data"), OWN, "orders5")
     arms = (*compare.ARMS, "gsasrec", "bert4rec")
     for n in (None, 200):
         for cfg in compare.configs(found, ("ml-1m", "steam", "video-games"), arms, (1,), n, None):
@@ -546,9 +687,9 @@ def test_a_run_that_diverges_is_named_and_left_out(shop, monkeypatch):
     monkeypatch.setattr(run_mod, "_evaluate", broken)
     assert _compare("--arms", "sasrec-bce", "sasrec-ss", "mostpop") == 0
     text = Path("own/secret-shop/result.md").read_text()
-    assert "sasrec-bce-own-loo-s1-steam diverged and is left out." in text
-    assert "| SASRec-BCE" not in text and "| SASRec-SS | Steam | 1 |" in text
-    assert "The settings are those the study tuned on Steam, the nearest in inter" in text
+    assert "sasrec-bce-own-orders5-s1-video-games diverged and is left out." in text
+    assert "| SASRec-BCE" not in text and "| SASRec-SS | Video_Games | 1 |" in text
+    assert "The settings are those the study tuned on Video_Games, which every file gets" in text
 
 
 @pytest.mark.parametrize("flag", ["--seeds", "--max-epochs", "--ce-chunk"])
@@ -622,7 +763,7 @@ def test_the_time_of_an_epoch_counts_all_its_steps_and_the_scoring(shop, monkeyp
     monkeypatch.setattr(Timed, "score", None, raising=False)
     monkeypatch.setattr(compare, "evaluate", lambda *a: clock.__setitem__(0, clock[0] + 3))
     assert _compare("--arms", "mostpop") == 0
-    s = load_splits(Path("own/secret-shop/data"), OWN, "loo")[0]
+    s = load_splits(Path("own/secret-shop/data"), OWN, "orders5")[0]
     cfg = RunConfig("x", OWN, "loo", "sasrec-ce", 1, "final", max_len=5)
     assert compare.epoch_seconds(cfg, s.train, CPU) == math.ceil(len(s.train.seqs) / 2)
     assert compare.epoch_seconds(cfg, s.train, CPU, s.validation) == len(s.train.seqs) / 2 + 3
@@ -732,22 +873,14 @@ def test_the_readme_starts_from_the_settings_the_command_uses():
             assert int(shown.get("negatives", "0").replace(",", "")) == p.get("negatives", 0)
 
 
-@pytest.mark.parametrize(
-    "items, per_user, dataset, theirs, far",
-    [(3097, 8.1, "video-games", 8.6, False), (3097, 10.9, "steam", 12.4, False),
-     (25_000, 40, "steam", 12.4, False), (25_000, 60, "ml-1m", 165.5, False),
-     (300, 8.1, "video-games", 8.6, True), (60_000, 12, "steam", 12.4, True)],
-)  # fmt: skip
-def test_the_nearest_in_interactions_per_user_is_chosen_and_a_far_catalogue_is_said(
-    items, per_user, dataset, theirs, far
-):
+@pytest.mark.parametrize("items, far", [(3097, False), (25_000, False), (300, True),
+                                        (60_000, True)])  # fmt: skip
+def test_every_file_gets_one_setting_and_a_far_catalogue_is_said(items, far):
     class Split:
         n_items = items
-        meta = {"users": 1000, "interactions": 1000 * per_user}
 
     used, said = compare.settings(Split, None)
-    assert used == (dataset,) and "is a guess" in said[0]
-    assert f"the nearest in interactions per user, {theirs} to your {per_user:.1f}." in said[0]
+    assert used == ("video-games",) and "That they suit your file is a guess" in said[0]
     assert ("far outside the study's 3,416 to 25,612" in said[-1]) is far
     assert compare.settings(Split, "steam")[0] == ("steam",)
 

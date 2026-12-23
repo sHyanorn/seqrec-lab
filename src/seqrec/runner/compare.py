@@ -1,9 +1,10 @@
 """`seqrec compare FILE`: the study's losses on a reader's own interactions (D103).
 
-The file is read by `seqrec.data.own`; from there on everything is the study's: preprocessing
-and the leave-one-out split, a plan file, `run_batch` to train it and `test_batch` to read test
-data once per run, and the bootstrap over users and seeds of D056 for the intervals. Everything
-is written to one directory, `own/<name of the file>` unless --dir names another:
+The file is read by `seqrec.data.own` and split by whole orders, each user's last for test and
+the one before it for validation (D106). From there on everything is the study's: a plan file,
+`run_batch` to train it and `test_batch` to read test data once per run, and the bootstrap over
+users and seeds of D056 for the intervals. Everything is written to one directory,
+`own/<name of the file>` unless --dir names another:
 
     data/processed/own/log.npz   the interactions, deduplicated and sorted
     bad-rows.csv                 every row that could not be used, with its line and the reason
@@ -29,9 +30,9 @@ import torch
 from seqrec.analysis.bootstrap import intervals, ndcg
 from seqrec.analysis.families import STUDIED
 from seqrec.analysis.report import ARM_NAMES, DATASET_NAMES, interval, listing, read, span, table
-from seqrec.data.own import BadFile, parse_time, read_own
+from seqrec.data.own import BadFile, by_event, parse_time, read_own
 from seqrec.data.preprocess import Log, build_log, kcore_mask
-from seqrec.data.registry import OWN, SPECS
+from seqrec.data.registry import OWN, OWN_SPLITS, SPECS
 from seqrec.data.splits import EvalSplit, SplitSet, TrainSplit
 from seqrec.data.stats import preparation_lines
 from seqrec.data.store import K_CORE, load_splits, log_path
@@ -46,6 +47,8 @@ from seqrec.runner.run import REPO_ROOT, config_conflicts, duration, git_commit,
 ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", "mostpop")
 REFERENCE = "sasrec-ce"  # the arm the others are compared with, when it is among them
 BATCH = "compare"
+KIND = {core: kind for kind, core in OWN_SPLITS.items()}
+DEFAULT = "video-games"  # whose settings a file gets without --settings (D106)
 ALL = "all"  # each loss gets the best of the three studied settings for it
 # Seeds per arm from which a difference speaks for the loss and not only for the trained
 # models: the study's own minimum (METHODS 7.5) and the number its bootstrap's coverage was
@@ -79,13 +82,6 @@ def study_sizes() -> dict[str, tuple[int, float]]:
     rows = read(REPO_ROOT / "results" / "data" / "stats.csv")
     return {r["dataset"]: (int(r["items"]), int(r["interactions"]) / int(r["users"]))
             for r in rows if r["split"] == "loo" and r["dataset"] in STUDIED}  # fmt: skip
-
-
-def nearest(per_user: float) -> str:
-    """The studied dataset nearest in interactions per user, as a ratio: of the three rules
-    measured on shops' files, the one that lost least (D103)."""
-    sizes = study_sizes()
-    return min(sizes, key=lambda d: abs(math.log(sizes[d][1] / per_user)))
 
 
 def free_bytes(device: torch.device) -> int | None:
@@ -219,16 +215,16 @@ def say_time(cfgs: list[RunConfig], splits: SplitSet, runs_dir: Path, device, lo
 
 
 def prepare(
-    path: Path, flags: dict, out: Path, since: str | None, log
+    path: Path, flags: dict, out: Path, since: str | None, core: int, log
 ) -> tuple[SplitSet, list[str]]:
-    """Read the file, say what was dropped and why, and build the study's split of it. Also
-    returns what the result repeats: that rows span several lines, and equal times."""
+    """Read the file, say what was dropped and why, and split it by orders. Also returns what
+    the result repeats: that rows span several lines."""
     after = parse_time(since) if since else None
     if since and after is None:
         raise Stop(f"--since {since!r} is no time; write 2024-01-31")
     more = {"since": after[0]} if after else {}
     df, info = read_own(path, flags, out / "bad-rows.csv", check=check_reading, **more)
-    events = build_log(df)
+    events = build_log(by_event(df))
     first, last = df["ts"].min(), df["ts"].max()
     del df
     stored = log_path(out / "data", OWN)
@@ -248,12 +244,17 @@ def prepare(
         events.save(part)
         part.replace(stored)  # whole or not there, wherever the command is stopped
     load_splits.cache_clear()
-    splits, _ = load_splits(out / "data", OWN, "loo")
+    splits, _ = load_splits(out / "data", OWN, KIND[core])
+    if not len(splits.validation):
+        raise Stop(
+            "no user has three orders with items new to them, and the comparison asks for the "
+            "last two; rows of one user and time are one order"
+        )
     named = ", ".join(f"{role} from {name!r}" for role, name in info["columns"].items())
     units = " and ".join(f"{n:,} in {unit}" for unit, n in info["notations"].items())
     dates = " to ".join(str(np.datetime64(int(t), "ms").astype("datetime64[D]"))
                         for t in (first, last))  # fmt: skip
-    rows, repeats, core, left = preparation_lines(info, events, splits.meta)
+    rows, repeats, dropped, left = preparation_lines(info, events, splits.meta, f"{core}-core")
     said, notes = [f"{named}; times: {units}, {dates}", rows], []
     records, lines = info["long"]
     if records:
@@ -273,25 +274,25 @@ def prepare(
             "  a repeat is a customer coming back to an item. The study recommends only items new "
             "to the customer, so this comparison says nothing about repeat purchases"
         )
-    notes += equal_times(events.user[kept], events.ts[kept])
-    said += [core, f"{left}; the scores speak for these users only", *notes]
+    said += [dropped, left, *notes, question(splits)]
     for line in said:
         log(f"[compare] {line}")
     return splits, notes
 
 
-def equal_times(user: np.ndarray, ts: np.ndarray) -> list[str]:
-    """How many users' last two rows have one time, if any: the order of the file then decides
-    which is the last (METHODS 2.3). The rows are sorted by user and time."""
-    end = np.flatnonzero(np.diff(user, append=-1))  # each user's last row
-    n = int((ts[end] == ts[end - 1]).sum())
-    if not n:
-        return []
-    return [
-        f"for {n:,} of {len(end):,} users ({n / len(end):.1%}) the last two items have the same "
-        "time, so the order of the rows in the file decides which of them is the test item, and "
-        "the same rows in another order give other scores"
-    ]
+def question(splits: SplitSet) -> str:
+    """What the scores measure, and for how many users."""
+    n, users, core = splits.meta["asked"], splits.meta["users"], OWN_SPLITS[splits.kind]
+    also = "" if core == K_CORE else (
+        f" Users and items asked about are those of the {K_CORE}-core, so the scores can be set "
+        f"beside those of --core {K_CORE}."
+    )  # fmt: skip
+    return (
+        f"The question is what a user's next order holds. {n:,} of {users:,} users have the three "
+        "orders it takes: the last is the test, the one before it validation, and the history is "
+        "all rows from before the order. Rows of one user and time are one order. The item asked "
+        "for is one of the order that the user had not bought before, the first by event id." + also
+    )
 
 
 def settings(splits: SplitSet, dataset: str | None) -> tuple[tuple[str, ...], list[str]]:
@@ -300,14 +301,11 @@ def settings(splits: SplitSet, dataset: str | None) -> tuple[tuple[str, ...], li
     if dataset == ALL:
         used, said = STUDIED, ["no other settings than these were tried on your file"]
     else:
-        per_user = splits.meta["interactions"] / splits.meta["users"]
-        used = (dataset or nearest(per_user),)
-        theirs = sizes[used[0]][1]
-        rule = f"the nearest in interactions per user, {theirs:.1f} to your {per_user:.1f}"
+        used = (dataset or DEFAULT,)
+        rule = "as --settings asks" if dataset else "which every file gets without --settings"
         said = [
-            f"the settings are those the study tuned on {DATASET_NAMES[used[0]]}, "
-            f"{'as --settings asks' if dataset else rule}. That they suit your file is a guess: "
-            "nothing was tuned on it",
+            f"the settings are those the study tuned on {DATASET_NAMES[used[0]]}, {rule}. That "
+            "they suit your file is a guess: nothing was tuned on it",
             "every loss had the settings of this one dataset. On some of the four shops' files "
             "this was measured on, another choice turned the order of full cross-entropy and "
             f"sampled softmax round. `--settings {ALL}` gives each loss its own best of the "
@@ -330,11 +328,12 @@ def configs(
     it, on the file, with the dataset as its tag. A floor baseline has no settings and runs
     once. Inputs are as long as the study's, or as the longest history when that is shorter,
     which cuts padding only."""
-    longest = int(splits.validation.inputs.lengths().max()) + 1  # before the test item
+    longest = splits.meta["longest_input"]
     source = {d: study_runs(d) for d in datasets}
     out = []
     for dataset, seed, arm in product(datasets, seeds, arms):
-        cfg = replace(source[dataset][arm], batch=BATCH, dataset=OWN, seed=seed)
+        cfg = replace(source[dataset][arm], batch=BATCH, dataset=OWN, split=splits.kind,
+                      seed=seed)  # fmt: skip
         if arm in FLOOR_ARMS:
             if (dataset, seed) == (datasets[0], seeds[0]):
                 out.append(replace(cfg, max_len=SPECS[OWN].max_len))
@@ -360,11 +359,11 @@ def as_begun(cfg: RunConfig, runs_dir: Path) -> RunConfig:
 
 def plan_text(cfgs: list[RunConfig]) -> str:
     """The runs as a plan that `seqrec run` reads."""
-    fields = ("arm", "seed", "tag", "max_epochs", "patience", "start_limit", "guard_hours",
+    fields = ("arm", "split", "seed", "tag", "max_epochs", "patience", "start_limit", "guard_hours",
               "max_len")  # fmt: skip
     lines = [
         "# Written by `seqrec compare`. The tag is the studied dataset whose settings a run has.",
-        f'batch = "{BATCH}"\n\n[defaults]\ndataset = "{OWN}"\nsplit = "loo"\nphase = "final"',
+        f'batch = "{BATCH}"\n\n[defaults]\ndataset = "{OWN}"\nphase = "final"',
     ]
     for cfg in cfgs:
         params = ", ".join(f"{k} = {_value(v)}" for k, v in cfg.params.items())
@@ -541,6 +540,7 @@ def compare(
     max_epochs: int | None = None,
     ce_chunk: int | None = None,
     validation_only: bool = False,
+    core: int = K_CORE,
     log=print,
 ) -> int:
     """The command; returns its exit status. Run again with the same flags it goes on where it
@@ -554,7 +554,7 @@ def compare(
     except RuntimeError as err:
         raise Stop(f"{err}; a ZIP download has no commit: clone it with git") from err
     try:
-        splits, notes = prepare(path, flags, out, since, log)
+        splits, notes = prepare(path, flags, out, since, core, log)
     except BadFile as err:
         raise Stop(str(err)) from err
     arms, seeds = tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds))
@@ -594,6 +594,7 @@ def compare(
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
         raise Stop("a test read failed or was refused, as the lines above say")
     lines = result(cfgs, runs_dir, not validation_only, splits) + tried
+    lines[1:1] = ["", question(splits)]
     lines += [f"{line[0].upper()}{line[1:]}." for line in notes + said]
     text = "\n".join(lines) + "\n"
     (out / "result.md").write_text(text, encoding="utf-8")
