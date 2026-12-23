@@ -234,6 +234,25 @@ def test_a_parquet_file_gives_the_rows_of_the_same_csv(tmp_path):
         read_own(tmp_path / "shop.parquet", {}, tmp_path / "bad.csv")
 
 
+def test_the_line_that_takes_returns_out_of_a_parquet_file_runs(tmp_path, monkeypatch):
+    """As it is printed. The other rows stay with their ids, though one has no user, which makes
+    pandas read whole numbers as 7.0, and one has no quantity."""
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    monkeypatch.chdir(tmp_path)
+    rows = {"user_id": [7, None, 8, 9, 7], "item": list("abcde"), "time": [DAY] * 5}
+    rows |= {"Quantity": [2, 1, -3, None, -1]}
+    pq.write_table(pa.table(rows), "shop.parquet")
+    _, info = read_own(Path("shop.parquet"), {}, tmp_path / "bad.csv")
+    (said,) = own.returns(Path("shop.parquet"), info)
+    assert said.startswith("WARNING: 2 rows have a Quantity below 0.")
+    exec(said.split("for example with pandas: ")[1], {"pd": pd})
+    df, info = read_own(Path("kept.parquet"), {}, tmp_path / "bad.csv")
+    assert list(zip(df["user"], df["item"], strict=True)) == [("7", "a"), ("9", "d")]
+    assert info["rows_read"] == 3 and not own.returns(Path("kept.parquet"), info)
+
+
 # The command
 
 

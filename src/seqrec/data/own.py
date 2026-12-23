@@ -265,11 +265,20 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
 
 
 def returns(path: Path, info: dict) -> list[str]:
-    """A warning for each column of quantities that holds numbers below 0."""
+    """A warning for each column of quantities that holds numbers below 0, with a line of pandas
+    that keeps the ids as they are written."""
+    lines = (
+        "d = pd.read_csv({!r}, dtype=str); d[~d[{!r}].str.startswith('-', na=False)]"
+        ".to_csv('kept.csv', index=False)"
+    )
+    if path.suffix == ".parquet":
+        lines = (
+            "d = pd.read_parquet({!r}, dtype_backend='pyarrow'); d[~(d[{!r}] < 0).fillna(False)]"
+            ".to_parquet('kept.parquet', index=False)"
+        )
     return [
         f"WARNING: {n:,} rows have a {name} below 0. A return counts as a purchase here, so take "
-        f"them out first, for example with pandas: d = pd.read_csv({str(path)!r}, dtype=str); "
-        f"d[~d[{name!r}].str.startswith('-', na=False)].to_csv('kept.csv', index=False)"
+        f"them out first, for example with pandas: {lines.format(str(path), name)}"
         for name, n in info["returned"].items()
     ]
 
