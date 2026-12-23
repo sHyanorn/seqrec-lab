@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     comp.add_argument("--seeds", nargs="+", type=_positive, default=[1], help="default: 1")
     comp.add_argument(
         "--settings", choices=STUDIED,
-        help="whose tuned settings to use; default: the dataset nearest in number of items",
+        help="whose tuned settings to use; default: the dataset nearest in interactions per user",
     )  # fmt: skip
     comp.add_argument("--since", metavar="DATE", help="leave out rows from before this day")
     comp.add_argument("--max-epochs", type=_positive, help="default: the study's 300 or 600")
@@ -292,6 +292,7 @@ def main(argv=None) -> int:
     rq4_an.add_argument("--runs-dir", type=Path, default=Path(FIRST_VOLUME_EXPORTS))
     rq4_an.add_argument("--out-dir", type=Path, default=Path("results/rq4"))
 
+    argv = sys.argv[1:] if argv is None else argv
     args = parser.parse_args(argv)
     if args.command == "rq3":
         return _rq3(args)
@@ -305,7 +306,7 @@ def main(argv=None) -> int:
         prepare(args.datasets, args.data_dir, args.results_dir)
         return 0
     if args.command == "compare":
-        return _compare(args)
+        return _compare(args, argv)
     if args.command in ("run", "test", "tune"):
         torch = _torch(args.command)
         if torch is None:
@@ -439,7 +440,7 @@ def _positive(text: str) -> int:
     return value
 
 
-def _compare(args) -> int:
+def _compare(args, argv: list[str]) -> int:
     torch = _torch("compare")
     if torch is None:
         return 1
@@ -452,7 +453,7 @@ def _compare(args) -> int:
     try:
         return compare(
             args.file, out, device, flags, args.arms, args.seeds, args.settings, args.since,
-            args.max_epochs, args.ce_chunk, args.validation_only,
+            args.max_epochs, args.ce_chunk, args.validation_only, argv,
         )  # fmt: skip
     except Stop as err:
         print(f"[compare] {err}", file=sys.stderr)

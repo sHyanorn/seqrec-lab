@@ -8,13 +8,13 @@ Which loss should you train a sequential recommender with, and does the answer h
 
 ## Start here
 
-Take the settings of the dataset whose catalogue is nearest to yours in size:
+Take the settings of the dataset nearest to yours in interactions per user:
 
 <!-- BEGIN generated:start-here -->
 | | MovieLens-1M | Steam | Video_Games |
 |---|---|---|---|
 | Users, items | 6,040, 3,416 | 281,210, 11,961 | 94,762, 25,612 |
-| Interactions | 999,611 | 3,484,694 | 814,586 |
+| Interactions per user | 165.5 | 12.4 | 8.6 |
 | Repeats removed from the file | 0.0% | 11.6% | 0.0% |
 | Full cross-entropy | lr 0.00027, dim 256, 3 blocks, 1 head, dropout 0.33, weight decay 0.0001 | lr 0.00019, dim 256, 3 blocks, 1 head, dropout 0.27 | lr 0.00015, dim 256, 2 blocks, 1 head, dropout 0.53 |
 | Time, GPU memory | 1.9 to 2.7 min, 1.3 GiB | 15.3 to 16.5 min, 0.5 GiB | 3.2 to 3.7 min, 0.5 GiB |
@@ -38,7 +38,7 @@ It trains SASRec with full cross-entropy, sampled softmax and BCE beside MostPop
 - **Rows.** Times are seconds or milliseconds since 1970, or ISO 8601. A row that cannot be used is counted and listed with its line. Parquet needs `uv run --with pyarrow seqrec compare orders.parquet`.
 - **Measure.** Each user's last item is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Users and items stay only while each has five interactions, the 5-core. Repeated purchases are removed, so the result says nothing about customers who buy an item again.
 - **Equal times.** With days only, or orders of several lines, the order of the file decides which item is a user's last. The command says how often.
-- **Settings** are the table's for the nearest catalogue, a guess: nothing is tuned on your file. `--settings` takes another dataset's; try them with `--validation-only`, so that test data are read once, at the end.
+- **Settings** are the table's for the dataset nearest in interactions per user, a guess: nothing is tuned on your file. Of three rules this one lost least on samples of four Amazon categories, yet it fell well short on one of them ([D103](docs/DECISIONS.md)). To choose your own, start with `--validation-only` and run the two lines the command ends with, so that test data are read once.
 - **Seeds.** One seed compares the trained models. Whether the loss makes the difference takes five: `--seeds 1 2 3 4 5`.
 - **Time.** A run ends when its validation score has not risen for 30 or 60 epochs, its patience, or at a limit, which `--max-epochs` lowers. After a stop, the same command goes on. Without a GPU, expect hours.
 

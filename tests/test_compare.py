@@ -4,6 +4,7 @@ import csv
 import gzip
 import json
 import math
+import shlex
 import time
 from collections import Counter
 from dataclasses import replace
@@ -423,8 +424,29 @@ def test_inputs_hold_the_longest_history_before_the_test_item(shop):
     assert run.max_len == max(map(len, _histories(shop).values())) - 1
 
 
-def test_floor_arms_alone_are_given_without_settings_or_seeds(shop):
+def test_the_command_ends_with_the_lines_that_try_the_other_settings(shop, capsys):
+    flags = ("--arms", "sasrec-bce", "--seeds", "2", "--validation-only", "--dir", "own/my shop")
+    assert _compare(*flags) == 0
+    chosen = Path("own/my shop/plan.toml").read_text().split("\n")[0].rsplit(" ", 1)[1].strip(".")
+    lines = [shlex.split(x) for x in capsys.readouterr().out.splitlines() if x.startswith("uv run")]
+    others = {"ml-1m", "steam", "video-games"} - {chosen}
+    assert len(lines) == 2 and all(x[:3] == ["uv", "run", "seqrec"] for x in lines)
+    for line in lines:
+        assert cli_main(line[3:]) == 0 and line.count("--validation-only") == 1
+        assert "uv run" not in capsys.readouterr().out  # whoever names settings knows the flag
+    for dataset in others:
+        (run,) = load_plan(Path(f"own/my shop-{dataset}/plan.toml")).runs
+        assert (run.arm, run.seed, run.max_epochs) == ("sasrec-bce", 2, 2)
+        assert run.params == compare.study_runs(dataset)["sasrec-bce"].params
+        assert not list(Path(f"own/my shop-{dataset}").rglob("test*"))
+    file = "orders.parquet"
+    line = compare.other_settings(["compare", file], Path(file), Path("own/orders"), "steam")
+    assert line.startswith("uv run --with pyarrow seqrec compare orders.parquet --settings ")
+
+
+def test_floor_arms_alone_are_given_without_settings_or_seeds(shop, capsys):
     assert _compare("--arms", "mostpop", "transition") == 0
+    assert "--settings" not in capsys.readouterr().out
     below = Path("own/secret-shop/result.md").read_text().rsplit("|", 1)[1]
     assert "test users anew" in below
     assert not any(word in below for word in ("seed", "loss", "settings", "epoch"))
@@ -449,7 +471,7 @@ def test_a_run_that_diverges_is_named_and_left_out(shop, monkeypatch):
     text = Path("own/secret-shop/result.md").read_text()
     assert "sasrec-bce-own-loo-s1 diverged and is left out." in text
     assert "| SASRec-BCE" not in text and "| SASRec-SS | 1 |" in text
-    assert "The settings are those the study tuned on MovieLens-1M" in text
+    assert "The settings are those the study tuned on Steam, the nearest in inter" in text
 
 
 @pytest.mark.parametrize("flag", ["--seeds", "--max-epochs", "--ce-chunk"])
@@ -504,7 +526,7 @@ def test_the_studys_directory_and_changed_flags_or_rows_are_refused(shop, capsys
     assert "outside results/" in capsys.readouterr().err
     assert not (REPO / "results" / "shop").exists()
     assert _compare(*arms) == 0
-    assert _compare(*arms, "--settings", "steam") == 1
+    assert _compare(*arms, "--settings", "ml-1m") == 1
     assert "with other settings" in capsys.readouterr().err
     _shop(Path("secret-shop.csv"), seed=1)
     assert _compare(*arms) == 1
@@ -521,7 +543,6 @@ def test_a_file_with_nothing_left_after_the_5_core_is_refused(tmp_path, monkeypa
 def test_memory_is_checked_before_training_and_names_the_flag_that_helps(shop, monkeypatch, capsys):
     free = {"bytes": 60 * 2**20}
     monkeypatch.setattr(compare, "free_bytes", lambda device: free["bytes"])
-    monkeypatch.setattr(compare, "study_items", lambda: {"video-games": 25_612})
     real = compare.needed_bytes
 
     def wide(cfg, found):  # as if the catalogue held a million items
@@ -597,16 +618,19 @@ def test_the_readme_starts_from_the_settings_the_command_uses():
 
 
 @pytest.mark.parametrize(
-    "items, dataset, far",
-    [(300, "ml-1m", True), (3187, "ml-1m", False), (6000, "ml-1m", False), (7000, "steam", False),
-     (17_000, "steam", False), (18_000, "video-games", False), (60_000, "video-games", True)],
+    "items, per_user, dataset, far",
+    [(3097, 8.1, "video-games", False), (3097, 10.9, "steam", False), (25_000, 40, "steam", False),
+     (25_000, 60, "ml-1m", False), (300, 8.1, "video-games", True), (60_000, 12, "steam", True)],
 )  # fmt: skip
-def test_the_nearest_catalogue_is_chosen_and_a_far_one_is_said(items, dataset, far):
+def test_the_nearest_in_interactions_per_user_is_chosen_and_a_far_catalogue_is_said(
+    items, per_user, dataset, far
+):
     class Split:
         n_items = items
+        meta = {"users": 1000, "interactions": 1000 * per_user}
 
     chosen, said = compare.settings(Split, None)
-    assert chosen == dataset and "is a guess" in said[0]
+    assert chosen == dataset and "is a guess" in said[0] and f"to your {per_user:.1f}." in said[0]
     assert (len(said) == 2 and "far outside the study's 3,416 to 25,612" in said[1]) is far
     assert compare.settings(Split, "steam")[0] == "steam"
 
