@@ -1611,5 +1611,5 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 ## D115 A warning for quantities below 0
 
 - Date: 2026-12-23. Status: accepted. It amends D111, which left returns to the README.
-- `compare`, `export-model` and `lists` look for columns with `quantity` or `qty` in their names. If one holds numbers below 0 they say in how many rows, and give a line of pandas that leaves these rows out. The result of `compare` repeats it. Nothing is taken out by the command: a shop may write other things there, and a comparison should rest on the file as given.
+- `compare`, `export-model` and `lists` look for columns with `quantity` or `qty` in their names. If one holds numbers below 0 they say in how many rows, and give a line of pandas that leaves these rows out, for a CSV file and for a Parquet one, with every id written as before. The result of `compare` repeats it. Nothing is taken out by the command: a shop may write other things there, and a comparison should rest on the file as given.
 - Other marks of a return, such as an invoice number that begins with C, are not looked for.
