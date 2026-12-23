@@ -10,7 +10,7 @@ users and seeds of D056 for the intervals. Everything is written to one director
     bad-rows.csv                 every row that could not be used, with its line and the reason
     plan.toml, runs/compare/     the runs, as `seqrec run` keeps them
     tuning.toml                  with --settings all, the runs that choose each loss's settings
-    result.md                    what the command prints at its end
+    result.md                    what the command prints at its end, and what it read
 """
 
 from __future__ import annotations
@@ -44,8 +44,15 @@ from seqrec.runner.config import FLOOR_ARMS, RunConfig, load_plan
 from seqrec.runner.final_plan import _value
 from seqrec.runner.run import REPO_ROOT, config_conflicts, duration, git_commit, run_dir_of
 
-ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", "mostpop")
-REFERENCE = "sasrec-ce"  # the arm the others are compared with, when it is among them
+UNTRAINED = (*FLOOR_ARMS, "bm25")  # they count, once for all seeds, and have no settings
+ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", *UNTRAINED)
+REFERENCE = "sasrec-ce"  # the arm the others are compared with where none of UNTRAINED is there
+# What each of UNTRAINED counts, for the reader who should use it (D111).
+COUNTS = {
+    "mostpop": "the best sellers",
+    "transition": "what customers bought right after an item",
+    "bm25": "which items the same customers bought",
+}
 BATCH = "compare"
 KIND = {core: kind for kind, core in OWN_SPLITS.items()}
 DEFAULT = "video-games"  # whose settings a file gets without --settings (D106)
@@ -194,7 +201,7 @@ def say_time(cfgs: list[RunConfig], splits: SplitSet, runs_dir: Path, device, lo
     """Before the first run: how long an epoch of each arm takes here, and about how long all
     runs do. With several settings an arm's later seeds have those that its first seed keeps,
     so they count with the mean of its times."""
-    waiting = [c for c in cfgs if c.arm not in FLOOR_ARMS
+    waiting = [c for c in cfgs if c.arm not in UNTRAINED
                and not (run_dir_of(c, runs_dir) / "summary.json").exists()]  # fmt: skip
     if not waiting:
         return
@@ -217,8 +224,8 @@ def say_time(cfgs: list[RunConfig], splits: SplitSet, runs_dir: Path, device, lo
 def prepare(
     path: Path, flags: dict, out: Path, since: str | None, core: int, log
 ) -> tuple[SplitSet, list[str]]:
-    """Read the file, say what was dropped and why, and split it by orders. Also returns what
-    the result repeats: that rows span several lines."""
+    """Read the file, say what was dropped and why, and split it by orders. Also returns what it
+    said, which the result repeats."""
     after = parse_time(since) if since else None
     if since and after is None:
         raise Stop(f"--since {since!r} is no time; write 2024-01-31")
@@ -226,6 +233,7 @@ def prepare(
     df, info = read_own(path, flags, out / "bad-rows.csv", check=check_reading, **more)
     events = build_log(by_event(df))
     first, last = df["ts"].min(), df["ts"].max()
+    twice = [x for role in ("user", "item") if (x := written_twice(role, df[role].unique()))]
     del df
     stored = log_path(out / "data", OWN)
     if stored.exists() and Log.load(stored, keys=False).fingerprint() != events.fingerprint():
@@ -255,29 +263,42 @@ def prepare(
     dates = " to ".join(str(np.datetime64(int(t), "ms").astype("datetime64[D]"))
                         for t in (first, last))  # fmt: skip
     rows, repeats, dropped, left = preparation_lines(info, events, splits.meta, f"{core}-core")
-    said, notes = [f"{named}; times: {units}, {dates}", rows], []
-    records, lines = info["long"]
-    if records:
-        notes = [
-            f"rows that span several lines: {records:,}, with {lines:,} lines in all. If your "
-            "file has one row per line, a stray quote joined them: export the user, item and time "
-            "columns only"
-        ]
+    said = [f"{named}; times: {units}, {dates}", rows]
+    records, long = info["long"]
     for reason, lines in info["lines"].items():
         n = info["skipped"][reason]
-        said.append(f"  {reason}: line {', '.join(lines)}{', ...' if n > len(lines) else ''}")
+        said.append(f"{reason}: line {', '.join(lines)}{', ...' if n > len(lines) else ''}")
     if info["lines"]:
-        said.append(f"  every such row is in {out / 'bad-rows.csv'}")
+        said.append(f"every such row is in {out / 'bad-rows.csv'}")
     said.append(repeats)
     if info["rows_read"] - info["rows_skipped"] > len(events):
         said.append(
-            "  a repeat is a customer coming back to an item. The study recommends only items new "
+            "a repeat is a customer coming back to an item. The study recommends only items new "
             "to the customer, so this comparison says nothing about repeat purchases"
         )
-    said += [dropped, left, *notes, question(splits)]
-    for line in said:
+    said += [dropped, left, *twice]
+    if records:
+        said.append(
+            f"rows that span several lines: {records:,}, with {long:,} lines in all. If your "
+            "file has one row per line, a stray quote joined them: export the user, item and time "
+            "columns only"
+        )
+    for line in [*said, question(splits)]:
         log(f"[compare] {line}")
-    return splits, notes
+    return splits, said
+
+
+def written_twice(role: str, ids: np.ndarray) -> str:
+    """A warning when ids differ only by a `.0`, as programs write whole numbers in a column
+    with gaps: each such pair counts as two."""
+    pairs = sorted(set(ids) & {f"{i}.0" for i in ids})
+    if not pairs:
+        return ""
+    return (
+        f"WARNING: {len(pairs):,} {role} ids are there twice, with and without .0 at the end, as "
+        f"{pairs[0][:-2]} and {pairs[0]}, and each counts as two {role}s. Write them in one way "
+        "and run again with another --dir"
+    )
 
 
 def question(splits: SplitSet) -> str:
@@ -325,18 +346,19 @@ def configs(
     splits: SplitSet, datasets, arms, seeds, max_epochs: int | None, ce_chunk: int | None
 ) -> list[RunConfig]:
     """For each of the datasets one run per arm and seed: the study's final run of that arm on
-    it, on the file, with the dataset as its tag. A floor baseline has no settings and runs
-    once. Inputs are as long as the study's, or as the longest history when that is shorter,
-    which cuts padding only."""
+    it, on the file, with the dataset as its tag. An arm that needs no training has no settings
+    and runs once, and BM25 reads whole histories. The inputs of the others are as long as the
+    study's, or as the longest history when that is shorter, which cuts padding only."""
     longest = splits.meta["longest_input"]
     source = {d: study_runs(d) for d in datasets}
     out = []
     for dataset, seed, arm in product(datasets, seeds, arms):
-        cfg = replace(source[dataset][arm], batch=BATCH, dataset=OWN, split=splits.kind,
-                      seed=seed)  # fmt: skip
-        if arm in FLOOR_ARMS:
+        cfg = replace(source[dataset]["mostpop" if arm in UNTRAINED else arm], arm=arm,
+                      batch=BATCH, dataset=OWN, split=splits.kind, seed=seed)  # fmt: skip
+        if arm in UNTRAINED:
             if (dataset, seed) == (datasets[0], seeds[0]):
-                out.append(replace(cfg, max_len=SPECS[OWN].max_len))
+                whole = longest if arm == "bm25" else SPECS[OWN].max_len
+                out.append(replace(cfg, max_len=whole))
             continue
         more = {"ce_chunk": ce_chunk} if ce_chunk and arm == "sasrec-ce" else {}
         limits = {"start_limit": START_LIMIT} if arm in ARMS else {}
@@ -429,7 +451,8 @@ def scores(
 
 
 def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
-    """What the runs show: a first line with the answer, the table, and what it rests on."""
+    """What the runs show: first whether a trained arm beats the best of those that need no
+    training, with its seeds, then which loss is ahead, what the intervals cover and the table."""
     summaries, tests, score, lost = scores(cfgs, runs_dir, tested)
     ranks = {}
     for cfg in cfgs if tested else []:
@@ -437,74 +460,118 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
             with np.load(run_dir_of(cfg, runs_dir) / "test_ranks.npz") as kept:  # D056
                 ranks.setdefault(cfg.arm, []).append(ndcg(kept["test"]))
     validation = {a: mean([s["validation"] for s in x], "ndcg@10") for a, x in summaries.items()}
-    ranked = list(score)
-    reference = REFERENCE if REFERENCE in score else ranked[0]
-    best, compared = ranked[0], [a for a in summaries if a != reference]
+    trained = [a for a in score if a not in UNTRAINED]
+    counted = [a for a in score if a in UNTRAINED]
+    reference = next(iter(counted or [a for a in trained if a == REFERENCE] or trained))
     used = {c.arm: DATASET_NAMES.get(c.tag, "") for c in cfgs}
-    seeds = [len(x) for a, x in summaries.items() if a not in FLOOR_ARMS]
+    seeds = [len(summaries[a]) for a in trained]
+    pairs = [(a, reference) for a in summaries if a != reference] + [tuple(trained[:2])]
+    pairs = [x for x in dict.fromkeys(pairs) if len(x) == 2] if tested else []
     found = {}
-    if tested and compared:
+    if pairs:
         with np.errstate(divide="ignore", invalid="ignore"):
-            rows = intervals({a: np.stack(x) for a, x in ranks.items()},
-                             [(a, reference) for a in compared])  # fmt: skip
-        found = {a: dict(zip(("estimate", "low", "high"), x, strict=True))
-                 for a, x in zip(compared, rows, strict=True)}  # fmt: skip
-
-    def difference(a: str) -> str:
-        if a == reference:
-            return "reference"
-        if a not in found:
-            return ""
-        return interval(found[a]) if whole(a) else "no interval: too few hits"
-
-    def whole(a: str) -> bool:
-        return all(math.isfinite(v) for v in found[a].values())
+            rows = intervals({a: np.stack(x) for a, x in ranks.items()}, pairs)
+        found = {x: dict(zip(("estimate", "low", "high"), row, strict=True))
+                 for x, row in zip(pairs, rows, strict=True)}  # fmt: skip
 
     def row(a: str) -> list[str]:
         runs = summaries[a]
         cells = [ARM_NAMES[a], used[a], str(len(runs)), f"{validation[a]:.4f}"]
         if tested:
-            cells += [f"{score[a]:.4f}", f"{mean(tests[a], 'hr@10'):.4f}", difference(a)]
-        epochs = "" if a in FLOOR_ARMS else (
+            against = "reference"
+            if a != reference:
+                d = found[a, reference]
+                against = interval(d) if whole(d) else "no interval: too few hits"
+            cells += [f"{score[a]:.4f}", f"{mean(tests[a], 'hr@10'):.4f}", against]
+        epochs = "" if a in UNTRAINED else (
             f"{span([s['best_epoch'] + 1 for s in runs], 'd')} of "
             f"{span([s['epochs'] for s in runs], 'd')}")  # fmt: skip
-        stops = "" if a in FLOOR_ARMS else ", ".join(dict.fromkeys(s["stop_reason"] for s in runs))
+        stops = "" if a in UNTRAINED else ", ".join(dict.fromkeys(s["stop_reason"] for s in runs))
         return [*cells, epochs, stops, f"{sum(s['wall_s'] for s in runs) / 60:.1f}"]
 
     users = len(splits.validation)
-    where = f"on the test items of {users:,} users" if tested else f"on validation, {users:,} users"
-    first = f"{ARM_NAMES[best]} scored highest on this file, {where}"
-    other = next(iter(ranked[1:]), None) if best == reference else reference
-    if tested and other:
-        rival = other if best == reference else best
-        name = ARM_NAMES[other] + (", the next arm," if best == reference else "")
-        if not whole(rival):
-            first += f". There are too few hits to separate it from {name.rstrip(',')}"
-        elif found[rival]["low"] > 0 or found[rival]["high"] < 0:
-            first += f". The 95% interval of its difference to {name} excludes 0"
-        else:
-            first += (f". The 95% interval of its difference to {name} includes 0, so this file "
-                      "does not separate the two")  # fmt: skip
+    if tested and trained and counted:
+        head = against_counts(trained[0], reference, found[trained[0], reference],
+                              len(summaries[trained[0]]), users)  # fmt: skip
+    else:
+        best = next(iter(score))
+        where = "on the test items of" if tested else "on validation, of"
+        with_ = f" with {count_seeds(len(summaries[best]))}" if best in trained else ""
+        head = [f"{ARM_NAMES[best]}{with_} scored highest on this file, {where} {users:,} users."]
+    if tested:
+        head.append(between_losses(trained, found))
     header = ["Arm", "Settings", "Seeds", "Validation NDCG@10"]
     if tested:
         header += ["Test NDCG@10", "Test HR@10", f"Against {ARM_NAMES[reference]} (95% interval)"]
     header += ["Best epoch", "Stopped by", "Minutes"]
-    lines = [first + ".", "", table(header, [row(a) for a in ranked]).rstrip("\n"), "", *lost]
+    below = [table(header, [row(a) for a in score]).rstrip("\n"), "", *lost]
     if not tested:
         chosen = "Each arm's best epoch was chosen on these same users, so no interval is given. "
-        lines.append(
+        head.append(
             (chosen if seeds else "")
             + "Without --validation-only the command reads test data, once per run."
         )
     elif found:
-        lines.append(seeds_line(seeds, users))
+        head.append(seeds_line(seeds, users))
     limited = [ARM_NAMES[a] for a, x in summaries.items() if any(s["truncated"] for s in x)]
     if limited:
-        lines.append(f"{listing(limited)} stopped at a limit, not by patience, which counts once "
+        below.append(f"{listing(limited)} stopped at a limit, not by patience, which counts once "
                      "a run beats MostPop by half. Where the best epoch is near the last one, more "
                      "epochs may raise the score: `--max-epochs` sets the limit, in another "
                      "`--dir`.")  # fmt: skip
-    return lines
+    return [x for line in head if line for x in (line, "")] + below
+
+
+def whole(difference: dict) -> bool:
+    return all(math.isfinite(v) for v in difference.values())
+
+
+def count_seeds(n: int) -> str:
+    return "one seed" if n == 1 else f"{n} seeds"
+
+
+def against_counts(best: str, counts: str, found: dict, seeds: int, users: int) -> list[str]:
+    """The shop's question: whether the best trained arm beats the best of those that need no
+    training. Where that is not shown, also what to use in its place."""
+    begin, asked = f"With {count_seeds(seeds)}, ", f"on the test items of {users:,} users"
+    name, rival = ARM_NAMES[best], f"{ARM_NAMES[counts]}, which needs no training"
+    if not whole(found):
+        first = (f"{begin}there are too few hits {asked} to say whether a trained model beats "
+                 f"{rival}.")  # fmt: skip
+        so = "Until more is known, use counts"
+    else:
+        estimate, low, high = (100 * math.expm1(found[k]) for k in ("estimate", "low", "high"))
+        by = f"{abs(estimate):.1f}% {'higher' if estimate >= 0 else 'lower'} in NDCG@10"
+        within = f"95% interval {low:+.1f}% to {high:+.1f}%"
+        if low > 0:
+            return [f"{begin}training beats counting on this file: {name} scores {by} than {rival} "
+                    f"({within}), {asked}."]  # fmt: skip
+        verdict, so = "no trained model is shown to beat", "Until one is, use counts"
+        if high < 0:
+            verdict, so = "no trained model beats", "So use counts"
+        first = f"{begin}{verdict} {rival}: {name}, the best of them, scores {by} ({within}), "
+        first += f"{asked}."
+    return [
+        first,
+        f"{so}: {COUNTS[counts]}. recserve counts for itself which items are bought close "
+        "together and which sell best, and needs neither this training nor a graphics card. In a "
+        "clone of https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` "
+        "prints the commands that build and serve it. Its lists were not scored here.",
+    ]
+
+
+def between_losses(trained: list[str], found: dict) -> str:
+    """Whether the file separates the best two of the trained arms."""
+    if len(trained) < 2:
+        return ""
+    best, other = (ARM_NAMES[a] for a in trained[:2])
+    difference = found[trained[0], trained[1]]
+    if not whole(difference):
+        return f"There are too few hits to separate {best} from {other}, the next trained model."
+    said = f"Of the trained models {best} scored highest. The 95% interval of its difference to "
+    if difference["low"] > 0 or difference["high"] < 0:
+        return f"{said}{other}, the next, excludes 0."
+    return f"{said}{other}, the next, includes 0, so this file does not separate the two."
 
 
 def seeds_line(seeds: list[int], users: int) -> str:
@@ -554,11 +621,11 @@ def compare(
     except RuntimeError as err:
         raise Stop(f"{err}; a ZIP download has no commit: clone it with git") from err
     try:
-        splits, notes = prepare(path, flags, out, since, core, log)
+        splits, facts = prepare(path, flags, out, since, core, log)
     except BadFile as err:
         raise Stop(str(err)) from err
     arms, seeds = tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds))
-    if all(a in FLOOR_ARMS for a in arms):  # which have no settings
+    if all(a in UNTRAINED for a in arms):  # which have no settings
         used, said = STUDIED[:1], []
     else:
         used, said = settings(splits, dataset)
@@ -594,8 +661,10 @@ def compare(
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
         raise Stop("a test read failed or was refused, as the lines above say")
     lines = result(cfgs, runs_dir, not validation_only, splits) + tried
-    lines[1:1] = ["", question(splits)]
-    lines += [f"{line[0].upper()}{line[1:]}." for line in notes + said]
+    at = next(n for n, line in enumerate(lines) if line.startswith("|"))
+    lines[at:at] = [question(splits), ""]
+    lines += [f"{line[0].upper()}{line[1:]}." for line in said]
+    lines += ["", "What was read:", "", *(f"- {line[0].upper()}{line[1:]}." for line in facts)]
     text = "\n".join(lines) + "\n"
     (out / "result.md").write_text(text, encoding="utf-8")
     log("\n" + text)

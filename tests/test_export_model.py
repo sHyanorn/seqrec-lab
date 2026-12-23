@@ -12,9 +12,11 @@ import numpy as np
 import pytest
 import torch
 from conftest import frame
+from test_package import without_torch
 
 from seqrec import models  # noqa: F401  registers the arms
 from seqrec.cli import main as cli_main
+from seqrec.data import own
 from seqrec.data.own import by_event, event_id
 from seqrec.data.store import load_splits
 from seqrec.models.sasrec import SASRec
@@ -136,6 +138,30 @@ def test_the_files_alone_give_the_lists_of_the_trained_network(shop, tmp_path):
     assert found["customers"] == len({u for u, _, _ in shop}) > found["lists"] > 50
 
 
+def test_the_lists_are_those_of_a_server_and_need_no_torch(shop, tmp_path):
+    """`seqrec lists` where torch is not installed, against `serve_alone.py`."""
+    path, _ = export()
+    rows = [("late", "sku-01", DAY), *shop]  # a customer whom the training did not know
+    write(tmp_path / "rows.csv", rows)
+    server = [sys.executable, "-I", SERVE, path, tmp_path / "lists.json", tmp_path / "rows.csv"]
+    assert subprocess.run(server).returncode == 0
+    out = tmp_path / "new" / "lists.csv"
+    args = ["lists", path.resolve(), tmp_path / "rows.csv", "--out", out]
+    ran = without_torch([str(a) for a in args])
+    assert ran.returncode == 0, ran.stderr
+    assert "customers bought nothing that has a vector" in ran.stdout
+    found = {}
+    with out.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            assert int(row["rank"]) == len(found.setdefault(row["user"], [])) + 1
+            found[row["user"]].append(row["item"])
+    wanted = json.loads((tmp_path / "lists.json").read_text(encoding="utf-8"))
+    assert found == {user: ten for user, (ten, _) in wanted.items()}
+    assert "late" in found and "stranger" not in found
+    ran = without_torch(["lists", str(tmp_path), str(tmp_path / "rows.csv")])
+    assert ran.returncode == 1 and "no directory that `seqrec export-model` wrote" in ran.stderr
+
+
 def ids_one_row_off(m):
     dump = em._dump
 
@@ -172,7 +198,7 @@ def latest_of_a_repeated_item(m):
 
 
 def equal_times_in_the_order_of_the_file(m):
-    m.setattr(em, "by_event", lambda df: df)
+    m.setattr(own, "by_event", lambda df: df)
 
 
 FAULTS = [ids_one_row_off, positions_one_off, latest_of_a_repeated_item]

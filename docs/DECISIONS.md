@@ -1538,3 +1538,27 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Rule: a way passes if its interval on the first file lies above 0 and its mean on the second file is at most 2% (the study's SESOI) below that of `row`. Of those that pass, the one with the highest mean on the first file becomes the way that the command and `export-model` train all SASRec losses. If none passes, `row` stays. The mean decides on the second file even where its noise is larger than 2%, and its interval is given.
 - BERT4Rec keeps its training, which hides rows anywhere in the history.
 - Reproduce: `python scripts/next_order.py FILE OUT --seeds 1 2 3 4 5` at the commit that adds this entry.
+
+## D111 `seqrec compare` says first whether training beats counting, and what it rests on
+
+- Date: 2026-12-23. Status: accepted. No registered rule, test, family, threshold or committed result changes. `FLOOR_ARMS` of the study stays as it is.
+- Problem: the default run showed the losses beside MostPop only, and its first sentence compared the losses with each other. In the trial of D110 a BM25 item-item model, fitted in seconds, scored 34% above SASRec-CE, and the command could not show it. The number of seeds stood below the table, and the rows that were skipped only on the screen.
+- Decision: a plain `compare` also runs `transition` and `bm25`. With `mostpop` these are the arms that need no training. Each runs once, whatever the number of seeds.
+- `bm25` is the BM25Recommender of implicit 0.7.3 with its defaults, K1 1.2, B 0.75 and 20 neighbours, written with SciPy, which the study has. An item is a document and its users are the terms. A list is the sum of the similarities to every item of the user's whole history. It sees the same training rows as the losses. It was not tuned, as the losses are not.
+- Ties: where several items share the 20th place, implicit keeps those that its loop met first, and this one those with the lower ids. Items with equal scores count against the model, as for every arm.
+- Checked against implicit on the two files of D110, on the training rows and the validation histories. All 3,328 and 7,384 items have the same 20 similarities. The neighbours differ for 112 and 1,814 items, only among those tied at the 20th place. That moves the target's rank for 12 of 1,623 and 85 of 3,286 users. No target enters or leaves the first ten or changes its place there.
+- First sentence: the number of seeds, whether the best trained arm beats the best arm without training, the difference in NDCG@10 and its 95% interval (D056), and the test users. If the interval does not lie above 0, the next paragraph names the counts to use and how to serve counts with recserve. recserve's build has a co-occurrence table, best sellers, vectors and a small ranker, and no BM25. `compare` did not score its lists, and says so.
+- Then come the two best losses against each other and what the seeds can carry, all above the table. The table's column of differences is against the best arm without training.
+- Limit: the best trained arm and the best without training are picked by the test scores that are then compared. The interval does not count that choice. With three arms on each side it favours neither.
+- What it rests on: `result.md` ends with what the screen says on the file: its columns, the first and last day, rows read, rows skipped by reason with their first lines, repeats, what the core drops and what is left.
+- Ids that differ only by `.0`, as 12347 and 12347.0, are counted and named in a warning, on the screen and in the result. They are not joined, since an id is the text it is (D103).
+- Returns, postage and manual entries: the README says to take them out first. The command reads no quantity, since a shop's file may mark a return in many ways. recserve's `make split` leaves out rows with a quantity below 0.
+
+## D112 `seqrec lists`: ten items for each customer without a server
+
+- Date: 2026-12-23. Status: accepted. It changes nothing of the study.
+- Problem: a shop without a server had to write its own code to get lists out of a trained model.
+- Decision: `seqrec lists EXPORT FILE...` reads the directory that `export-model` wrote and the shop's orders and writes `own/lists.csv`, with the user, the rank, the item and the score. It does what [EXPORT](EXPORT.md) asks of a server, with NumPy and ONNX Runtime, and runs where PyTorch is not installed. The code that reads the directory is the one with which `export-model` checks it.
+- A customer gets no item of their latest 500 events. One who bought nothing that has a vector is counted and left out, since the directory holds no best sellers.
+- Check: a test compares the lists, for every customer, with those of `tests/serve_alone.py`, which shares no code with the package.
+- Limit: these are lists of the trained model. Where counts score higher (D111), recserve's build is the better source.

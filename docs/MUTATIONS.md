@@ -349,3 +349,14 @@ Added with D106, in `tests/test_compare.py`:
 | The order of the file kept | `test_the_order_of_the_file_changes_nothing` | the same rows turned round |
 | Another split than leave-one-out where each row has its own time | `test_with_a_time_for_each_row_the_command_is_the_studys_leave_one_out` | the study's `loo`, arrays, weights and scores |
 | Questions that depend on `--core` | `test_both_cores_ask_the_same_questions` | users, targets, candidates and histories of both |
+
+Added with D110 to D112:
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| Rows of the target's own order in its history: each row taken for an order | `tests/test_next_order.py::test_each_target_lies_in_a_later_order_than_all_its_history`, `test_a_row_of_the_targets_own_order_in_the_history_is_refused` | the pairs listed from (item, time) rows a user at a time, and the batch's own check by times. Each finds it without the other |
+| BM25 without its length norm, or with the higher id of two tied neighbours | `tests/test_baselines.py::test_item_item_is_the_bm25_model_of_implicit` | the formula written out, and similarities from implicit |
+| BM25 reads the last 50 items only | `tests/test_compare.py::test_bm25_reads_whole_histories` | histories of up to 70 items |
+| The differences taken against full cross-entropy, a level result called a win, or one seed said for all | `tests/test_compare.py::test_the_first_line_says_whether_training_beats_counting`, `test_the_answer_comes_first_and_the_table_holds_the_runs_scores` | the first line and the table's header |
+| Ids that differ by `.0` not named | `tests/test_compare.py::test_the_result_says_what_was_read_and_what_was_not` | two such ids |
+| `lists` keeps the history's items, or equal times in the order of the file | `tests/test_export_model.py::test_the_lists_are_those_of_a_server_and_need_no_torch` | the lists of `serve_alone.py` |

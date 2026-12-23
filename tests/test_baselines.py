@@ -1,3 +1,6 @@
+import math
+from collections import Counter
+
 import numpy as np
 import pytest
 import torch
@@ -37,6 +40,45 @@ def test_transition_counts_pairs_and_breaks_ties_by_popularity():
     assert s[1].argmax().item() == 5 and s[2].argmax().item() == 3
 
 
+def test_item_item_is_the_bm25_model_of_implicit():
+    """Against its formula written out, and against similarities that implicit 0.7.3 gave for
+    these rows. Items 1 and 2 have the same users, so they tie in every score."""
+    rng = np.random.default_rng(1)
+    rows = [rng.choice(np.arange(3, 41), rng.integers(2, 12), replace=False).tolist()
+            for _ in range(60)]  # fmt: skip
+    for r in rows[::7]:
+        r += [1, 2]
+    model = baselines.ItemItem(cfg("bm25"), train_split(rows, 40), CPU)
+    n = 40
+    count = Counter(i for r in rows for i in r)
+    mean = sum(count.values()) / n
+
+    def weight(item, row):
+        norm = 1 - 0.75 + 0.75 * count[item] / mean
+        return 2.2 / (1.2 * norm + 1) * (math.log(n) - math.log(1 + len(row))) * (item in row)
+
+    table = np.array([[weight(i, set(r)) for r in rows] for i in range(1, n + 1)])
+    near = table @ table.T
+    for i in range(n):
+        nearest = sorted(range(n), key=lambda j: (-round(near[i, j], 9), j))[:20]
+        near[i, [j for j in range(n) if j not in nearest]] = 0
+    assert np.allclose(model.near.toarray()[1:, 1:], near, atol=1e-12)
+    implicit = {
+        (1, 1): 22.174017,
+        (1, 2): 22.174017,
+        (3, 3): 24.418747,
+        (5, 9): 5.865619,
+        (7, 12): 0,
+    }
+    assert all(np.isclose(model.near[i, j], v, atol=1e-6) for (i, j), v in implicit.items())
+    history = [5, 1, 9]
+    wanted = near[[i - 1 for i in history]].sum(0)
+    ranks = model.score(torch.tensor([[0, 0, *history]]))[0, 1:]
+    assert ranks.dtype == torch.float32 and ranks[0] == ranks[1]
+    order = np.sign(np.round(wanted[:, None] - wanted, 9))
+    assert np.array_equal(np.sign(ranks[:, None].numpy() - ranks.numpy()), order)
+
+
 def test_dense_rank_keeps_ties_and_order():
     key = torch.tensor([[5, 1, 5, 9, 1], [10**12, 3, 10**12 + 1, 0, 3]])
     ranks = baselines.dense_rank_rows(key)
@@ -46,7 +88,7 @@ def test_dense_rank_keeps_ties_and_order():
 def test_statistics_must_come_from_the_runs_training_split():
     train = train_split([[1, 2, 3], [2, 3]], 4)
     other = train_split([[1, 2, 3], [2, 4]], 4)
-    for arm in (baselines.MostPop, baselines.Transition):
+    for arm in (baselines.MostPop, baselines.Transition, baselines.ItemItem):
         model = arm(cfg("x"), train, CPU)
         model.train_epoch(train, 0)
         with pytest.raises(InvariantError, match="not computed from this training split"):

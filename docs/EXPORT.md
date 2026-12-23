@@ -41,6 +41,8 @@ uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/e
 4. **No vector.** A user vector of zeros means that no event was on an item with a vector. Another source answers then. A customer needs one such item and no place in the training data.
 5. **List.** The score is the product of the user vector and the item vector. The history's items are left out, and equal scores go to the lower id.
 
+`uv run seqrec lists own/Shop.train/export/<version> shop/Shop.*.csv.gz` does this for every customer of the files and writes the lists to `own/lists.csv`, for a shop without a server. It needs no PyTorch. A customer without a vector is not in the file.
+
 ## Who gives what
 
 | recserve reads | From |

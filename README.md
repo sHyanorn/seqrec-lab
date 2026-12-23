@@ -33,18 +33,19 @@ uv sync --locked --extra cu132      # Linux with an NVIDIA GPU; --extra cpu with
 uv run seqrec compare orders.csv    # a first look
 uv run seqrec compare orders.csv --settings all --seeds 1 2 3 4 5    # the comparison to act on
 uv run seqrec export-model orders.csv    # the loss that scored highest, for a server
+uv run seqrec lists own/orders/export/<version> orders.csv    # ten items per customer
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside MostPop, a popularity baseline. It ends with the arm that scored highest, whether the interval of its lead excludes 0, and a table.
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside three models that need no training: best sellers, what followed the last item, and BM25 between items. It says first whether training beats those, by how much and with how many seeds.
 
-- **Rows.** `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Bad rows are listed. Parquet needs `--with pyarrow` after `uv run`.
-- **Measure.** The question is what a user's next order holds: of the last order, or row where each has its own time, one item new to the user is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Repeated purchases are removed, so the result says nothing about them.
+- **Rows.** Take out returns, postage and manual entries first: each row counts as a purchase. `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Parquet needs `--with pyarrow` after `uv run`.
+- **Measure.** The question is what a user's next order holds: of the last order, or row where each has its own time, one item new to the user is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place. Repeated purchases are removed, so the result says nothing about them.
 - **Users and items.** They stay only while each has five of the other, the 5-core. `--core 2` trains on more, and asks the same questions ([D106](docs/DECISIONS.md)).
-- **Settings and seeds.** The first look takes Video_Games' settings, a guess that can turn the order of two losses round. `--settings all` tries all three on validation. One seed compares trained models, five compare the losses.
-- **Time.** An estimate is printed first, and after a stop the same command goes on. A run ends 30 or 60 epochs after its best validation score, or at `--max-epochs`. With 100,000 users and 40,000 items a loss takes 7 to 19 hours on four CPU threads and minutes on a GPU, as above.
-- **Serving.** `export-model` trains on every row and writes item vectors and an ONNX user encoder that [recserve](https://github.com/sHyanorn/recserve) loads ([EXPORT](docs/EXPORT.md)). Give both commands the train file of its `make split`: its ranker learns from later rows. In UCI Online Retail II 0.5% of the next three weeks' rows are of items that file never had.
+- **Settings and seeds.** The first look takes Video_Games' settings, a guess that can turn two losses round. `--settings all` tries all three on validation. One seed compares trained models, five compare the losses.
+- **Time.** An estimate is printed first, and after a stop the same command goes on. A run ends 30 or 60 epochs after its best validation score, or at `--max-epochs`. With 100,000 users and 40,000 items a loss takes 7 to 19 hours on four CPU threads and minutes on a GPU.
+- **Serving.** `export-model` trains on every row and writes a model that [recserve](https://github.com/sHyanorn/recserve) loads ([EXPORT](docs/EXPORT.md)). Give both commands the train file of its `make split`: its ranker learns from later rows.
 
-All files go to `own/orders/`, which git ignores.
+All files go to `own/`, which git ignores.
 
 ## Results
 

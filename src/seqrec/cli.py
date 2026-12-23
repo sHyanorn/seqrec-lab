@@ -1,5 +1,5 @@
-"""Command line: `seqrec compare FILE` and `seqrec export-model FILE...` for one's own data, and
-for the study's
+"""Command line: `seqrec compare FILE`, `seqrec export-model FILE...` and
+`seqrec lists EXPORT FILE...` for one's own data, and for the study's
 `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
 `seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec figures --out DIR`, `seqrec export`,
@@ -34,9 +34,10 @@ def main(argv=None) -> int:
     for role in ("user", "item", "time"):
         comp.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
     comp.add_argument(
-        "--arms", nargs="+", choices=[A2, A3, A1, A4, A5, "mostpop", "transition"],
-        default=[A2, A3, A1, "mostpop"],
-        help="default: full cross-entropy, sampled softmax, BCE with one negative, popularity",
+        "--arms", nargs="+", choices=[A2, A3, A1, A4, A5, "mostpop", "transition", "bm25"],
+        default=[A2, A3, A1, "mostpop", "transition", "bm25"],
+        help="default: full cross-entropy, sampled softmax, BCE with one negative, and three that "
+        "need no training: popularity, what followed the last item, and BM25 between items",
     )  # fmt: skip
     comp.add_argument("--seeds", nargs="+", type=_positive, default=[1], help="default: 1")
     comp.add_argument(
@@ -81,6 +82,17 @@ def main(argv=None) -> int:
     model.add_argument("--arm", choices=[A2, A3, A1, A4], help="default: the one ranked first")
     model.add_argument("--seed", type=int, help="default: the comparison's first")
     model.add_argument("--device", default=None)
+
+    lists = sub.add_parser(
+        "lists", help="ten items for each customer as a CSV, from what export-model wrote"
+    )
+    lists.add_argument("export", type=Path, help="the directory that export-model named at its end")
+    lists.add_argument("file", type=Path, nargs="+", help="your orders up to now")
+    for role in ("user", "item", "time"):
+        lists.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
+    lists.add_argument(
+        "--out", type=Path, default=Path("own/lists.csv"), help="default: own/lists.csv"
+    )
 
     data = sub.add_parser("data", help="download and preprocess datasets")
     data_sub = data.add_subparsers(dest="action", required=True)
@@ -335,6 +347,16 @@ def main(argv=None) -> int:
         return 0
     if args.command in ("compare", "export-model"):
         return _own(args)
+    if args.command == "lists":
+        from seqrec.data.own import BadFile
+        from seqrec.runner.lists import write_lists
+
+        try:
+            write_lists(args.export, args.file, args.out, _columns(args))
+        except BadFile as err:
+            print(f"[lists] {err}", file=sys.stderr)
+            return 1
+        return 0
     if args.command in ("run", "test", "tune"):
         torch = _torch(args.command)
         if torch is None:
@@ -468,19 +490,24 @@ def _positive(text: str) -> int:
     return value
 
 
+def _columns(args) -> dict[str, str | None]:
+    return {role: getattr(args, role) for role in ("user", "item", "time")}
+
+
 def _own(args) -> int:
     """`compare` and `export-model`, which read one's own files."""
     torch = _torch(args.command)
     if torch is None:
         return 1
     from seqrec import models  # noqa: F401  registers the arms
+    from seqrec.data.own import BadFile
     from seqrec.runner.compare import Stop, compare
     from seqrec.runner.export_model import export_model
 
     device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
     first = args.file if args.command == "compare" else args.file[0]
     out = args.dir or Path("own") / Path(first.name.removesuffix(".gz")).stem
-    flags = {role: getattr(args, role) for role in ("user", "item", "time")}
+    flags = _columns(args)
     try:
         if args.command == "export-model":
             export_model(args.file, out, device, flags, args.arm, args.seed, args.since)
@@ -489,7 +516,7 @@ def _own(args) -> int:
             args.file, out, device, flags, args.arms, args.seeds, args.settings, args.since,
             args.max_epochs, args.ce_chunk, args.validation_only, args.core,
         )  # fmt: skip
-    except Stop as err:
+    except (Stop, BadFile) as err:
         print(f"[{args.command}] {err}", file=sys.stderr)
         return 1
 
