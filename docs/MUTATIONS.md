@@ -350,11 +350,10 @@ Added with D106, in `tests/test_compare.py`:
 | Another split than leave-one-out where each row has its own time | `test_with_a_time_for_each_row_the_command_is_the_studys_leave_one_out` | the study's `loo`, arrays, weights and scores |
 | Questions that depend on `--core` | `test_both_cores_ask_the_same_questions` | users, targets, candidates and histories of both |
 
-Added with D110 to D112:
+Added with D111 and D112:
 
 | Mutation | Test | Caught by |
 |---|---|---|
-| Rows of the target's own order in its history: each row taken for an order | `tests/test_next_order.py::test_each_target_lies_in_a_later_order_than_all_its_history`, `test_a_row_of_the_targets_own_order_in_the_history_is_refused` | the pairs listed from (item, time) rows a user at a time, and the batch's own check by times. Each finds it without the other |
 | BM25 without its length norm, or with the higher id of two tied neighbours | `tests/test_baselines.py::test_item_item_is_the_bm25_model_of_implicit` | the formula written out, and similarities from implicit |
 | BM25 reads the last 50 items only | `tests/test_compare.py::test_bm25_reads_whole_histories` | histories of up to 70 items |
 | ALS with ten times the regularization, or a round less | `tests/test_baselines.py::test_als_fits_who_bought_what_as_recserve_does` | the same rounds solved a row at a time |

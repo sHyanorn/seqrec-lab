@@ -59,7 +59,6 @@ class Batch:
     labels: torch.Tensor  # (B, L) target item ids, 0 where no loss applies
     window: torch.Tensor  # (B, W) flat index of every training item used, -1 for padding
     times: torch.Tensor | None = None  # (B, L) times of the inputs, 0 at padding (A6)
-    at: torch.Tensor | None = None  # the input that predicts each label; None: the one below it
 
 
 def sasrec_batch(data: TrainData, rows: torch.Tensor, length: int) -> Batch:
@@ -70,87 +69,6 @@ def sasrec_batch(data: TrainData, rows: torch.Tensor, length: int) -> Batch:
     has_label = inputs > 0
     labels = torch.where(has_label, window[:, 1:], 0)
     return Batch(rows, inputs, labels, idx)
-
-
-class Orders:
-    """The orders of the training rows: rows of one user and time (D106). `start` is the first
-    row of each row's order and `end` the first row after it, as flat indices."""
-
-    def __init__(self, train: TrainSplit, device: torch.device):
-        seqs = train.seqs
-        owner = np.repeat(np.arange(len(seqs)), seqs.lengths())
-        new = np.ones(len(owner), dtype=bool)
-        new[1:] = (owner[1:] != owner[:-1]) | (seqs.ts[1:] != seqs.ts[:-1])
-        first, order = np.flatnonzero(new), np.cumsum(new) - 1
-        self.start = device_array(first[order], device)
-        self.end = device_array(np.append(first[1:], len(owner))[order], device)
-        self.ts = device_array(seqs.ts, device)
-        self.single = len(first) == len(owner)  # each row has a time of its own
-        many = seqs.lengths() > 0
-        many[many] = first[order][seqs.indptr[1:][many] - 1] > seqs.indptr[:-1][many]
-        self.several = device_array(np.flatnonzero(many), device)  # users with two orders or more
-
-
-WAYS = ("order", "every", "both")
-
-
-def order_batch(
-    data: TrainData, orders: Orders, rows: torch.Tensor, length: int, way: str,
-    generator: torch.Generator,
-) -> Batch:  # fmt: skip
-    """Pairs of an input position and a target from a later order (D110). With "order" each of
-    the last `length` training rows is predicted at the last row from before its order. With
-    "every" each input row predicts one row of the next order, drawn anew. The inputs of both end
-    before the user's last order. With "both" the inputs are those of `sasrec_batch`, and the
-    pairs are those of "order" and, inside an order, each row at the row before it."""
-    first, end = data.indptr[rows][:, None], data.indptr[rows + 1][:, None]
-    stop = end - 1 if way == "both" else orders.start[end - 1]  # the first row not shown
-    place = torch.arange(length, device=rows.device)
-    left = stop - length
-    shown = torch.where(left + place >= first, left + place, -1)
-    if way == "every":
-        following = orders.end[shown.clamp(min=0)]
-        size = orders.end[following.clamp(max=len(data.items) - 1)] - following
-        draw = torch.rand(shown.shape, generator=generator, device=rows.device)
-        target = following + (draw * size).long().clamp(max=size - 1)
-        state = shown
-    else:
-        target = end - length + place
-        begin = orders.start[target.clamp(min=0)]
-        state = begin - 1
-        if way == "both":
-            inside = torch.where(target > begin, target - 1, -1)
-            target, state = torch.cat([target, target], 1), torch.cat([state, inside], 1)
-    used = (target >= first) & (state >= first) & (state >= left)
-    target = torch.where(used, target, -1)
-    at = torch.where(used, state - left, 0)
-    window = torch.cat([shown, target], 1)
-    return Batch(rows, gather(data.items, shown), gather(data.items, target), window, at=at)
-
-
-def check_order_batch(batch: Batch, data: TrainData, orders: Orders, way: str) -> None:
-    """No history holds a row of its target's order or a later one, by the rows' times: the
-    latest row that each position can see is older than the target. The pairs of "both" inside an
-    order are a row and the one before it."""
-    length = batch.inputs.shape[1]
-    shown, target = batch.window[:, :length], batch.window[:, length:]
-    used = batch.labels > 0
-    if not used.any():
-        raise InvariantError("a batch by orders needs a target")
-    if not torch.equal(used, target >= 0) or not torch.equal(gather(data.items, target),
-                                                             batch.labels):  # fmt: skip
-        raise InvariantError("labels must be the items of the target rows")
-    if not torch.equal(gather(data.items, shown), batch.inputs):
-        raise InvariantError("inputs must be the items of the rows shown")
-    _check_rows(batch, data)
-    seen = gather(orders.ts, shown).cummax(1).values.gather(1, batch.at)
-    earlier = seen < gather(orders.ts, target)
-    if way == "both":
-        before = shown.gather(1, batch.at) == target - 1
-        before[:, :length] = False
-        earlier = earlier | before
-    if not earlier[used].all():
-        raise InvariantError("a history must end before the order of its target")
 
 
 def timed_batch(data: TrainData, rows: torch.Tensor, length: int) -> Batch:
