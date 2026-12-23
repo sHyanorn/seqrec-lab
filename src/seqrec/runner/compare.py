@@ -47,6 +47,10 @@ ALL = "all"  # each loss gets the best of the three studied settings for it
 # models: the study's own minimum (METHODS 7.5) and the number its bootstrap's coverage was
 # measured at (D056). With fewer, D103 gives the coverage.
 ENOUGH_SEEDS = 5
+# Epochs an arm of ARMS gets to beat 1.5 times MostPop before it stops (D035). The study's 300
+# or 600 cost a small file hours, and D103 measured with 80. BERT4Rec and gSASRec keep the
+# study's: gSASRec needed about 80 epochs to pass there.
+START_LIMIT = 80
 BYTES_PER_ROW = 300  # reading, sorting and splitting; 270 measured on 4.6 million rows (D103)
 FAR = 2.0  # a catalogue this many times beyond the study's smallest or largest is far outside
 
@@ -276,11 +280,22 @@ def configs(
                 out.append(replace(cfg, max_len=SPECS[OWN].max_len))
             continue
         more = {"ce_chunk": ce_chunk} if ce_chunk and arm == "sasrec-ce" else {}
+        limits = {"start_limit": START_LIMIT} if arm in ARMS else {}
+        if max_epochs:
+            limits = {"start_limit": max_epochs, "max_epochs": max_epochs}
         out.append(replace(
-            cfg, tag=dataset, params=cfg.params | more, max_epochs=max_epochs or cfg.max_epochs,
+            cfg, tag=dataset, params=cfg.params | more, **limits,
             max_len=min(SPECS[dataset].max_len, longest),
         ))  # fmt: skip
     return out
+
+
+def as_begun(cfg: RunConfig, runs_dir: Path) -> RunConfig:
+    """The run with the start limit it was begun with, where that was another default."""
+    path = run_dir_of(cfg, runs_dir) / "config.json"
+    if not path.exists():
+        return cfg
+    return replace(cfg, start_limit=json.loads(path.read_text(encoding="utf-8"))["start_limit"])
 
 
 def plan_text(cfgs: list[RunConfig]) -> str:
@@ -405,8 +420,10 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
         lines.append(seeds_line(seeds, users))
     limited = [ARM_NAMES[a] for a, x in summaries.items() if any(s["truncated"] for s in x)]
     if limited:
-        lines.append(f"{listing(limited)} stopped at a limit, not by patience. Where the best "
-                     "epoch is near the last one, more epochs may raise the score.")  # fmt: skip
+        lines.append(f"{listing(limited)} stopped at a limit, not by patience, which counts once "
+                     "a run beats MostPop by half. Where the best epoch is near the last one, more "
+                     "epochs may raise the score: `--max-epochs` sets the limit, in another "
+                     "`--dir`.")  # fmt: skip
     return lines
 
 
@@ -466,6 +483,8 @@ def compare(
         used, said = settings(splits, dataset)
     cfgs = configs(splits, used, arms, seeds, max_epochs, ce_chunk)
     runs_dir = out / "runs"
+    if not max_epochs:
+        cfgs = [as_begun(c, runs_dir) for c in cfgs]
     if clash := config_conflicts(cfgs, runs_dir):
         raise Stop(f"{out} holds {clash[0]} from other flags; give those it was started with, or "
                    "name another --dir")  # fmt: skip

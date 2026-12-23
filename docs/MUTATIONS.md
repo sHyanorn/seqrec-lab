@@ -290,6 +290,9 @@ Added with D103, in the same way:
 | Interactions per user printed as items | the same test | 8.6, 12.4 and 165.5 |
 | `--settings all` keeping the lowest score, giving one loss's choice to all, reading test data of a run not kept, training a run of the plain command again, or taking a diverged run | `tests/test_compare.py::test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data` | scores written into the finished runs, another best for each loss |
 | `--settings all` not named at the end of the plain command, named with `--validation-only` only, or left out of `result.md` | `tests/test_compare.py::test_the_plain_command_ends_with_the_flag_that_tries_the_other_settings` | the last lines, with and without test data |
+| A run under 1.5 times MostPop's score left to the study's start limit, or one above it stopped as well | `tests/test_compare.py::test_a_run_that_stays_near_mostpop_stops_early_and_others_go_on` | the stop reason and the epochs of two runs |
+| Another start limit than 80, one for gSASRec or BERT4Rec, or `--max-epochs` setting one of the two limits only | `tests/test_compare.py::test_max_epochs_sets_both_limits_and_the_study_gives_the_rest` | the limits of every arm beside the study's |
+| A directory begun with another default refused or trained again | `tests/test_compare.py::test_a_directory_begun_with_another_default_goes_on_with_it` | the same command after the default changed |
 | Memory checked for one of an arm's settings only | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | the first of three needs the most |
 | "excludes 0" said of every interval | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | two arms of equal skill |
 | Three seeds taken for enough | `tests/test_compare.py::test_the_table_says_what_its_seeds_can_carry` | the line under the table |

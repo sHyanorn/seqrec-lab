@@ -43,7 +43,11 @@ def main(argv=None) -> int:
         "highest on validation; default: the dataset nearest in interactions per user",
     )  # fmt: skip
     comp.add_argument("--since", metavar="DATE", help="leave out rows from before this day")
-    comp.add_argument("--max-epochs", type=_positive, help="default: the study's 300 or 600")
+    comp.add_argument(
+        "--max-epochs", type=_positive, metavar="N",
+        help="the most epochs of a run; default: the study's 300 or 600, and 80 for a run that "
+        "has not scored 1.5 times MostPop by then",
+    )  # fmt: skip
     comp.add_argument(
         "--ce-chunk", type=_positive, metavar="N",
         help="full cross-entropy over N positions at a time: the same loss, less memory",
