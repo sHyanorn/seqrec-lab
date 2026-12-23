@@ -430,7 +430,8 @@ def test_the_order_of_the_file_changes_nothing(shop):
         assert cli_main(["compare", f"{name}.csv", *flags]) == 0
         tests = [json.loads(p.read_text())["test"] for p in
                  sorted(Path("own", name).glob("runs/compare/*/test.json"))]  # fmt: skip
-        found[name] = tests, Path("own", name, "result.md").read_text().split("|")[0]
+        text = Path("own", name, "result.md").read_text().split("|")[0]
+        found[name] = tests, text.replace(f"{name}.csv", "")
     assert len(found["one"][0]) == 2 and found["one"] == found["other"]
 
 
@@ -454,7 +455,8 @@ def test_the_questions_are_those_of_the_last_two_orders(shop, core):
     summary, test = (json.loads((path / n).read_text()) for n in ("summary.json", "test.json"))
     got = summary["validation"]["ndcg@10"], test["test"]["ndcg@10"]
     assert got == pytest.approx(_by_hand(frame, core), abs=1e-12)
-    said = Path("own/secret-shop/result.md").read_text().splitlines()[2]
+    lines = Path("own/secret-shop/result.md").read_text().splitlines()
+    (said,) = [x for x in lines if x.startswith("The question is")]
     assert f" {len(asked[0])} of {len(trained)} users have the three orders" in said
     assert 0 < len(asked[0]) < len(trained) and ("those of the 5-core" in said) is (core == 2)
 
@@ -739,7 +741,7 @@ def test_nothing_of_the_file_is_written_outside_its_directory(shop, tmp_path):
     assert {p.name for p in tmp_path.iterdir()} == {"secret-shop.csv", "own"}
     for path in Path("own/secret-shop").rglob("*"):
         if path.is_file() and path.suffix not in (".npz", ".pt"):
-            text = path.read_text(encoding="utf-8")
+            text = path.read_text(encoding="utf-8").replace("lists secret-shop.csv", "")
             assert "secret" not in text and "u001" not in text and "i001" not in text, path
 
 
@@ -966,7 +968,7 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=()):
     class Split:
         validation = range(len(next(iter(ranks.values()))))
 
-    return compare.result(cfgs, tmp_path, True, Split)
+    return compare.result(cfgs, tmp_path, True, Split, "seqrec lists a.csv --model")
 
 
 FITTED = {"mostpop": [9] * 200, "bm25": [5] * 200}
@@ -993,12 +995,15 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
         "no trained network beats BM25 item-item, which is fitted in seconds: SASRec-SS, the best "
         "of them, scores 13.8% lower in NDCG@10 (95% interval -13.8% to -13.8%), "
     )
-    assert "So use BM25 item-item: which items the same customers bought." in text
-    assert "https://github.com/sHyanorn/recserve, `make split CSV=" in text
+    assert ("So use BM25 item-item: which items the same customers bought. `seqrec lists a.csv "
+            "--model bm25` fits it to all rows") in text  # fmt: skip
+    assert "recserve, a server, does not have this model" in text and "make split" not in text
     first, text = told("level", {"als": luck[0]}, **{"sasrec-ce": luck[1]})
     assert first.startswith("no trained network is shown to beat ALS, which is fitted in seconds: ")
     low, high = (float(x) for x in first.split("interval ")[1].split("%)")[0].split("% to "))
     assert low < 0 < high and "Until one is, use ALS: a vector for each" in text
+    assert "`seqrec lists a.csv --model als` fits it" in text and "does not have" not in text
+    assert "https://github.com/sHyanorn/recserve, `make split CSV=" in text
 
 
 def test_the_losses_are_compared_with_each_other(tmp_path):

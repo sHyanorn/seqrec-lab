@@ -65,8 +65,8 @@ SIZE = re.compile(r"(?<![\d.])\d+(?:\.\d+)? [MG]B\b")
 # The sizes of the environments without torch and with `--extra cpu`, measured when they were
 # written in the README (D099, D105); no results file holds them.
 MEASURED = "(509 MB, 93 of them ONNX and its runtime, against 1.3 GB with `--extra cpu`)"
-# One run of `seqrec compare` and of `seqrec export-model` on a shop's file (D105).
-TIMED = "took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE,"
+# One run of `seqrec compare` on a shop's file (D105).
+TIMED = "took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE"
 # [3]'s own result, quoted in section 1 of the report; no results file holds it.
 QUOTED = "its own implementation reproduces it on 3 of 4 datasets"
 # Every "p = X" of the three documents outside the generated blocks, in order: the words its

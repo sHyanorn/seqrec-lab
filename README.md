@@ -34,16 +34,17 @@ uv run seqrec compare orders.csv    # a first look
 uv run seqrec compare orders.csv --settings all --seeds 1 2 3 4 5    # the comparison to act on
 uv run seqrec export-model orders.csv    # the loss that scored highest, for a server
 uv run seqrec lists own/orders/export/<version> orders.csv    # ten items per customer
+uv run seqrec lists orders.csv --model bm25    # or from a simple model
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four models fitted in seconds: best sellers, what followed the last item, BM25 between items, and recserve's ALS. Its first sentence says whether a trained network beats those. If none does, use the simple model it names. On UCI Online Retail II, with large orders and returning customers, ALS scored 0.0412, BM25 0.0394 and full cross-entropy 0.0310 (validation, background scored afterwards, [D110](docs/DECISIONS.md)).
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four models fitted in seconds: best sellers, what followed the last item, BM25 between items, and recserve's ALS. Its first sentence says whether a trained network beats those. If none does, use the simple model with the command it prints. On UCI Online Retail II, with large orders and returning customers, ALS scored 0.0412, BM25 0.0394 and full cross-entropy 0.0310 (validation, background scored afterwards, [D110](docs/DECISIONS.md)).
 
-- **Rows.** Take out returns, postage and manual entries first: each row counts as bought. `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Parquet needs `--with pyarrow` after `uv run`.
+- **Rows.** Take out returns, postage and manual entries first: each row counts as bought. The commands warn of quantities below 0. `--user`, `--item` and `--time` name unusual columns. Parquet needs `--with pyarrow` after `uv run`.
 - **Measure.** One new item of a user's last order is ranked among all items new to them. HR@10 is the share whose item is in the first ten; NDCG@10 also counts its place. Repeated purchases are removed and not judged.
 - **Users and items.** They stay while each has five of the other, the 5-core. `--core 2` trains on more ([D106](docs/DECISIONS.md)).
 - **Settings and seeds.** The first look takes Video_Games' settings, a guess that can swap two losses. `--settings all` tries all three on validation. One seed compares trained models, five the losses.
-- **Time.** It prints an estimate first; after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE, and 11.6 to export the first. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
-- **Serving.** `export-model` trains on every row and writes a model that [recserve](https://github.com/sHyanorn/recserve) loads ([EXPORT](docs/EXPORT.md)). Give both commands the train file of its `make split`: its ranker learns from later rows.
+- **Time.** It prints an estimate first; after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
+- **Serving.** `export-model` trains on every row and writes a model that [recserve](https://github.com/sHyanorn/recserve) loads ([EXPORT](docs/EXPORT.md)). Give both the train file of its `make split`.
 
 Files go to `own/`, which git ignores.
 

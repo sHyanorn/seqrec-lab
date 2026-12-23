@@ -149,7 +149,7 @@ def test_the_lists_are_those_of_a_server_and_need_no_torch(shop, tmp_path):
     args = ["lists", path.resolve(), tmp_path / "rows.csv", "--out", out]
     ran = without_torch([str(a) for a in args])
     assert ran.returncode == 0, ran.stderr
-    assert "customers bought nothing that has a vector" in ran.stdout
+    assert "1 customers have no list: the model knows none of their latest items" in ran.stdout
     found = {}
     with out.open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
@@ -394,7 +394,8 @@ def test_an_arm_that_is_no_product_of_vectors_is_named_with_the_best_that_is(
         monkeypatch.setattr(em, "scores", ranked)
         said = _refused("shop.csv", arm=(), capsys=capsys)
         assert "scored highest, NDCG@10 0.5000, and cannot be exported" in said
-        assert em.NO_PRODUCT[best] in said and "--arm sasrec-ce" in said
+        why = em.BIAS if best == "bert4rec" else "`uv run seqrec lists shop.csv --model mostpop` w"
+        assert why in said and "--arm sasrec-ce" in said
 
 
 def test_a_comparison_that_is_missing_or_unfinished_is_asked_for(shop, tmp_path, capsys):

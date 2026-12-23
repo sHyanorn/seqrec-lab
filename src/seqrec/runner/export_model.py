@@ -35,8 +35,8 @@ from seqrec.data.registry import OWN, OWN_SPLITS, SPECS
 from seqrec.data.splits import TrainSplit, select
 from seqrec.data.store import log_path
 from seqrec.models.sasrec import OBJECTIVES
-from seqrec.runner.compare import Stop, epoch_seconds, read_summary, scores
-from seqrec.runner.config import RunConfig, load_plan
+from seqrec.runner.compare import Stop, epoch_seconds, lists_command, read_summary, scores
+from seqrec.runner.config import SIMPLE, RunConfig, load_plan
 from seqrec.runner.lists import HISTORY, TOP, Exported, histories, top
 from seqrec.runner.run import (
     ARMS,
@@ -50,14 +50,8 @@ from seqrec.runner.run import (
     seed_everything,
 )
 
-# Why the other arms of `compare` cannot be exported: a server multiplies two vectors.
-NO_PRODUCT = {
-    "bert4rec": "its score adds a bias for each item to the product of the two vectors",
-    "mostpop": "it has no vectors, and a server's list of best sellers does the same",
-    "transition": "it has no vectors, and a server's counts of items bought together do the same",
-    "bm25": "it has no vectors, and a server's counts of items bought together do much the same",
-    "als": "recserve's build fits it itself, with the same settings",
-}
+# Why BERT4Rec cannot be exported: a server multiplies two vectors.
+BIAS = "its score adds a bias for each item to the product of the two vectors"
 WINDOW = 4  # events the encoder takes for each item it reads: room for repeats and unknown items
 TOLERANCE = 1e-4  # recserve's on a user vector, and here also on the scores of items that swap
 CHECKED = 1000  # customers whose lists are compared before the directory gets its name
@@ -65,9 +59,10 @@ GOLDEN = 20
 OPSET = 17
 
 
-def choice(out: Path, arm: str | None, log) -> tuple[RunConfig, int]:
+def choice(out: Path, arm: str | None, log, lists=lambda core: "") -> tuple[RunConfig, int]:
     """A run of the arm that scored highest in the comparison in `out`, or of `arm`, and the
-    number of epochs to train it for: the median of the best epochs of its seeds."""
+    number of epochs to train it for: the median of the best epochs of its seeds. `lists` gives
+    the command for the lists of a simple model with this core."""
     plan, runs_dir = out / "plan.toml", out / "runs"
     if not plan.exists():
         raise Stop(f"{out} holds no comparison: run `seqrec compare` first, or name its --dir")
@@ -81,13 +76,16 @@ def choice(out: Path, arm: str | None, log) -> tuple[RunConfig, int]:
     tested = all((run_dir_of(c, runs_dir) / "test.json").exists() for c in trained)
     summaries, _, score, _ = scores(cfgs, runs_dir, tested)
     best = next(iter(score))
-    if arm is None and best in NO_PRODUCT:
+    if arm is None and best not in OBJECTIVES:
         rest = next((a for a in score if a in OBJECTIVES), None)
         more = "the comparison has no other arm"
         if rest:
             more = f"the highest that can is {ARM_NAMES[rest]}, {score[rest]:.4f}: --arm {rest}"
+        why = BIAS
+        if best in SIMPLE:
+            why = f"`{lists(OWN_SPLITS[cfgs[0].split])} {best}` writes its lists without an export"
         raise Stop(f"{ARM_NAMES[best]} scored highest, NDCG@10 {score[best]:.4f}, and cannot be "
-                   f"exported: {NO_PRODUCT[best]}; {more}")  # fmt: skip
+                   f"exported: {why}; {more}")  # fmt: skip
     arm = arm or best
     if arm not in score:
         raise Stop(f"the comparison in {out} has no scores of {arm}, only of {', '.join(score)}")
@@ -100,10 +98,9 @@ def choice(out: Path, arm: str | None, log) -> tuple[RunConfig, int]:
     return cfg, epochs
 
 
-def sequences(df: pd.DataFrame, core: int) -> tuple[Interactions, list[str]]:
+def sequences(log: Log, core: int) -> tuple[Interactions, list[str]]:
     """Every row as `compare` prepares it, repeats removed and the k-core kept, with nothing
     held out; and the raw id of each item, the first at place 1."""
-    log = build_log(df)
     keep = kcore_mask(log.user, log.item, core)
     kept = np.unique(log.item[keep])
     if len(kept) < TOP:
@@ -111,12 +108,29 @@ def sequences(df: pd.DataFrame, core: int) -> tuple[Interactions, list[str]]:
     items = remap(log.item[keep], kept, start=1)
     full = csr_from_sorted(log.user[keep], items, log.ts[keep], len(kept))
     check_interactions(full, core)
-    ids = ["", *log.item_keys[kept].tolist()]
-    if bad := next((i for i in ids if "\n" in i), None):
-        raise Stop(
-            f"the item id {bad!r} holds a line break, which a list with one id a line cannot"
-        )
-    return full, ids
+    return full, ["", *log.item_keys[kept].tolist()]
+
+
+def all_rows(full: Interactions) -> TrainSplit:
+    owner = np.repeat(np.arange(full.n_users), full.lengths())
+    return TrainSplit(
+        full.n_items, select(full, owner, np.ones(len(owner), dtype=bool), full.n_users)
+    )
+
+
+def other_rows(compared: Log, given: Log) -> str:
+    """What to say where the comparison read other purchases than the files hold, so that its
+    scores are not of them (D114). Repeats and the order of the rows do not count."""
+    names = ("user", "item", "ts", "user_keys", "item_keys")
+    if all(np.array_equal(getattr(compared, k), getattr(given, k)) for k in names):
+        return ""
+    held = [f"{len(x):,} purchases up to {_day(int(x.ts.max()))}" for x in (compared, given)]
+    return (
+        f"NOTE: the score above comes from other rows than these files hold. The comparison read "
+        f"{held[0]}, and these are {held[1]}, repeats apart. The loss, its settings and its epochs "
+        "are taken from it, and training goes on. `seqrec compare` with another --dir scores these "
+        "files"
+    )
 
 
 def coverage(df: pd.DataFrame, ids: list[str]) -> str:
@@ -270,23 +284,27 @@ def export_model(
     except ModuleNotFoundError as err:
         raise Stop(f"{err}; `uv sync --locked`, with your --extra, installs it") from err
     commit = git_commit()
-    cfg, epochs = choice(out, arm, log)
+    cfg, epochs = choice(out, arm, log, lambda core: lists_command(paths, flags, core, since))
     df = read_files(paths, flags, out, since, log)
     core = OWN_SPLITS[cfg.split]
-    full, ids = sequences(df, core)
+    given, compared = build_log(df), Log.load(log_path(out / "data", OWN))
+    if said := other_rows(compared, given):
+        log(said)
+    full, ids = sequences(given, core)
+    if bad := next((i for i in ids if "\n" in i), None):
+        raise Stop(
+            f"the item id {bad!r} holds a line break, which a list with one id a line cannot"
+        )
     log(f"training on {full.n_users:,} customers, {full.n_items:,} items and "
         f"{len(full.items):,} rows, after the {core}-core and without repeats")  # fmt: skip
     log(coverage(df, ids))
     newest = int(df["ts"].max())
-    seen = int(Log.load(log_path(out / "data", OWN), keys=False).ts.max())
+    seen = int(compared.ts.max())
     if seen > newest:
         log(f"the comparison, which chose the loss, read rows up to {_day(seen)}, after the last "
             f"of these files, {_day(newest)}: train_cutoff_ts is the later time")  # fmt: skip
 
-    owner = np.repeat(np.arange(full.n_users), full.lengths())
-    train = TrainSplit(
-        full.n_items, select(full, owner, np.ones(len(owner), dtype=bool), full.n_users)
-    )
+    train = all_rows(full)
     length = min(SPECS[cfg.tag].max_len, int(full.lengths().max()) - 1)
     window = max(length, min(WINDOW * length, HISTORY))
     cfg = replace(cfg, seed=cfg.seed if seed is None else seed, max_len=length)

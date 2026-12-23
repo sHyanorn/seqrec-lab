@@ -12,6 +12,7 @@ import csv
 import datetime as dt
 import gzip
 import hashlib
+import re
 import time
 import zlib
 from array import array
@@ -44,6 +45,7 @@ NOTATIONS = (
 )
 WIDTH, UNUSABLE, BEFORE = "wrong number of columns", "unusable time", "before --since"
 CHECK_EVERY = 1_000_000  # rows between two calls of `check`
+QUANTITY = ("quantity", "qty")  # in a column's name; a number below 0 there is a return (D115)
 
 
 class BadFile(ValueError):
@@ -199,6 +201,8 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
     skipped, notations, first_lines = Counter(), Counter(), defaultdict(list)
     rows, unusable = 0, None
     long, long_lines = 0, 0  # records of several lines, and the lines they take
+    sizes = [n for n, h in enumerate(header) if any(q in _plain(h) for q in QUANTITY)]
+    returned = Counter()
     bad_rows.parent.mkdir(parents=True, exist_ok=True)
     with bad_rows.open("w", encoding="utf-8", newline="") as f:
         listed = csv.writer(f, lineterminator="\n")
@@ -237,6 +241,7 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
                 skipped[BEFORE] += 1
                 continue
             notations[when[1]] += 1
+            returned.update(header[n] for n in sizes if re.match(r"\s*-[\d.]*[1-9]", row[n]))
             codes["user"].append(user)
             codes["item"].append(item)
             ts.append(when[0])
@@ -255,8 +260,18 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
     names = {role: header[place] for role, place in at.items()}
     return df, _info(rows, dict(skipped)) | {
         "columns": names, "notations": dict(notations), "lines": dict(first_lines),
-        "long": (long, long_lines),
+        "long": (long, long_lines), "returned": returned,
     }  # fmt: skip
+
+
+def returns(path: Path, info: dict) -> list[str]:
+    """A warning for each column of quantities that holds numbers below 0."""
+    return [
+        f"WARNING: {n:,} rows have a {name} below 0. A return counts as a purchase here, so take "
+        f"them out first, for example with pandas: d = pd.read_csv({str(path)!r}, dtype=str); "
+        f"d[~d[{name!r}].str.startswith('-', na=False)].to_csv('kept.csv', index=False)"
+        for name, n in info["returned"].items()
+    ]
 
 
 def event_id(user: str, item: str, ts: int) -> int:
@@ -300,5 +315,7 @@ def read_files(
         skipped = ", ".join(f"{k} {v:,}" for k, v in info["skipped"].items()) or "none"
         log(f"{path}: {info['rows_read']:,} rows read; skipped: {skipped}"
             + (f", listed in {bad}" if info["lines"] else ""))  # fmt: skip
+        for line in returns(path, info):
+            log(line)
         parts.append(df)
     return by_event(pd.concat(parts, ignore_index=True))

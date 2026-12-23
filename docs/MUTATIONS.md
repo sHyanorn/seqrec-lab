@@ -350,7 +350,7 @@ Added with D106, in `tests/test_compare.py`:
 | Another split than leave-one-out where each row has its own time | `test_with_a_time_for_each_row_the_command_is_the_studys_leave_one_out` | the study's `loo`, arrays, weights and scores |
 | Questions that depend on `--core` | `test_both_cores_ask_the_same_questions` | users, targets, candidates and histories of both |
 
-Added with D111 and D112:
+Added with D111 to D115:
 
 | Mutation | Test | Caught by |
 |---|---|---|
@@ -361,3 +361,11 @@ Added with D111 and D112:
 | The differences taken against full cross-entropy, a level result called a win, or one seed said for all | `tests/test_compare.py::test_the_first_line_says_whether_a_network_beats_the_simple_models`, `test_the_answer_comes_first_and_the_table_holds_the_runs_scores` | the first line and the table's header |
 | Ids that differ by `.0` not named | `tests/test_compare.py::test_the_result_says_what_was_read_and_what_was_not` | two such ids |
 | `lists` keeps the history's items, or equal times in the order of the file | `tests/test_export_model.py::test_the_lists_are_those_of_a_server_and_need_no_torch` | the lists of `serve_alone.py` |
+| A simple model's lists with BM25 reading 50 items or filled up by id, with the latest of a repeated item, or without `--core` or `--since` | `tests/test_lists.py::test_a_simple_models_lists_are_those_counted_by_hand` | the four models written a second time |
+| The command that `compare` prints without the comparison's flags | `tests/test_lists.py::test_the_command_that_compare_names_writes_the_lists` | the command run as printed |
+| Checksums of the exported files not compared | `tests/test_lists.py::test_a_changed_or_missing_file_of_the_model_gives_no_list` | two vectors exchanged, and each file changed or gone |
+| Only the latest 500 events left out, or a list from a zero user vector | `tests/test_lists.py::test_no_item_that_the_files_have_them_buying_is_listed` | customers of 600 events |
+| `lists.csv` written in place | `tests/test_lists.py::test_a_stop_while_lists_are_written_leaves_the_earlier_file` | the earlier file's bytes |
+| The share of known rows not judged | `tests/test_lists.py::test_the_share_of_known_rows_is_said_and_another_shop_is_warned_of` | 99 and 101 known rows beside 100 others |
+| Other rows than the comparison's not said, or other ids taken for the same | `tests/test_lists.py::test_export_model_says_when_the_score_comes_from_other_rows`, `test_the_same_purchases_under_other_ids_are_other_rows` | a file of the same name with other rows |
+| Quantities below 0 not counted | `tests/test_lists.py::test_the_three_commands_warn_of_returns_and_how_to_leave_them_out` | the three commands, and the printed line run |
