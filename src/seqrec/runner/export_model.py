@@ -118,19 +118,28 @@ def all_rows(full: Interactions) -> TrainSplit:
     )
 
 
-def other_rows(compared: Log, given: Log) -> str:
-    """What to say where the comparison read other purchases than the files hold, so that its
-    scores are not of them (D114). Repeats and the order of the rows do not count."""
-    names = ("user", "item", "ts", "user_keys", "item_keys")
-    if all(np.array_equal(getattr(compared, k), getattr(given, k)) for k in names):
-        return ""
-    held = [f"{len(x):,} purchases up to {_day(int(x.ts.max()))}" for x in (compared, given)]
-    return (
-        f"NOTE: the score above comes from other rows than these files hold. The comparison read "
-        f"{held[0]}, and these are {held[1]}, repeats apart. The loss, its settings and its epochs "
-        "are taken from it, and training goes on. `seqrec compare` with another --dir scores these "
-        "files"
-    )
+def other_rows(compared: Log, df: pd.DataFrame) -> str:
+    """What to say where the files hold other purchases than the comparison read (D114): how many
+    more, or how many are missing. A purchase is a customer's first of an item, so repeats do not
+    count, and none is missing that is older than the files' first row."""
+    pair, start = ["user", "item"], df["ts"].min()
+    read = pd.DataFrame({"user": compared.user_keys[compared.user],
+                         "item": compared.item_keys[compared.item], "ts": compared.ts})  # fmt: skip
+
+    def absent(rows: pd.DataFrame, there: pd.DataFrame) -> int:
+        found = rows.merge(there.drop_duplicates(), how="left", indicator=True)
+        return int((found["_merge"] == "left_only").sum())
+
+    if gone := absent(read[read["ts"] >= start], df[[*pair, "ts"]]):
+        return (
+            f"WARNING: the score above comes from other rows. {gone:,} of the {len(read):,} "
+            f"purchases that the comparison read are not in these files, which begin on "
+            f"{_day(int(start))}. Training goes on with its loss, settings and epochs; `seqrec "
+            "compare` with another --dir scores these files"
+        )
+    more = absent(df[pair].drop_duplicates(), read[pair])
+    until = _day(int(df["ts"].max()))
+    return f"{more:,} purchases more than the comparison read, up to {until}" if more else ""
 
 
 def coverage(df: pd.DataFrame, ids: list[str]) -> str:
@@ -287,10 +296,10 @@ def export_model(
     cfg, epochs = choice(out, arm, log, lambda core: lists_command(paths, flags, core, since))
     df = read_files(paths, flags, out, since, log)
     core = OWN_SPLITS[cfg.split]
-    given, compared = build_log(df), Log.load(log_path(out / "data", OWN))
-    if said := other_rows(compared, given):
+    compared = Log.load(log_path(out / "data", OWN))
+    if said := other_rows(compared, df):
         log(said)
-    full, ids = sequences(given, core)
+    full, ids = sequences(build_log(df), core)
     if bad := next((i for i in ids if "\n" in i), None):
         raise Stop(
             f"the item id {bad!r} holds a line break, which a list with one id a line cannot"

@@ -366,7 +366,7 @@ Added with D111 to D115:
 | Checksums of the exported files not compared | `tests/test_lists.py::test_a_changed_or_missing_file_of_the_model_gives_no_list` | two vectors exchanged, and each file changed or gone |
 | Only the latest 500 events left out, or a list from a zero user vector | `tests/test_lists.py::test_no_item_that_the_files_have_them_buying_is_listed` | customers of 600 events |
 | `lists.csv` written in place | `tests/test_lists.py::test_a_stop_while_lists_are_written_leaves_the_earlier_file` | the earlier file's bytes |
-| The share of known rows not judged | `tests/test_lists.py::test_the_share_of_known_rows_is_said_and_another_shop_is_warned_of` | 99 and 101 known rows beside 100 others |
-| Other rows than the comparison's not said, or other ids taken for the same | `tests/test_lists.py::test_export_model_says_when_the_score_comes_from_other_rows`, `test_the_same_purchases_under_other_ids_are_other_rows` | a file of the same name with other rows |
+| The share of known rows not judged, or judged with `--anyway` or `--model` | `tests/test_lists.py::test_the_share_of_known_rows_is_said_and_another_shop_gets_no_list` | 99 and 100 known rows beside 100 others |
+| Growth called a loss, a loss called growth, repeats counted, or rows from before the file's first called missing | `tests/test_lists.py::test_export_model_tells_growth_from_purchases_that_are_gone` | purchases counted by hand in files of the same name |
 | The printed line reads a Parquet file as a CSV, turns whole numbers with a gap into 7.0, or stops at a missing quantity | `tests/test_compare.py::test_the_line_that_takes_returns_out_of_a_parquet_file_runs` | the printed line run on such a file |
 | Quantities below 0 not counted | `tests/test_lists.py::test_the_three_commands_warn_of_returns_and_how_to_leave_them_out` | the three commands, and the printed line run |

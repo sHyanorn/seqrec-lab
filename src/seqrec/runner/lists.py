@@ -25,7 +25,7 @@ from seqrec.runner.config import RunConfig
 
 HISTORY = 500  # the most events of a customer that recserve reads for a request
 TOP = 10
-HALF = 0.5  # with a smaller share of rows on known items the files may be another shop's
+HALF = 0.5  # with a smaller share of rows on known items no list is written unasked (D114)
 
 
 def top(score: np.ndarray, history: Sequence[int]) -> list[int]:
@@ -133,11 +133,13 @@ def histories(
 
 def write_lists(
     paths: Sequence[Path], out: Path, flags: dict[str, str | None], model: str | None = None,
-    core: int = 5, since: str | None = None, log=lambda line: print(f"[lists] {line}"),
+    core: int = 5, since: str | None = None, anyway: bool = False,
+    log=lambda line: print(f"[lists] {line}"),
 ) -> None:  # fmt: skip
     """The command. Each customer of the files gets the items with the highest scores, without
     any that the files have them buying. Without `model` the first path is the directory of an
-    exported one. With it `since` leaves older rows out of the fit; they still count as bought."""
+    exported one, whose files must be on its items for at least HALF of their rows, or `anyway`.
+    With `model`, `since` leaves older rows out of the fit; they still count as bought."""
     os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")  # read when ONNX Runtime loads
     if not model:
         export, *paths = paths
@@ -153,6 +155,10 @@ def write_lists(
     everyone, share = df["user"].nunique(), known.mean()
     log(f"{known.sum():,} of {len(df):,} rows ({share:.1%}) are on items that the model knows, and "
         f"{df.loc[known, 'user'].nunique():,} of {everyone:,} customers bought one")  # fmt: skip
+    if not (model or anyway or share >= HALF):
+        raise BadFile(f"only {share:.1%} of the rows are on items that the model knows, so no list "
+                      "is written: this may not be the shop it was trained on. If it is, --anyway "
+                      "writes them")  # fmt: skip
     users = short = 0
     part = out.with_name(f"{out.name}.part")  # renamed when it is whole (D114)
     try:
@@ -181,6 +187,3 @@ def write_lists(
     if users < everyone:
         log(f"{everyone - users:,} customers have no list: the model knows none of their latest "
             "items. `--model mostpop` writes them best sellers")  # fmt: skip
-    if not model and share < HALF:
-        log(f"WARNING: only {share:.1%} of the rows are on items that the model knows. This may "
-            "not be the shop it was trained on: check the files and the model")  # fmt: skip

@@ -12,16 +12,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import frame, random_frame
+from conftest import random_frame
 from serve_alone import event_id
 from test_compare import DAY as FIRST
 from test_compare import _compare, _histories, _questions, _run, _shop, shop  # noqa: F401  a fixture
 from test_export_model import DAY, compared, export, five_core, orders, write  # noqa: F401
 
 from seqrec.cli import main as cli_main
-from seqrec.data.preprocess import build_log
 from seqrec.runner import compare
-from seqrec.runner import export_model as em
 from seqrec.runner.lists import Exported
 
 
@@ -49,8 +47,9 @@ def lists_of(*args, out="own/lists.csv"):
 
 
 def by_hand(model, rows, core=5, since=0):
-    """The lists written a second time: from rows (customer, item, seconds), with nothing of the
-    package. The fit takes the rows from `since` on, and a list leaves out all that was bought."""
+    """Each customer's items with their scores, the highest first, a second time: from rows
+    (customer, item, seconds), with nothing of the package. The fit takes the rows from `since`
+    on, and all that a customer bought is left out."""
     fitted = [r for r in rows if r[2] >= since]
     pairs = five_core(fitted, core)
     items = sorted({i for _, i in pairs})
@@ -104,9 +103,20 @@ def by_hand(model, rows, core=5, since=0):
             left = [
                 n for n, i in enumerate(items) if i not in history and (model != "bm25" or s[n])
             ]
-            best = sorted(left, key=lambda n: s[n], reverse=True)[:10]  # stable: ties by id
-            found[u] = [items[n] for n in best]
+            left.sort(key=lambda n: s[n], reverse=True)  # stable: ties by id
+            found[u] = [(items[n], s[n]) for n in left]
     return found
+
+
+def assert_same_lists(found, wanted, near=0.0):
+    """Two items may change places if their scores by hand are less than `near` apart, which
+    another processor's rounding can turn round."""
+    assert found.keys() == wanted.keys()
+    for user, got in found.items():
+        score, best = dict(wanted[user]), wanted[user][:10]
+        assert len(got) == len(best) == len(set(got)), user
+        for item, (other, s) in zip(got, best, strict=True):
+            assert item == other or abs(score[item] - s) < near, (user, got, best)
 
 
 @pytest.mark.parametrize("model", compare.SIMPLE)
@@ -121,7 +131,8 @@ def test_a_simple_models_lists_are_those_counted_by_hand(tmp_path, monkeypatch, 
     write("rows.csv", rows)
     more = ["--core", core, "--since", pd.Timestamp(since, unit="s")] if since else []
     found = lists_of("rows.csv", "--model", model, *more)
-    assert found == by_hand(model, rows, core, since)
+    near = 1e-6 if model in ("bm25", "als") else 0  # the others count in whole numbers
+    assert_same_lists(found, by_hand(model, rows, core, since), near)
     said = capsys.readouterr().out
     assert ("stranger" in found) == (model == "mostpop") == ("have no list" not in said)
     if not since:
@@ -219,26 +230,31 @@ def test_a_changed_or_missing_file_of_the_model_gives_no_list(here, capsys, name
     refused("missing")
 
 
-def test_the_share_of_known_rows_is_said_and_another_shop_is_warned_of(here, capsys):
+def test_the_share_of_known_rows_is_said_and_another_shop_gets_no_list(here, capsys):
     known = {i for _, i in five_core(here)}
     lists_of("model", "rows.csv")
     said = capsys.readouterr().out
     rows, users = [r for r in here if r[1] in known], {u for u, _, _ in here}
     assert f"] {len(rows):,} of {len(here):,} rows ({len(rows) / len(here):.1%}) are on" in said
     assert f"{len({u for u, _, _ in rows})} of {len(users)} customers bought one" in said
-    assert "WARNING" not in said
+    before = Path("own/lists.csv").read_bytes()
     other = [(f"x{n % 30}", f"other-{n % 17}", DAY + n) for n in range(100)]
-    for ours, warned in ((101, False), (99, True)):
-        write("other.csv", other + [(f"x{n % 30}", "sku-01", DAY - n) for n in range(ours)])
-        lists_of("model", "other.csv")
-        last = capsys.readouterr().out.splitlines()[-1]
-        assert ("WARNING: only 49.7% of the rows" in last) is warned
-        assert ("may not be the shop it was trained on" in last) is warned
-    write("other.csv", other)
-    Path("own/lists.csv").unlink()
+    write("other.csv", other + [(f"x{n % 30}", "sku-01", DAY - n) for n in range(99)])
     assert cli_main(["lists", "model", "other.csv"]) == 1
+    said = capsys.readouterr().err
+    assert said.startswith("[lists] only 49.7% of the rows are on items") and "--anyway" in said
+    assert Path("own/lists.csv").read_bytes() == before
+    assert len(lists_of("model", "other.csv", "--anyway")) == 30
+    write("other.csv", other + [(f"x{n % 30}", "sku-01", DAY - n) for n in range(100)])
+    assert len(lists_of("model", "other.csv")) == 30
+    core = [(f"z{n // 10}", f"sku-1{n % 10}", DAY + n) for n in range(50)]
+    write("few.csv", [(f"y{n}", f"sku-{n % 8}", DAY + n) for n in range(60)] + core)
+    assert lists_of("few.csv", "--model", "mostpop") and "(45.5%)" in capsys.readouterr().out
+    write("other.csv", other)
+    before = Path("own/lists.csv").read_bytes()
+    assert cli_main(["lists", "model", "other.csv", "--anyway"]) == 1
     assert "Was it trained on this shop?" in capsys.readouterr().err
-    assert not list(Path("own").glob("lists.csv*"))
+    assert Path("own/lists.csv").read_bytes() == before
 
 
 @pytest.mark.parametrize("error", [OSError(28, "No space left on device"), KeyboardInterrupt()])
@@ -283,27 +299,42 @@ def test_no_item_that_the_files_have_them_buying_is_listed(here, source):
 # What the commands say of the file
 
 
-def test_the_same_purchases_under_other_ids_are_other_rows():
-    one, other = (build_log(frame([(f"u{x}", "a", 1), (f"u{x}", "b", 2)])) for x in "12")
-    assert one.fingerprint() == other.fingerprint()
-    assert em.other_rows(one, one) == "" and "NOTE" in em.other_rows(one, other)
-
-
-def test_export_model_says_when_the_score_comes_from_other_rows(compared, monkeypatch, capsys):  # noqa: F811
+def test_export_model_tells_growth_from_purchases_that_are_gone(compared, monkeypatch, capsys):  # noqa: F811
+    """Counted from the rows: a purchase is the first row of a customer and an item."""
     monkeypatch.chdir(compared)
-    try:
-        for same in (orders()[::-1], orders()[:-200]):  # turned round, or with fewer repeats
-            write("shop.csv", same)
-            export()
-            assert "NOTE" not in capsys.readouterr().out
-        rows = orders()[100:]
+    read = {(u, i) for u, i, _ in orders()}
+    last = max(t for _, _, t in orders())
+    week = [(f"c{n:02d}", f"new-{n % 3}", last + 60 * n) for n in range(1, 40)]
+    noon = sorted(t for _, _, t in orders())[300]
+    recent = [r for r in orders() if r[2] >= noon]
+
+    def told(rows):
         write("shop.csv", rows)
         path, _ = export()
-        held = [len({(u, i) for u, i, _ in r}) for r in (orders(), rows)]
+        assert path.is_dir()
         said = capsys.readouterr().out
-        assert f"The comparison read {held[0]:,} purchases up to 2023-" in said
-        assert f"and these are {held[1]:,} purchases up to 2023-" in said and held[1] < held[0]
-        assert "NDCG@10" in said.split("NOTE")[0] and path.is_dir()
+        assert "NDCG@10" in said.split("purchases")[0]
+        return [x for x in said.splitlines() if "purchases" in x]
+
+    try:
+        assert told(orders()[::-1]) == told(orders()[:-200]) == []  # turned round, fewer repeats
+        assert told(recent) == []  # and only the latest rows
+        for rows in (orders() + week, recent + week):
+            (line,) = told(rows)
+            more = len({(u, i) for u, i, _ in rows} - read)
+            assert line.startswith(f"[export-model] {more} purchases more than the comparison read")
+            assert more == 39 and ", up to 2023-" in line
+        firsts = {}
+        for u, i, t in sorted(orders(), key=lambda r: r[2]):
+            firsts.setdefault((u, i), t)
+        gone = [r for n, r in enumerate(orders()) if n % 9 == 0 and firsts[r[:2]] == r[2]]
+        for rows, missing in (([r for r in orders() if r not in gone] + week, len(gone)),
+                              ([(f"{u}x", i, t) for u, i, t in orders()], len(read))):  # fmt: skip
+            (line,) = told(rows)
+            assert "WARNING: the score above comes from other rows. " in line
+            assert (
+                f" {missing} of the {len(read)} purchases that the comparison read are not" in line
+            )
     finally:
         write("shop.csv", orders())
 
