@@ -108,22 +108,13 @@ OBJECTIVES = {
 
 class SASRecModel(NeuralModel):
     def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device, objective: str):
-        params = dict(cfg.params)
-        self.way = params.pop("pairs", None)  # of D110; None trains on the next row
-        if self.way not in (None, *batches.WAYS):
-            raise ValueError(f"pairs must be one of {batches.WAYS}, got {self.way!r}")
-        hp = resolve(params, SHARED_DEFAULTS | {"shared_output": True} | OBJECTIVES[objective])
+        hp = resolve(cfg.params, SHARED_DEFAULTS | {"shared_output": True} | OBJECTIVES[objective])
         self.objective = objective
         net = SASRec(
             train.n_items, max_len_of(cfg), hp["dim"], hp["blocks"], hp["heads"],
             hp["dropout"], hp["shared_output"],
         )  # fmt: skip
         super().__init__(cfg, train, device, net, hp)
-        self.orders = batches.Orders(train, device) if self.way else None
-        if self.orders and self.orders.single:  # the next row is the next order
-            self.orders = None
-        if self.orders and self.way != "both":
-            self.data.rows = self.orders.several
         self.sampler = (
             batches.HistoryExcludingSampler(train, device) if objective == "sasrec-bce" else None
         )
@@ -134,25 +125,14 @@ class SASRecModel(NeuralModel):
             self.sampler.require(train)
 
     def make_batch(self, rows, generator):
-        if self.orders:
-            return batches.order_batch(
-                self.data, self.orders, rows, self.max_len, self.way, generator
-            )
         return batches.sasrec_batch(self.data, rows, self.max_len)
 
     def check_batch(self, batch):
-        if self.orders:
-            return batches.check_order_batch(batch, self.data, self.orders, self.way)
         batches.check_sasrec_batch(batch, self.data)
 
     def loss(self, batch):
         labelled = batch.labels > 0
-        h = self.net(batch.inputs)
-        if batch.at is None:
-            h = h[labelled]
-        else:
-            row = labelled.nonzero()[:, 0]
-            h = h[row, batch.at[labelled]]
+        h = self.net(batch.inputs)[labelled]
         y = batch.labels[labelled]
         w = self.net.output_table()
         hp, n = self.hparams, self.n_items

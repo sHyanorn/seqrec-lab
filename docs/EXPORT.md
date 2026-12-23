@@ -43,6 +43,18 @@ uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/e
 
 `uv run seqrec lists own/Shop.train/export/<version> shop/Shop.*.csv.gz` does this for every customer of the files and writes the lists to `own/lists.csv`, for a shop without a server. It needs no PyTorch. A customer without a vector is not in the file.
 
+## How long the encoder takes
+
+One call of `user_encoder.onnx` for one customer, in milliseconds, median and 99th percentile. ONNX Runtime 1.31.1 on one thread of an Intel Xeon at 2.10 GHz, `max_seq_len` different items in each history, 10,000 items in the catalogue. Each cell is 4,350 calls in three rounds, with 100 calls before each round that do not count. The list of ten is not in it.
+
+| Settings of | Items read, `max_seq_len` | SASRec-CE | SASRec-SS | SASRec-BCE |
+|---|---|---|---|---|
+| Video_Games, the default | 50, 200 | 1.16, 1.65 | 1.71, 2.45 | 1.16, 1.74 |
+| Steam | 50, 200 | 1.64, 2.07 | 1.21, 1.45 | 0.37, 0.55 |
+| MovieLens-1M | 200, 500 | 7.50, 10.74 | 5.71, 8.48 | 3.43, 4.76 |
+
+With 3,000 items the medians are within 5% of these. The encoder reads a customer's own items only, so its time follows from the length it reads and the size of the network.
+
 ## Who gives what
 
 | recserve reads | From |
