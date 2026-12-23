@@ -434,6 +434,9 @@ def typed_errors(root: Path) -> list[str]:
             f"{rq5[d, a, s] / rq5[d, A2, s]:.2f}" for s in ("time-small", "time-large")
         )
 
+    d110 = (REPO / "docs" / "DECISIONS.md").read_text()
+    als, bm25 = re.search(r"`als` has ([\d.]+) and `bm25` ([\d.]+) \(D111\)", d110).groups()
+    ce = re.search(r"\| `row` \| ([\d.]+) \|", d110)[1]
     st_ce = finite("steam", A2)
     data = root / "results" / "data"
     sources = {x["dataset"]: download(int(x["bytes"])) for x in report.read(data / "sources.csv")}
@@ -460,6 +463,7 @@ def typed_errors(root: Path) -> list[str]:
             f"Three datasets with {min(sizes):,} to {max(sizes):,} items",
             MEASURED,
             TIMED,
+            f"ALS scored {als}, BM25 {bm25} and full cross-entropy {ce}",
             f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
             f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
         ],
