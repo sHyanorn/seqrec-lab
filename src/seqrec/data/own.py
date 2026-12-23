@@ -277,8 +277,9 @@ def returns(path: Path, info: dict) -> list[str]:
             ".to_parquet('kept.parquet', index=False)"
         )
     return [
-        f"WARNING: {n:,} rows have a {name} below 0. A return counts as a purchase here, so take "
-        f"them out first, for example with pandas: {lines.format(str(path), name)}"
+        f"WARNING: {n:,} rows have a {name} below 0. A return counts as a purchase here, and so do "
+        "postage, discounts and other rows that are no product: take them out first. The returns, "
+        f"for example with pandas: {lines.format(str(path), name)}"
         for name, n in info["returned"].items()
     ]
 

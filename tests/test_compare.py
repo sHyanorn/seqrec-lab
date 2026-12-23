@@ -713,6 +713,17 @@ def test_the_simple_models_alone_are_given_without_settings_or_seeds(shop):
     assert not any(w in head + below for w in ("seed", "loss", "settings", "epoch", "trained"))
 
 
+def test_the_whole_comparison_goes_on_from_the_simple_models(shop, capsys):
+    """Which take seconds and come first; `--settings all` goes on from them too."""
+    assert _compare("--arms", *compare.SIMPLE) == 0
+    made = {p: p.stat().st_mtime_ns for p in RUNS.glob("*/test.json")}
+    capsys.readouterr()
+    for flags, left in ((["--settings", "all"], "9 of 13"), ([], "0 of 7")):
+        assert _compare(*flags) == 0
+        assert f"[batch] compare: {left} runs pending" in capsys.readouterr().out
+    assert len(made) == 4 and made == {p: p.stat().st_mtime_ns for p in made}
+
+
 def test_a_copy_without_git_is_told_to_clone(shop, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(run_mod, "REPO_ROOT", tmp_path)
     assert _compare("--arms", "mostpop") == 1

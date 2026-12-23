@@ -104,6 +104,11 @@ def main(argv=None) -> int:
     for role in ("user", "item", "time"):
         lists.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
     lists.add_argument(
+        "--anyway", action="store_true",
+        help="write the lists of an exported model also where fewer than half of the rows are on "
+        "items that it knows",
+    )  # fmt: skip
+    lists.add_argument(
         "--out", type=Path, default=Path("own/lists.csv"), help="default: own/lists.csv"
     )
 
@@ -370,7 +375,8 @@ def main(argv=None) -> int:
         from seqrec.runner.lists import write_lists
 
         try:
-            write_lists(args.path, args.out, _columns(args), args.model, args.core or 5, args.since)
+            write_lists(args.path, args.out, _columns(args), args.model, args.core or 5, args.since,
+                        args.anyway)  # fmt: skip
         except BadFile as err:
             print(f"[lists] {err}", file=sys.stderr)
             return 1
