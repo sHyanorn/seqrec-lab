@@ -337,3 +337,5 @@ Added with D105, in `tests/test_export_model.py`. The first three also make the 
 | A list accepted whose items swap across a larger gap, or that names an item twice | `test_lists_may_swap_only_items_whose_scores_nearly_tie` | gaps of 0.9e-4 and 1.1e-4 |
 | The last items held out, or the order of the file kept | `test_nothing_is_held_out_and_the_order_of_the_file_changes_nothing` | the 5-core counted in the test, and the same files from the rows turned round |
 | `train_cutoff_ts` from the export's files alone | `test_the_cut_off_is_the_latest_time_that_the_files_or_the_comparison_read` | a comparison that read later rows |
+| A stopped command goes on without the random states, or from the state of another run | `test_a_stopped_command_goes_on_and_gives_the_same_files`, `test_the_state_of_another_run_is_not_gone_on_with` | the checksums of a run that was not stopped |
+| The time said before training counts one step for all, or leaves the scoring out | `tests/test_compare.py::test_the_time_of_an_epoch_counts_all_its_steps_and_the_scoring` | a clock that the test moves |

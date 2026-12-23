@@ -18,6 +18,7 @@ from seqrec.cli import main as cli_main
 from seqrec.data.own import by_event, event_id
 from seqrec.data.store import load_splits
 from seqrec.models.sasrec import SASRec
+from seqrec.models.trainer import NeuralModel
 from seqrec.runner import export_model as em
 
 DAY = 1_700_000_000  # 2023-11-14, in seconds
@@ -180,10 +181,10 @@ FAULTS = [ids_one_row_off, positions_one_off, latest_of_a_repeated_item]
 @pytest.mark.parametrize("fault", FAULTS)
 def test_the_command_keeps_no_files_with_a_fault(shop, monkeypatch, fault):
     fault(monkeypatch)
-    before = set((OUT / "export").glob("*"))
+    before = set((OUT / "export").glob("*/"))
     with pytest.raises(em.Stop, match="do not give the trained network's lists"):
         export()
-    assert set((OUT / "export").glob("*")) == before
+    assert set((OUT / "export").glob("*/")) == before
 
 
 @pytest.mark.parametrize("fault", [*FAULTS, equal_times_in_the_order_of_the_file])
@@ -289,6 +290,36 @@ def test_what_has_no_vector_is_counted(shop, capsys):
         f"{len(without)} of {len(items)} items have no vector, {len(without) / len(items):.1%} "
         f"of the items and {rows:.1%} of the rows; 1 of {len({u for u, _, _ in shop})} customers"
     ) in capsys.readouterr().out
+
+
+def test_a_stopped_command_goes_on_and_gives_the_same_files(shop, monkeypatch, capsys):
+    choice, epoch_of = em.choice, NeuralModel.train_epoch
+    monkeypatch.setattr(em, "choice", lambda *a: (choice(*a)[0], 4))
+    whole, _ = export()
+    assert "going on" not in capsys.readouterr().out
+    assert not list(whole.parent.glob("*.pt"))
+
+    def stopped(self, train, epoch):
+        if epoch == 2:
+            raise KeyboardInterrupt
+        return epoch_of(self, train, epoch)
+
+    with monkeypatch.context() as m:
+        m.setattr(NeuralModel, "train_epoch", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            export()
+    trained = []
+    monkeypatch.setattr(NeuralModel, "train_epoch",
+                        lambda self, *a: trained.append(a[1]) or epoch_of(self, *a))  # fmt: skip
+    assert export()[0] == whole  # named after the checksums of its files
+    assert trained[-2:] == [2, 3] and "going on after epoch 2" in capsys.readouterr().out
+
+
+def test_the_state_of_another_run_is_not_gone_on_with(shop, monkeypatch, capsys):
+    whole, _ = export()
+    kept = whole.parent / f"{next(OUT.glob('runs/compare/sasrec-ce-*')).name}.pt"
+    torch.save({"run": ["another"]}, kept)
+    assert export()[0] == whole and "going on" not in capsys.readouterr().out
 
 
 def test_the_seed_changes_the_model_and_one_seed_gives_one(shop):
