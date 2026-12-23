@@ -325,3 +325,15 @@ Added with D104, in the same way:
 | A setting of the README's table edited | `tests/test_compare.py::test_the_readme_starts_from_the_settings_the_command_uses` | the plan the command takes its settings from |
 | The temporal split's sentence in the README or a share in the report edited | `tests/test_report.py::test_what_the_temporal_split_says_is_generated` | `seqrec report --check` |
 | The README's sentence on the temporal split kept although one of its tests rejects | `tests/test_report.py::test_the_readmes_temporal_sentence_needs_two_tests_that_do_not_reject` | `temporal_readme` stops |
+
+Added with D105, in `tests/test_export_model.py`. The first three also make the command keep no files (`test_the_command_keeps_no_files_with_a_fault`):
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| `items.ids` one row off its vectors | `test_the_files_alone_show_a_fault` | lists in raw ids, from another process without torch, against the network's |
+| The encoder's positions one off | the same | the same |
+| The encoder keeps the latest of a repeated item | the same | the same |
+| Equal times trained in the order of the file | the same | the same, with the server's order written a second time |
+| A list accepted whose items swap across a larger gap, or that names an item twice | `test_lists_may_swap_only_items_whose_scores_nearly_tie` | gaps of 0.9e-4 and 1.1e-4 |
+| The last items held out, or the order of the file kept | `test_nothing_is_held_out_and_the_order_of_the_file_changes_nothing` | the 5-core counted in the test, and the same files from the rows turned round |
+| `train_cutoff_ts` from the export's files alone | `test_the_cut_off_is_the_latest_time_that_the_files_or_the_comparison_read` | a comparison that read later rows |

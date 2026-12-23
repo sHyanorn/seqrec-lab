@@ -25,11 +25,12 @@ LN_EPS = 1e-8  # as in [31]
 
 
 def attention_mask(real: torch.Tensor) -> torch.Tensor:
-    """(B, 1, L, L) boolean mask, True where attention is allowed."""
-    length = real.shape[1]
-    causal = torch.ones(length, length, dtype=torch.bool, device=real.device).tril()
-    eye = torch.eye(length, dtype=torch.bool, device=real.device)
-    return ((causal & real[:, None, :]) | eye)[:, None]
+    """(B, 1, L, L) boolean mask, True where attention is allowed: from a position to itself
+    and to every real one before it. ONNX Runtime has no boolean torch.eye, so the mask is
+    made of comparisons (D105)."""
+    key = torch.arange(real.shape[1], device=real.device)
+    query = key[:, None]
+    return (((query >= key) & real[:, None, :]) | (query == key))[:, None]
 
 
 class Attention(nn.Module):

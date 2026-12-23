@@ -1,4 +1,5 @@
-"""One CSV or Parquet file of a reader's own interactions, for `seqrec compare` (D103).
+"""One CSV or Parquet file of a reader's own interactions, for `seqrec compare` (D103) and
+`seqrec export-model` (D105).
 
 New here are finding the three columns, reading times in three notations and naming by its line
 every row that cannot be used. The rows go on to the study's `build_log` as those of any reader
@@ -10,6 +11,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import gzip
+import hashlib
 import time
 import zlib
 from array import array
@@ -255,3 +257,24 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
         "columns": names, "notations": dict(notations), "lines": dict(first_lines),
         "long": (long, long_lines),
     }  # fmt: skip
+
+
+def event_id(user: str, item: str, ts: int) -> int:
+    """The number by which recserve, the server of docs/EXPORT.md, orders a user's events of one
+    time: the first eight bytes, little-endian, of the SHA-256 of the user, the item, the time
+    in milliseconds and the word "rating", each after its length in four bytes."""
+    digest = hashlib.sha256()
+    for text in (user, item, str(ts), "rating"):
+        raw = text.encode()
+        digest.update(len(raw).to_bytes(4, "little") + raw)
+    return int.from_bytes(digest.digest()[:8], "little")
+
+
+def by_event(df: pd.DataFrame) -> pd.DataFrame:
+    """The table with `row`, which orders a user's rows of one time, taken from their event ids
+    and no longer from their places in the file (D105)."""
+    tied = df.duplicated(["user", "ts"], keep=False).to_numpy()
+    row = np.zeros(len(df), dtype=np.uint64)
+    rows = df.loc[tied, ["user", "item", "ts"]].itertuples(index=False)
+    row[tied] = np.array([event_id(*r) for r in rows], dtype=np.uint64)
+    return df.assign(row=row)

@@ -47,11 +47,12 @@ def test_analyze_and_report_check_run_without_torch(tmp_path):
 
 
 def test_commands_that_need_torch_name_the_extras_that_install_it():
-    """Without torch, `compare`, `run`, `test`, `tune` and `rq4 verify` exit with status 1 and
-    name the two extras of the README, with no traceback."""
+    """Without torch, `compare`, `export-model`, `run`, `test`, `tune` and `rq4 verify` exit with
+    status 1 and name the two extras of the README, with no traceback."""
     plan = "configs/plans/m2-pilot.toml"
     rq4 = ["rq4", "verify", "results", "--prepared-stats", "stats.csv", "--out", "out.csv"]
-    for args in (["compare", "x.csv"], ["run", plan], ["test", plan], ["tune", plan], rq4):
+    own = (["compare", "x.csv"], ["export-model", "x.csv"])
+    for args in (*own, ["run", plan], ["test", plan], ["tune", plan], rq4):
         out = without_torch(args)
         assert out.returncode == 1, out.stderr
         assert "Traceback" not in out.stderr, out.stderr

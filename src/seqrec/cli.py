@@ -1,4 +1,5 @@
-"""Command line: `seqrec compare FILE` for one's own data, and for the study's
+"""Command line: `seqrec compare FILE` and `seqrec export-model FILE...` for one's own data, and
+for the study's
 `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
 `seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec figures --out DIR`, `seqrec export`,
@@ -57,6 +58,23 @@ def main(argv=None) -> int:
     )
     comp.add_argument("--dir", type=Path, help="default: own/<name of the file>")
     comp.add_argument("--device", default=None)
+
+    model = sub.add_parser(
+        "export-model",
+        help="train the loss that compare ranked first on all orders and write it for a server",
+    )
+    model.add_argument(
+        "file", type=Path, nargs="+", help="as for compare; the rows of several files are joined"
+    )
+    for role in ("user", "item", "time"):
+        model.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
+    model.add_argument("--since", metavar="DATE", help="leave out rows from before this day")
+    model.add_argument(
+        "--dir", type=Path, help="the comparison's directory; default: own/<name of the first file>"
+    )
+    model.add_argument("--arm", choices=[A2, A3, A1, A4], help="default: the one ranked first")
+    model.add_argument("--seed", type=int, help="default: the comparison's first")
+    model.add_argument("--device", default=None)
 
     data = sub.add_parser("data", help="download and preprocess datasets")
     data_sub = data.add_subparsers(dest="action", required=True)
@@ -309,8 +327,8 @@ def main(argv=None) -> int:
 
         prepare(args.datasets, args.data_dir, args.results_dir)
         return 0
-    if args.command == "compare":
-        return _compare(args)
+    if args.command in ("compare", "export-model"):
+        return _own(args)
     if args.command in ("run", "test", "tune"):
         torch = _torch(args.command)
         if torch is None:
@@ -444,23 +462,29 @@ def _positive(text: str) -> int:
     return value
 
 
-def _compare(args) -> int:
-    torch = _torch("compare")
+def _own(args) -> int:
+    """`compare` and `export-model`, which read one's own files."""
+    torch = _torch(args.command)
     if torch is None:
         return 1
     from seqrec import models  # noqa: F401  registers the arms
     from seqrec.runner.compare import Stop, compare
+    from seqrec.runner.export_model import export_model
 
     device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
-    out = args.dir or Path("own") / Path(args.file.name.removesuffix(".gz")).stem
+    first = args.file if args.command == "compare" else args.file[0]
+    out = args.dir or Path("own") / Path(first.name.removesuffix(".gz")).stem
     flags = {role: getattr(args, role) for role in ("user", "item", "time")}
     try:
+        if args.command == "export-model":
+            export_model(args.file, out, device, flags, args.arm, args.seed, args.since)
+            return 0
         return compare(
             args.file, out, device, flags, args.arms, args.seeds, args.settings, args.since,
             args.max_epochs, args.ce_chunk, args.validation_only,
         )  # fmt: skip
     except Stop as err:
-        print(f"[compare] {err}", file=sys.stderr)
+        print(f"[{args.command}] {err}", file=sys.stderr)
         return 1
 
 

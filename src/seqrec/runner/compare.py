@@ -343,33 +343,44 @@ def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], list[
     return kept, lines
 
 
-def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
-    """What the runs show: a first line with the answer, the table, and what it rests on."""
-    summaries, tests, ranks, lost = {}, {}, {}, []
+def mean(rows: list[dict], metric: str) -> float:
+    return float(np.mean([r[metric] for r in rows]))
+
+
+def scores(
+    cfgs: list[RunConfig], runs_dir: Path, tested: bool
+) -> tuple[dict[str, list[dict]], dict[str, list[dict]], dict[str, float], list[str]]:
+    """Each arm's summaries and test scores, a seed each; its mean NDCG@10 on test data, or on
+    validation where none were read, the highest first; and a line for each run without one."""
+    summaries, tests, lost = {}, {}, []
     for cfg in cfgs:
-        run_dir = run_dir_of(cfg, runs_dir)
         summary = read_summary(cfg, runs_dir)
         if summary["status"] != "trained":  # diverged at its first epoch: no scores at all
             lost.append(f"{cfg.run_id} {summary['status']} and is left out.")
             continue
         summaries.setdefault(cfg.arm, []).append(summary)
         if tested:
-            test = json.loads((run_dir / "test.json").read_text(encoding="utf-8"))
-            tests.setdefault(cfg.arm, []).append(test["test"])
-            with np.load(run_dir / "test_ranks.npz") as kept:  # kept for the bootstrap (D056)
-                ranks.setdefault(cfg.arm, []).append(ndcg(kept["test"]))
-
+            text = (run_dir_of(cfg, runs_dir) / "test.json").read_text(encoding="utf-8")
+            tests.setdefault(cfg.arm, []).append(json.loads(text)["test"])
     if not summaries:
         raise Stop(f"no run gave a score: {' '.join(lost)}")
+    rows = tests or {a: [s["validation"] for s in x] for a, x in summaries.items()}
+    means = {a: mean(x, "ndcg@10") for a, x in rows.items()}
+    return summaries, tests, {a: means[a] for a in sorted(means, key=means.get, reverse=True)}, lost
 
-    def mean(rows: list[dict], metric: str) -> float:
-        return float(np.mean([r[metric] for r in rows]))
 
+def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
+    """What the runs show: a first line with the answer, the table, and what it rests on."""
+    summaries, tests, score, lost = scores(cfgs, runs_dir, tested)
+    ranks = {}
+    for cfg in cfgs if tested else []:
+        if read_summary(cfg, runs_dir)["status"] == "trained":
+            with np.load(run_dir_of(cfg, runs_dir) / "test_ranks.npz") as kept:  # D056
+                ranks.setdefault(cfg.arm, []).append(ndcg(kept["test"]))
     validation = {a: mean([s["validation"] for s in x], "ndcg@10") for a, x in summaries.items()}
-    score = {a: mean(x, "ndcg@10") for a, x in tests.items()} if tested else validation
-    ranked = sorted(score, key=score.get, reverse=True)
+    ranked = list(score)
     reference = REFERENCE if REFERENCE in score else ranked[0]
-    best, compared = ranked[0], [a for a in score if a != reference]
+    best, compared = ranked[0], [a for a in summaries if a != reference]
     used = {c.arm: DATASET_NAMES.get(c.tag, "") for c in cfgs}
     seeds = [len(x) for a, x in summaries.items() if a not in FLOOR_ARMS]
     found = {}
