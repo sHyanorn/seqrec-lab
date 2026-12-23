@@ -22,11 +22,11 @@ Take the settings of the dataset nearest to yours in interactions per user, or V
 | Time, GPU memory | 1.3 to 2.4 min, 0.7 GiB | 14.3 to 16.5 min, 0.3 GiB | 5.2 to 5.8 min, 0.3 GiB |
 <!-- END generated:start-here -->
 
-Every run uses Adam, batches of 128 users and shared embeddings, and reads a user's last 200 items on MovieLens-1M, 50 elsewhere. Times are whole runs on an RTX 4090; memory is the peak PyTorch allocated in training. Exact settings: `configs/plans/m3-final-<dataset>.toml`.
+Every run uses Adam, batches of 128 users and shared embeddings, and reads a user's last 200 items on MovieLens-1M, 50 elsewhere. Times are whole runs on an RTX 4090; memory is the peak PyTorch allocated. Settings: `configs/plans/m3-final-<dataset>.toml`.
 
 ## Your own data
 
-You need [uv](https://docs.astral.sh/uv/), a git clone of this repository, and one CSV or Parquet file with a user, an item and a time in each row:
+You need [uv](https://docs.astral.sh/uv/), a git clone, and one CSV or Parquet file with a user, an item and a time in each row:
 
 ```
 uv sync --locked --extra cu132      # Linux with an NVIDIA GPU; --extra cpu without one; no extra on Windows or Apple silicon
@@ -36,13 +36,13 @@ uv run seqrec export-model orders.csv    # the loss that scored highest, for a s
 uv run seqrec lists own/orders/export/<version> orders.csv    # ten items per customer
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside three models that need no training: best sellers, what followed the last item, and BM25 between items. It says first whether training beats those, by how much and with how many seeds.
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four models fitted in seconds: best sellers, what followed the last item, BM25 between items, and recserve's ALS. It says first whether a trained network beats those, and by how much.
 
 - **Rows.** Take out returns, postage and manual entries first: each row counts as a purchase. `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Parquet needs `--with pyarrow` after `uv run`.
-- **Measure.** The question is what a user's next order holds: of the last order, or row where each has its own time, one item new to the user is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place. Repeated purchases are removed, so the result says nothing about them.
-- **Users and items.** They stay only while each has five of the other, the 5-core. `--core 2` trains on more, and asks the same questions ([D106](docs/DECISIONS.md)).
+- **Measure.** The question is what a user's next order holds: one new item of the last order is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place. Repeated purchases are removed, so the result says nothing about them.
+- **Users and items.** They stay only while each has five of the other, the 5-core. `--core 2` trains on more, with the same questions ([D106](docs/DECISIONS.md)).
 - **Settings and seeds.** The first look takes Video_Games' settings, a guess that can turn two losses round. `--settings all` tries all three on validation. One seed compares trained models, five compare the losses.
-- **Time.** An estimate is printed first, and after a stop the same command goes on. A run ends 30 or 60 epochs after its best validation score, or at `--max-epochs`. With 100,000 users and 40,000 items a loss takes 7 to 19 hours on four CPU threads and minutes on a GPU.
+- **Time.** An estimate is printed first, and after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE, in 92, 129 and 192 epochs, and 11.6 to export the first. With 100,000 users and 40,000 items a loss takes 7 to 19 hours there and minutes on a GPU.
 - **Serving.** `export-model` trains on every row and writes a model that [recserve](https://github.com/sHyanorn/recserve) loads ([EXPORT](docs/EXPORT.md)). Give both commands the train file of its `make split`: its ranker learns from later rows.
 
 All files go to `own/`, which git ignores.
@@ -87,7 +87,7 @@ The first rebuilds every test, and on Linux `git status` then shows no change. T
 
 - Three datasets with 3,416 to 25,612 items; MovieLens-20M was dropped for cost ([D070](docs/DECISIONS.md)), and its tests count as not rejected.
 - MovieLens-1M's directional and equivalence comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs (D032).
-- On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there, as published.
+- On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there.
 - The Steam reversal of [5]'s order comes mostly from SASRec-CE, which scores 15.3% above [5]'s value on a catalogue 8% smaller than [5]'s.
 - Sampled softmax was tested for equivalence to full cross-entropy, not for a difference.
 

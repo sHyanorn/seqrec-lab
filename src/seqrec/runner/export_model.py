@@ -56,6 +56,7 @@ NO_PRODUCT = {
     "mostpop": "it has no vectors, and a server's list of best sellers does the same",
     "transition": "it has no vectors, and a server's counts of items bought together do the same",
     "bm25": "it has no vectors, and a server's counts of items bought together do much the same",
+    "als": "recserve's build fits it itself, with the same settings",
 }
 WINDOW = 4  # events the encoder takes for each item it reads: room for repeats and unknown items
 TOLERANCE = 1e-4  # recserve's on a user vector, and here also on the scores of items that swap

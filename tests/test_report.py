@@ -65,6 +65,8 @@ SIZE = re.compile(r"(?<![\d.])\d+(?:\.\d+)? [MG]B\b")
 # The sizes of the environments without torch and with `--extra cpu`, measured when they were
 # written in the README (D099, D105); no results file holds them.
 MEASURED = "(509 MB, 93 of them ONNX and its runtime, against 1.3 GB with `--extra cpu`)"
+# One run of `seqrec compare` and of `seqrec export-model` on a shop's file (D105).
+TIMED = "took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE,"
 # [3]'s own result, quoted in section 1 of the report; no results file holds it.
 QUOTED = "its own implementation reproduces it on 3 of 4 datasets"
 # Every "p = X" of the three documents outside the generated blocks, in order: the words its
@@ -457,6 +459,7 @@ def typed_errors(root: Path) -> list[str]:
             f"on a catalogue {catalogue} than [5]'s",
             f"Three datasets with {min(sizes):,} to {max(sizes):,} items",
             MEASURED,
+            TIMED,
             f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
             f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
         ],

@@ -1,8 +1,8 @@
 """Floor baselines B1 (MostPop) and B2 (first-order transition), METHODS 4.4, and the BM25
-item-item model of `seqrec compare` (D111).
+item-item and ALS models of `seqrec compare` (D111).
 
-All statistics come from the training split only and carry its fingerprint. They need no
-training, so the first epoch reports convergence and the runner stops after it.
+All statistics come from the training split only and carry its fingerprint. They are ready once
+they are built, so the first epoch reports convergence and the runner stops after it.
 """
 
 from __future__ import annotations
@@ -150,6 +150,43 @@ class ItemItem(_Baseline):
         return dense_rank_rows(torch.from_numpy((history @ self.near).toarray())).to(inputs.device)
 
 
+# The ALS of recserve's build for a shop, with alpha 1, and the seed of its first item vectors.
+FACTORS, REGULARIZATION, ROUNDS, SEED = 64, 0.05, 15, 1
+
+
+def fold(vectors: np.ndarray) -> np.ndarray:
+    """What to add up of these vectors to get the vector that fits a set of them best: with
+    alpha 1 every least squares step of implicit ALS is this one product."""
+    gram = vectors.T @ vectors + REGULARIZATION * np.eye(FACTORS)
+    return np.linalg.solve(gram, vectors.T).T
+
+
+def item_vectors(train: TrainSplit) -> np.ndarray:
+    """The item vectors of ALS on who bought what, 0 for an item without a training row. Each
+    step is solved exactly, where implicit 0.7.3 takes three steps of conjugate gradients."""
+    seqs = train.seqs
+    shape = len(seqs), train.n_items + 1
+    bought = sparse.csr_matrix((np.ones(len(seqs.items)), seqs.items, seqs.indptr), shape=shape)
+    items = np.random.default_rng(SEED).random((shape[1], FACTORS))
+    for _ in range(ROUNDS):
+        items = bought.T @ fold(bought @ fold(items))
+    return items
+
+
+class ALS(_Baseline):
+    """Score of j: its vector times the user's, which is fitted to the input items."""
+
+    def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
+        super().__init__(cfg, train, device)
+        self.items = item_vectors(train)
+        self.folded = fold(self.items)
+
+    def score(self, inputs: torch.Tensor) -> torch.Tensor:
+        users = self.folded[inputs.cpu().numpy()].sum(1)  # row 0, the padding, is 0
+        return torch.from_numpy(users @ self.items.T).float().to(inputs.device)
+
+
+register_arm("als")(ALS)
 register_arm("bm25")(ItemItem)
 register_arm("mostpop")(MostPop)
 register_arm("transition")(Transition)

@@ -21,6 +21,7 @@ from seqrec.data.registry import (
     OWN_SPLITS,
     RQ5_SEEDS,
 )
+from seqrec.runner.config import SIMPLE
 
 
 def main(argv=None) -> int:
@@ -34,10 +35,9 @@ def main(argv=None) -> int:
     for role in ("user", "item", "time"):
         comp.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
     comp.add_argument(
-        "--arms", nargs="+", choices=[A2, A3, A1, A4, A5, "mostpop", "transition", "bm25"],
-        default=[A2, A3, A1, "mostpop", "transition", "bm25"],
-        help="default: full cross-entropy, sampled softmax, BCE with one negative, and three that "
-        "need no training: popularity, what followed the last item, and BM25 between items",
+        "--arms", nargs="+", choices=[A2, A3, A1, A4, A5, *SIMPLE], default=[A2, A3, A1, *SIMPLE],
+        help="default: full cross-entropy, sampled softmax, BCE with one negative, and four simple "
+        "models: popularity, what followed the last item, BM25 between items, and ALS",
     )  # fmt: skip
     comp.add_argument("--seeds", nargs="+", type=_positive, default=[1], help="default: 1")
     comp.add_argument(

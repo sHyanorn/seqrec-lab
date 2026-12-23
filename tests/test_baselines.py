@@ -79,6 +79,31 @@ def test_item_item_is_the_bm25_model_of_implicit():
     assert np.array_equal(np.sign(ranks[:, None].numpy() - ranks.numpy()), order)
 
 
+def test_als_fits_who_bought_what_as_recserve_does():
+    """Against the same rounds solved a row at a time, as ridge regressions with the settings of
+    recserve's build. A user's scores are their fit times the items. Item 41 is in no row."""
+    rng = np.random.default_rng(1)
+    rows = [rng.choice(np.arange(1, 41), rng.integers(2, 12), replace=False).tolist()
+            for _ in range(60)]  # fmt: skip
+    model = baselines.ALS(cfg("als"), train_split(rows, 41), CPU)
+    bought = np.array([[i in r for i in range(42)] for r in rows], dtype=float)
+
+    def fit(vectors, wanted):
+        """Ridge regression: the vector that gives 1 for the rows wanted and 0 for the others."""
+        padded = np.vstack([vectors, math.sqrt(0.05) * np.eye(64)])
+        return np.linalg.lstsq(padded, np.append(wanted, np.zeros(64)), rcond=None)[0]
+
+    y = np.random.default_rng(1).random((42, 64))
+    for _ in range(15):
+        users = np.array([fit(y, b) for b in bought])
+        y = np.array([fit(users, b) for b in bought.T])
+    assert np.allclose(model.items, y, atol=1e-6) and not y[0].any() and not y[41].any()
+    history = [5, 1, 9]
+    scores = model.score(torch.tensor([[0, 0, *history]]))
+    wanted = fit(y, np.isin(np.arange(42), history)) @ y.T
+    assert scores.dtype == torch.float32 and np.allclose(scores[0], wanted, atol=1e-6)
+
+
 def test_dense_rank_keeps_ties_and_order():
     key = torch.tensor([[5, 1, 5, 9, 1], [10**12, 3, 10**12 + 1, 0, 3]])
     ranks = baselines.dense_rank_rows(key)
@@ -88,7 +113,7 @@ def test_dense_rank_keeps_ties_and_order():
 def test_statistics_must_come_from_the_runs_training_split():
     train = train_split([[1, 2, 3], [2, 3]], 4)
     other = train_split([[1, 2, 3], [2, 4]], 4)
-    for arm in (baselines.MostPop, baselines.Transition, baselines.ItemItem):
+    for arm in (baselines.MostPop, baselines.Transition, baselines.ItemItem, baselines.ALS):
         model = arm(cfg("x"), train, CPU)
         model.train_epoch(train, 0)
         with pytest.raises(InvariantError, match="not computed from this training split"):
