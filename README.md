@@ -1,6 +1,6 @@
 # seqrec-lab
 
-Which loss should you train a sequential recommender with, and does the answer hold on your own data? This is a pre-registered study of SASRec, BERT4Rec and gSASRec on three public datasets, with a command, `seqrec compare`, that trains its losses on your file.
+Which loss should you train a sequential recommender with, and does the answer hold on your own data? This is a pre-registered study of SASRec, BERT4Rec and gSASRec on three public datasets, with commands that train its losses on your file and write the best one for a server.
 
 <!-- BEGIN generated:answer -->
 **Train SASRec with full cross-entropy.** With the same tuning budget for every model it scored highest on all three datasets. It beats BCE with one negative, SASRec's original loss, by 26.5% to 39.7% in NDCG@10, and it scores 2.9% to 22.8% above BERT4Rec. Sampled softmax ends 1.8% to 4.8% below it and needs less memory, so it is the one to try when the catalogue is too large for full cross-entropy.
@@ -22,7 +22,7 @@ Take the settings of the dataset nearest to yours in interactions per user:
 | Time, GPU memory | 1.3 to 2.4 min, 0.7 GiB | 14.3 to 16.5 min, 0.3 GiB | 5.2 to 5.8 min, 0.3 GiB |
 <!-- END generated:start-here -->
 
-Every run uses Adam, batches of 128 users and shared input and output embeddings, and reads a user's last 200 items on MovieLens-1M and last 50 elsewhere. Times are whole runs on an RTX 4090; memory is the peak PyTorch allocated in training. Exact settings: `configs/plans/m3-final-<dataset>.toml`.
+Every run uses Adam, batches of 128 users and shared embeddings, and reads a user's last 200 items on MovieLens-1M, 50 elsewhere. Times are whole runs on an RTX 4090; memory is the peak PyTorch allocated in training. Exact settings: `configs/plans/m3-final-<dataset>.toml`.
 
 ## Your own data
 
@@ -32,22 +32,23 @@ You need [uv](https://docs.astral.sh/uv/), a git clone of this repository, and o
 uv sync --locked --extra cu132      # Linux with an NVIDIA GPU; --extra cpu without one; no extra on Windows or Apple silicon
 uv run seqrec compare orders.csv    # a first look
 uv run seqrec compare orders.csv --settings all --seeds 1 2 3 4 5    # the comparison to act on
+uv run seqrec export-model orders.csv    # the loss that scored highest, for a server
 ```
 
-It trains SASRec with full cross-entropy, sampled softmax and BCE beside MostPop, a popularity baseline. It ends with the arm, one loss or baseline, that scored highest, whether the interval of its lead excludes 0, and a table.
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside MostPop, a popularity baseline. It ends with the arm that scored highest, whether the interval of its lead excludes 0, and a table.
 
-- **Rows.** `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Unusable rows are counted and listed. Parquet needs `--with pyarrow` after `uv run`.
+- **Rows.** `--user`, `--item` and `--time` name unusual columns. Times are seconds or milliseconds since 1970, or ISO 8601. Bad rows are listed. Parquet needs `--with pyarrow` after `uv run`.
 - **Measure.** Each user's last item is ranked among all items new to that user. HR@10 is the share of users whose item is in the first ten; NDCG@10 also counts its place there. Users and items stay only while each has five interactions, the 5-core. Repeated purchases are removed, so the result says nothing about them.
-- **Equal times.** With days only, or orders of several lines, the order of the file decides which item is a user's last. The command says how often.
-- **Settings.** The first look takes the table's for the dataset nearest in interactions per user, a guess that can turn the order of two losses round ([D103](docs/DECISIONS.md)). `--settings all` trains the first seed with all three; each loss keeps its best on validation, and test data play no part in the choice.
-- **Seeds.** One seed compares trained models. Five compare the losses, with the settings used.
-- **Time.** A run ends 30 or 60 epochs after its best validation score, its patience, after 80 epochs if it has not beaten MostPop by half, or at a limit; `--max-epochs` sets both limits. After a stop the same command goes on. For 4,800 users on one CPU thread, expect two hours for the first look, six and a half with `--settings all`, and half a day with five seeds as well.
+- **Equal times.** With days only, or orders of several lines, the order of the file decides which item is a user's last.
+- **Settings and seeds.** The first look takes the table's settings for the dataset nearest in interactions per user, a guess that can turn the order of two losses round ([D103](docs/DECISIONS.md)). `--settings all` tries all three on validation. One seed compares trained models, five compare the losses.
+- **Time.** An estimate is printed first, and after a stop the same command goes on. A run ends 30 or 60 epochs after its best validation score, or at `--max-epochs`. With 100,000 users and 40,000 items a loss takes 7 to 19 hours on four CPU threads and minutes on a GPU, as above.
+- **Serving.** `export-model` trains on every row and writes item vectors and an ONNX user encoder that [recserve](https://github.com/sHyanorn/recserve) loads ([EXPORT](docs/EXPORT.md)). Give both commands the train file of its `make split`: its ranker learns from later rows. In UCI Online Retail II 0.5% of the next three weeks' rows are of items that file never had.
 
-It writes to `own/orders/` only, which git ignores.
+All files go to `own/orders/`, which git ignores.
 
 ## Results
 
-The registered analysis on leave-one-out: relative differences of mean log NDCG@10 with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is 2%. SASRec-CE, -SS and -BCE are SASRec with full cross-entropy, sampled softmax and BCE with one negative. Details: [report](docs/REPORT.md), [RESULTS](docs/RESULTS.md) and [paper](paper/training-objectives.pdf), not peer-reviewed.
+The registered analysis on leave-one-out: relative differences of mean log NDCG@10 with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is 2%. SASRec-CE, -SS and -BCE are SASRec with full cross-entropy, sampled softmax and BCE with one negative. Details, and approximate search on the item vectors: [report](docs/REPORT.md), [RESULTS](docs/RESULTS.md) and [paper](paper/training-objectives.pdf), not peer-reviewed.
 
 <!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
@@ -70,18 +71,16 @@ The registered analysis on leave-one-out: relative differences of mean log NDCG@
 On the temporal split, a secondary analysis, neither SASRec-CE nor gSASRec is separated from BERT4Rec on Steam ([report](docs/REPORT.md#7-robustness)).
 <!-- END generated:temporal-readme -->
 
-An exploratory part, approximate search on the trained item vectors, is in the [report](docs/REPORT.md#8-rq4-approximate-search-on-the-item-vectors).
-
 ## Check the numbers
 
-No GPU, dataset or PyTorch is needed; on Linux `uv sync --locked` is enough (416 MB against 1.3 GB with `--extra cpu`).
+No GPU, dataset or PyTorch is needed; on Linux `uv sync --locked` is enough (509 MB, 93 of them ONNX and its runtime, against 1.3 GB with `--extra cpu`).
 
 ```
 uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
 uv run seqrec report --check
 ```
 
-The first rebuilds every test; on Linux `git status` then shows no change. The second compares with them the generated blocks of this page, the report and RESULTS, and the sentences listed in [`verdict_sentences`](src/seqrec/analysis/report.py). To run the tests or the study itself, see [RERUN](docs/RERUN.md).
+The first rebuilds every test, and on Linux `git status` then shows no change. The second checks this page, the report and RESULTS against them. To run the tests or the study itself, see [RERUN](docs/RERUN.md).
 
 ## Limits
 
