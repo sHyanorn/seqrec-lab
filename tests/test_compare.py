@@ -439,6 +439,7 @@ def test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data(sh
             summary = json.loads(path.read_text())
             summary["validation"]["ndcg@10"] = score
             summary["status"] = "trained" if score else "diverged"
+            summary["truncated"] = False
             path.write_text(json.dumps(summary))
     assert _compare(*arms, "--settings", "all", "--seeds", "1", "2") == 0
     kept = {f"{run}-own-loo-{seed}-{dataset}" for seed in ("s1", "s2")
@@ -450,6 +451,23 @@ def test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data(sh
     assert "| SASRec-BCE | 0.1000 | 0.3000 | 0.2000 |" in text
     assert "| SASRec-SS | 0.2500 | 0.1500 | diverged |" in text
     assert "`--settings all`" not in text
+
+
+def test_a_score_that_did_not_decide_says_that_its_run_stopped_at_a_limit(shop):
+    flags = ("--arms", "sasrec-bce", "--settings", "all", "--validation-only")
+    assert _compare(*flags) == 0
+    for stopped in (True, False):
+        for dataset, score in (("ml-1m", 0.1), ("steam", 0.3), ("video-games", 0.2)):
+            path = _run("sasrec-bce", f"s1-{dataset}") / "summary.json"
+            summary = json.loads(path.read_text()) | {"best_epoch": 78, "epochs": 80}
+            summary["validation"]["ndcg@10"] = score
+            summary["truncated"] = stopped and dataset == "ml-1m"  # settings that are not kept
+            path.write_text(json.dumps(summary))
+        assert _compare(*flags) == 0
+        text = Path("own/secret-shop/result.md").read_text()
+        beside = " (79 of 80)" if stopped else ""
+        assert f"| SASRec-BCE | 0.1000{beside} | 0.3000 | 0.2000 |" in text
+        assert ("stopped at a limit and not by patience: its best epoch" in text) is stopped
 
 
 def test_the_plain_command_ends_with_the_flag_that_tries_the_other_settings(shop, capsys):

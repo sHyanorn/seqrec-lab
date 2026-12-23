@@ -289,6 +289,7 @@ Added with D103, in the same way:
 | A far catalogue not said | the same test | 300 and 60,000 items |
 | Interactions per user printed as items | the same test | 8.6, 12.4 and 165.5 |
 | `--settings all` keeping the lowest score, giving one loss's choice to all, reading test data of a run not kept, training a run of the plain command again, or taking a diverged run | `tests/test_compare.py::test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data` | scores written into the finished runs, another best for each loss |
+| A score of settings not kept shown without a word that its run stopped at a limit, or the word shown where none did | `tests/test_compare.py::test_a_score_that_did_not_decide_says_that_its_run_stopped_at_a_limit` | a summary set to stop at a limit, and set back |
 | `--settings all` not named at the end of the plain command, named with `--validation-only` only, or left out of `result.md` | `tests/test_compare.py::test_the_plain_command_ends_with_the_flag_that_tries_the_other_settings` | the last lines, with and without test data |
 | A run under 1.5 times MostPop's score left to the study's start limit, or one above it stopped as well | `tests/test_compare.py::test_a_run_that_stays_near_mostpop_stops_early_and_others_go_on` | the stop reason and the epochs of two runs |
 | Another start limit than 80, one for gSASRec or BERT4Rec, or `--max-epochs` setting one of the two limits only | `tests/test_compare.py::test_max_epochs_sets_both_limits_and_the_study_gives_the_rest` | the limits of every arm beside the study's |
