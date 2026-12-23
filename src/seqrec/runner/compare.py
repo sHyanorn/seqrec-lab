@@ -8,6 +8,7 @@ is written to one directory, `own/<name of the file>` unless --dir names another
     data/processed/own/log.npz   the interactions, deduplicated and sorted
     bad-rows.csv                 every row that could not be used, with its line and the reason
     plan.toml, runs/compare/     the runs, as `seqrec run` keeps them
+    tuning.toml                  with --settings all, the runs that choose each loss's settings
     result.md                    what the command prints at its end
 """
 
@@ -16,8 +17,8 @@ from __future__ import annotations
 import json
 import math
 import os
-import shlex
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +42,7 @@ from seqrec.runner.run import REPO_ROOT, config_conflicts, git_commit, run_dir_o
 ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", "mostpop")
 REFERENCE = "sasrec-ce"  # the arm the others are compared with, when it is among them
 BATCH = "compare"
+ALL = "all"  # each loss gets the best of the three studied settings for it
 # Seeds per arm from which a difference speaks for the loss and not only for the trained
 # models: the study's own minimum (METHODS 7.5) and the number its bootstrap's coverage was
 # measured at (D056). With fewer, D103 gives the coverage.
@@ -136,7 +138,7 @@ def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device
     if free is None:
         log("[compare] the free memory of this system is unknown; not checked")
         return
-    for cfg in {c.arm: c for c in cfgs}.values():
+    for cfg in {(c.arm, c.tag): c for c in cfgs}.values():
         need, logits = needed_bytes(cfg, splits)
         if need <= free:
             continue
@@ -228,70 +230,65 @@ def equal_times(user: np.ndarray, ts: np.ndarray) -> list[str]:
     ]
 
 
-def settings(splits: SplitSet, dataset: str | None) -> tuple[str, list[str]]:
-    """The studied dataset whose settings are used, and the sentences that say so."""
+def settings(splits: SplitSet, dataset: str | None) -> tuple[tuple[str, ...], list[str]]:
+    """The studied datasets whose settings are trained, and what the result says of them."""
     sizes, n = study_sizes(), splits.n_items
-    per_user = splits.meta["interactions"] / splits.meta["users"]
-    chosen = dataset or nearest(per_user)
-    rule = f"the nearest in interactions per user, {sizes[chosen][1]:.1f} to your {per_user:.1f}"
-    why = "as --settings asks" if dataset else rule
-    said = [
-        f"the settings are those the study tuned on {DATASET_NAMES[chosen]}, {why}. That they "
-        "suit your file is a guess: nothing was tuned on it"
-    ]
+    if dataset == ALL:
+        used, said = STUDIED, ["no other settings than these were tried on your file"]
+    else:
+        per_user = splits.meta["interactions"] / splits.meta["users"]
+        used = (dataset or nearest(per_user),)
+        theirs = sizes[used[0]][1]
+        rule = f"the nearest in interactions per user, {theirs:.1f} to your {per_user:.1f}"
+        said = [
+            f"the settings are those the study tuned on {DATASET_NAMES[used[0]]}, "
+            f"{'as --settings asks' if dataset else rule}. That they suit your file is a guess: "
+            "nothing was tuned on it",
+            "every loss had the settings of this one dataset. On some of the four shops' files "
+            "this was measured on, another choice turned the order of full cross-entropy and "
+            f"sampled softmax round. `--settings {ALL}` gives each loss its own best of the "
+            "study's three on validation, and trains the first seed three times for it",
+        ]
     items = [x for x, _ in sizes.values()]
     low, high = min(items), max(items)
     if not low / FAR <= n <= high * FAR:
         said.append(
-            f"your {n:,} items lie far outside the study's {low:,} to {high:,}, so the guess is a "
-            "weak one"
+            f"your {n:,} items lie far outside the study's {low:,} to {high:,}, so its settings "
+            "are a weak guess"
         )
-    return chosen, said
-
-
-def other_settings(argv: list[str], path: Path, out: Path, chosen: str) -> str:
-    """The reader's own command on validation, once for each of the other studied datasets. Of
-    two --dir the last one counts, so theirs stays in the line."""
-    uv = "uv run --with pyarrow" if path.suffix == ".parquet" else "uv run"
-    theirs = shlex.join(x for x in argv if x != "--validation-only")
-    return "\n".join(
-        f"{uv} seqrec {theirs} --settings {d} --validation-only --dir {shlex.quote(f'{out}-{d}')}"
-        for d in study_sizes() if d != chosen
-    )  # fmt: skip
+    return used, said
 
 
 def configs(
-    splits: SplitSet, dataset: str, arms, seeds, max_epochs: int | None, ce_chunk: int | None
+    splits: SplitSet, datasets, arms, seeds, max_epochs: int | None, ce_chunk: int | None
 ) -> list[RunConfig]:
-    """One run per arm and seed, a floor baseline once: the study's final run of that arm on
-    `dataset`, on the file. Inputs are as long as the study's, or as the longest history when
-    that is shorter, which cuts padding only."""
+    """For each of the datasets one run per arm and seed: the study's final run of that arm on
+    it, on the file, with the dataset as its tag. A floor baseline has no settings and runs
+    once. Inputs are as long as the study's, or as the longest history when that is shorter,
+    which cuts padding only."""
     longest = int(splits.validation.inputs.lengths().max()) + 1  # before the test item
-    source = study_runs(dataset)
+    source = {d: study_runs(d) for d in datasets}
     out = []
-    for seed in seeds:
-        for arm in arms:
-            if arm in FLOOR_ARMS and seed != seeds[0]:
-                continue
-            cfg = source[arm]
-            params = dict(cfg.params)
-            if ce_chunk and arm == "sasrec-ce":
-                params["ce_chunk"] = ce_chunk
-            limits = {}
-            if max_epochs and arm not in FLOOR_ARMS:
-                limits = {"max_epochs": max_epochs}
-            out.append(replace(
-                cfg, batch=BATCH, dataset=OWN, seed=seed, params=params,
-                max_len=min(SPECS[dataset].max_len, longest), **limits,
-            ))  # fmt: skip
+    for dataset, seed, arm in product(datasets, seeds, arms):
+        cfg = replace(source[dataset][arm], batch=BATCH, dataset=OWN, seed=seed)
+        if arm in FLOOR_ARMS:
+            if (dataset, seed) == (datasets[0], seeds[0]):
+                out.append(replace(cfg, max_len=SPECS[OWN].max_len))
+            continue
+        more = {"ce_chunk": ce_chunk} if ce_chunk and arm == "sasrec-ce" else {}
+        out.append(replace(
+            cfg, tag=dataset, params=cfg.params | more, max_epochs=max_epochs or cfg.max_epochs,
+            max_len=min(SPECS[dataset].max_len, longest),
+        ))  # fmt: skip
     return out
 
 
-def plan_text(cfgs: list[RunConfig], dataset: str) -> str:
+def plan_text(cfgs: list[RunConfig]) -> str:
     """The runs as a plan that `seqrec run` reads."""
-    fields = ("arm", "seed", "max_epochs", "patience", "start_limit", "guard_hours", "max_len")
+    fields = ("arm", "seed", "tag", "max_epochs", "patience", "start_limit", "guard_hours",
+              "max_len")  # fmt: skip
     lines = [
-        f"# Written by `seqrec compare`, with the settings of the study's final runs on {dataset}.",
+        "# Written by `seqrec compare`. The tag is the studied dataset whose settings a run has.",
         f'batch = "{BATCH}"\n\n[defaults]\ndataset = "{OWN}"\nsplit = "loo"\nphase = "final"',
     ]
     for cfg in cfgs:
@@ -301,12 +298,32 @@ def plan_text(cfgs: list[RunConfig], dataset: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def read_summary(cfg: RunConfig, runs_dir: Path) -> dict:
+    return json.loads((run_dir_of(cfg, runs_dir) / "summary.json").read_text(encoding="utf-8"))
+
+
+def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], str]:
+    """For each loss the dataset whose settings gave it the highest validation NDCG@10, and
+    the table of all these scores. A run that diverged has none."""
+    score, arms = {}, dict.fromkeys(c.arm for c in cfgs if c.tag)
+    for cfg in cfgs:
+        summary = read_summary(cfg, runs_dir)
+        if summary["status"] == "trained":
+            score[cfg.arm, cfg.tag] = summary["validation"]["ndcg@10"]
+    kept = {a: max(STUDIED, key=lambda d: score.get((a, d), -1)) for a in arms}
+    rows = [
+        [ARM_NAMES[a], *(f"{score[a, d]:.4f}" if (a, d) in score else "diverged" for d in STUDIED)]
+        for a in arms
+    ]
+    return kept, table(["Validation NDCG@10", *(DATASET_NAMES[d] for d in STUDIED)], rows)
+
+
 def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
     """What the runs show: a first line with the answer, the table, and what it rests on."""
     summaries, tests, ranks, lost = {}, {}, {}, []
     for cfg in cfgs:
         run_dir = run_dir_of(cfg, runs_dir)
-        summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+        summary = read_summary(cfg, runs_dir)
         if summary["status"] != "trained":  # diverged at its first epoch: no scores at all
             lost.append(f"{cfg.run_id} {summary['status']} and is left out.")
             continue
@@ -328,6 +345,7 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
     ranked = sorted(score, key=score.get, reverse=True)
     reference = REFERENCE if REFERENCE in score else ranked[0]
     best, compared = ranked[0], [a for a in score if a != reference]
+    used = {c.arm: DATASET_NAMES.get(c.tag, "") for c in cfgs}
     seeds = [len(x) for a, x in summaries.items() if a not in FLOOR_ARMS]
     found = {}
     if tested and compared:
@@ -349,7 +367,7 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
 
     def row(a: str) -> list[str]:
         runs = summaries[a]
-        cells = [ARM_NAMES[a], str(len(runs)), f"{validation[a]:.4f}"]
+        cells = [ARM_NAMES[a], used[a], str(len(runs)), f"{validation[a]:.4f}"]
         if tested:
             cells += [f"{score[a]:.4f}", f"{mean(tests[a], 'hr@10'):.4f}", difference(a)]
         epochs = "" if a in FLOOR_ARMS else (
@@ -372,7 +390,7 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
         else:
             first += (f". The 95% interval of its difference to {name} includes 0, so this file "
                       "does not separate the two")  # fmt: skip
-    header = ["Arm", "Seeds", "Validation NDCG@10"]
+    header = ["Arm", "Settings", "Seeds", "Validation NDCG@10"]
     if tested:
         header += ["Test NDCG@10", "Test HR@10", f"Against {ARM_NAMES[reference]} (95% interval)"]
     header += ["Best epoch", "Stopped by", "Minutes"]
@@ -400,8 +418,8 @@ def seeds_line(seeds: list[int], users: int) -> str:
     if max(seeds) == 1:
         return (
             f"The intervals hold for these trained models: they draw the {users:,} test users "
-            f"anew and know one seed per arm. Whether the loss makes the difference takes "
-            f"{ENOUGH_SEEDS} seeds: --seeds 1 2 3 4 5."
+            f"anew and know one seed per arm. Whether the loss makes the difference with these "
+            f"settings takes {ENOUGH_SEEDS} seeds: --seeds 1 2 3 4 5."
         )
     n = span(seeds, "d")
     text = f"The intervals draw the {users:,} test users and the {n} seeds of each arm anew."
@@ -425,7 +443,6 @@ def compare(
     max_epochs: int | None = None,
     ce_chunk: int | None = None,
     validation_only: bool = False,
-    argv: list[str] | None = None,
     log=print,
 ) -> int:
     """The command; returns its exit status. Run again with the same flags it goes on where it
@@ -442,33 +459,42 @@ def compare(
         splits, notes = prepare(path, flags, out, since, log)
     except BadFile as err:
         raise Stop(str(err)) from err
-    chosen, said = settings(splits, dataset)
-    cfgs = configs(splits, chosen, tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds)),
-                   max_epochs, ce_chunk)  # fmt: skip
-    if all(c.arm in FLOOR_ARMS for c in cfgs):  # which have no settings
-        said = []
-    runs_dir, plan = out / "runs", out / "plan.toml"
-    log(f"[compare] the runs and their settings are in {plan}")
+    arms, seeds = tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds))
+    if all(a in FLOOR_ARMS for a in arms):  # which have no settings
+        used, said = STUDIED[:1], []
+    else:
+        used, said = settings(splits, dataset)
+    cfgs = configs(splits, used, arms, seeds, max_epochs, ce_chunk)
+    runs_dir = out / "runs"
     if clash := config_conflicts(cfgs, runs_dir):
-        raise Stop(f"{out} holds {clash[0]} with other settings; give the flags it was started "
-                   "with, or name another --dir")  # fmt: skip
+        raise Stop(f"{out} holds {clash[0]} from other flags; give those it was started with, or "
+                   "name another --dir")  # fmt: skip
     check_training(cfgs, splits, device, log)
-    plan.write_text(plan_text(cfgs, chosen), encoding="utf-8")
-    if run_batch(plan, runs_dir, out / "data", device, log=log):
-        raise Stop(
-            f"a run failed and no test data were read; error.txt in its directory under {runs_dir} "
-            "says why. Delete that directory to train the run anew"
-        )
+
+    def train(cfgs: list[RunConfig], plan: Path) -> None:
+        plan.write_text(plan_text(cfgs), encoding="utf-8")
+        log(f"[compare] the runs and their settings are in {plan}")
+        if run_batch(plan, runs_dir, out / "data", device, log=log):
+            raise Stop(
+                "a run failed and no test data were read; error.txt in its directory under "
+                f"{runs_dir} says why. Delete that directory to train the run anew"
+            )
+
+    tried = []
+    if len(used) > 1:  # the first seed chooses, and only the runs kept go on to test data
+        first = [c for c in cfgs if c.seed == seeds[0]]
+        train(first, out / "tuning.toml")
+        kept, scores = choose(first, runs_dir)
+        cfgs = [c for c in cfgs if kept.get(c.arm, "") == c.tag]
+        tried = ["", f"Each loss kept the settings that scored highest for it, on seed {seeds[0]}:",
+                 "", scores]  # fmt: skip
+    plan = out / "plan.toml"
+    train(cfgs, plan)
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
         raise Stop("a test read failed or was refused, as the lines above say")
-    lines = result(cfgs, runs_dir, not validation_only, splits)
+    lines = result(cfgs, runs_dir, not validation_only, splits) + tried
     lines += [f"{line[0].upper()}{line[1:]}." for line in notes + said]
     text = "\n".join(lines) + "\n"
     (out / "result.md").write_text(text, encoding="utf-8")
     log("\n" + text)
-    if said and argv and not dataset:  # in no file, since the lines name the reader's
-        log("Other settings may suit your file better. These lines try the other two on "
-            "validation. Keep the settings with the highest validation NDCG@10, and run their "
-            "line without --validation-only for the test scores:\n\n"
-            + other_settings(argv, path, out, chosen))  # fmt: skip
     return 0

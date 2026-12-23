@@ -287,9 +287,10 @@ Added with D103, in the same way:
 | `--validation-only` reading test data | `tests/test_compare.py::test_the_command_reads_test_data_once_and_goes_on_where_it_stopped` | no `test_access.jsonl` |
 | The nearest dataset taken by items, or by difference instead of ratio | `tests/test_compare.py::test_the_nearest_in_interactions_per_user_is_chosen_and_a_far_catalogue_is_said` | 60 interactions per user are nearer to 165.5 than to 12.4 as a ratio |
 | A far catalogue not said | the same test | 300 and 60,000 items |
-| The lines for the other settings without a flag of the reader's, with the settings already used, with `--validation-only` twice or not at all, with the directory of the first run or an unquoted one, for a Parquet file without pyarrow, or after `--settings` | `tests/test_compare.py::test_the_command_ends_with_the_lines_that_try_the_other_settings` | the test runs the printed lines |
-| These lines after floor arms alone | `tests/test_compare.py::test_floor_arms_alone_are_given_without_settings_or_seeds` | the output |
-| These lines in `result.md` | `tests/test_compare.py::test_nothing_of_the_file_is_written_outside_its_directory` | the file's name |
+| Interactions per user printed as items | the same test | 8.6, 12.4 and 165.5 |
+| `--settings all` keeping the lowest score, giving one loss's choice to all, reading test data of a run not kept, training a run of the plain command again, or taking a diverged run | `tests/test_compare.py::test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data` | scores written into the finished runs, another best for each loss |
+| `--settings all` not named at the end of the plain command, named with `--validation-only` only, or left out of `result.md` | `tests/test_compare.py::test_the_plain_command_ends_with_the_flag_that_tries_the_other_settings` | the last lines, with and without test data |
+| Memory checked for one of an arm's settings only | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | the first of three needs the most |
 | "excludes 0" said of every interval | `tests/test_compare.py::test_the_first_line_says_who_is_ahead_and_whether_the_interval_excludes_0` | two arms of equal skill |
 | Three seeds taken for enough | `tests/test_compare.py::test_the_table_says_what_its_seeds_can_carry` | the line under the table |
 | Memory not checked before training | `tests/test_compare.py::test_memory_is_checked_before_training_and_names_the_flag_that_helps` | no run directory after the refusal |
