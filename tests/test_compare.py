@@ -460,6 +460,50 @@ def test_the_plain_command_ends_with_the_flag_that_tries_the_other_settings(shop
         assert text in capsys.readouterr().out
 
 
+def test_a_run_that_stays_near_mostpop_stops_early_and_others_go_on(shop, monkeypatch):
+    monkeypatch.setattr(compare, "START_LIMIT", 3)
+    for name, factor in (("under", 1e9), ("over", 0.0)):  # times MostPop's score, 1.5 in the study
+        monkeypatch.setattr(run_mod, "START_FACTOR", factor)
+        flags = ["--arms", "sasrec-bce", "--settings", "video-games", "--dir", name]
+        assert cli_main(["compare", "secret-shop.csv", *flags]) == 0
+        (path,) = Path(name).glob("runs/compare/*/summary.json")
+        end = json.loads(path.read_text())
+        limited = "SASRec-BCE stopped at a limit" in Path(name, "result.md").read_text()
+        if name == "under":
+            assert (end["stop_reason"], end["epochs"], limited) == ("no_start", 3, True)
+        else:
+            assert (end["stop_reason"], limited) == ("patience", False)
+            assert end["epochs"] == end["best_epoch"] + 1 + 30
+
+
+def test_max_epochs_sets_both_limits_and_the_study_gives_the_rest(shop):
+    assert _compare("--arms", "mostpop") == 0
+    found, _ = load_splits(Path("own/secret-shop/data"), OWN, "loo")
+    arms = (*compare.ARMS, "gsasrec", "bert4rec")
+    for n in (None, 200):
+        for cfg in compare.configs(found, ("ml-1m", "steam", "video-games"), arms, (1,), n, None):
+            study = compare.study_runs(cfg.tag or "ml-1m")[cfg.arm]
+            start = 80 if cfg.arm in ("sasrec-ce", "sasrec-ss", "sasrec-bce") else study.start_limit
+            limits = (n or study.max_epochs, n or start)
+            if cfg.arm == "mostpop":
+                limits = (study.max_epochs, 0)
+            assert (cfg.max_epochs, cfg.start_limit, cfg.patience) == (*limits, study.patience)
+
+
+def test_a_directory_begun_with_another_default_goes_on_with_it(shop, monkeypatch, capsys):
+    arms = ["compare", "secret-shop.csv", "--arms", "sasrec-bce", "--validation-only"]
+    monkeypatch.setattr(run_mod, "START_FACTOR", 1e9)
+    monkeypatch.setattr(compare, "START_LIMIT", 2)
+    assert cli_main(arms) == 0
+    before = (_run("sasrec-bce") / "summary.json").read_bytes()
+    monkeypatch.setattr(compare, "START_LIMIT", 3)
+    capsys.readouterr()
+    assert cli_main(arms) == 0
+    assert "0 of 1 runs pending" in capsys.readouterr().out
+    assert (_run("sasrec-bce") / "summary.json").read_bytes() == before
+    assert cli_main([*arms, "--max-epochs", "3"]) == 1  # a flag that changes is still refused
+
+
 def test_floor_arms_alone_are_given_without_settings_or_seeds(shop):
     assert _compare("--arms", "mostpop", "transition") == 0
     below = Path("own/secret-shop/result.md").read_text().rsplit("|", 1)[1]
