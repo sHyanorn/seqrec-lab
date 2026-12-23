@@ -1572,7 +1572,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
   | Ta-Feng | 0.0119, 0.0119, 0.0125 | 0.0117, 0.0118, 0.0124 |
 
 - The random vectors at the start move the score. The command has one fixed start, and its intervals do not count that. From five starts of its own the validation NDCG@10 is 0.0383 to 0.0403 on the first file and 0.0106 to 0.0127 on the second. There BM25 has 0.0352 and 0.0078, `transition` 0.0118 and 0.0176, and `mostpop` 0.0114 and 0.0276. So none of the four is the best everywhere, and all four run.
-- First sentence: the number of seeds, whether the best trained network beats the best simple model, the difference in NDCG@10 and its 95% interval (D056), and the test users. If the interval does not lie above 0, the next paragraph names the simple model to use, what it goes by, and how to build recserve, which has this ALS, a co-occurrence table, best sellers and a small ranker, and no BM25. `compare` did not score recserve's joined lists, and says so.
+- First sentence: the number of seeds, whether the best trained network beats the best simple model, the difference in NDCG@10 and its 95% interval (D056), and the test users. If the interval does not lie above 0, the next paragraph names the simple model to use, what it goes by, and how to build recserve, which has this ALS, a co-occurrence table, best sellers and a small ranker, and no BM25. `compare` did not score recserve's joined lists, and says so. Amended by D113, which gives the command for the model's lists.
 - Then come the two best losses against each other and what the seeds can carry, all above the table. The table's column of differences is against the best simple model.
 - Limit: the best trained network and the best simple model are picked by the test scores that are then compared, among three and among four. The interval does not count that choice, which favours the simple models a little.
 - What it rests on: `result.md` ends with what the screen says on the file: its columns, the first and last day, rows read, rows skipped by reason with their first lines, repeats, what the core drops and what is left.
@@ -1584,6 +1584,32 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Date: 2026-12-23. Status: accepted. It changes nothing of the study.
 - Problem: a shop without a server had to write its own code to get lists out of a trained model.
 - Decision: `seqrec lists EXPORT FILE...` reads the directory that `export-model` wrote and the shop's orders and writes `own/lists.csv`, with the user, the rank, the item and the score. It does what [EXPORT](EXPORT.md) asks of a server, with NumPy and ONNX Runtime, and runs where PyTorch is not installed. The code that reads the directory is the one with which `export-model` checks it.
-- A customer gets no item of their latest 500 events. One who bought nothing that has a vector is counted and left out, since the directory holds no best sellers.
+- A customer gets no item of their latest 500 events. One who bought nothing that has a vector is counted and left out, since the directory holds no best sellers. Amended by D114: no item that the files have them buying.
 - Check: a test compares the lists, for every customer, with those of `tests/serve_alone.py`, which shares no code with the package.
-- Limit: these are lists of the trained model. Where a simple model scores higher (D111), recserve's build is the better source.
+- Limit: these are lists of the trained model. Where a simple model scores higher (D111), `--model` writes its lists (D113).
+
+## D113 `seqrec lists --model`: the lists of a simple model
+
+- Date: 2026-12-23. Status: accepted. It changes nothing of the study.
+- Problem: a second reader without knowledge of the project took from the first sentence of `compare` that training was not worth it, and then had no way to get the lists of BM25, which had won. `export-model` said that a server's counts of items bought together do much the same. That reader counted: by NDCG@10 on the next order BM25 had 0.0396, items bought by the same customers 0.0163 and items of the same order 0.0228. The sentence is gone.
+- Decision: `seqrec lists FILE... --model bm25`, and the same for `als`, `transition` and `mostpop`, fits the model to all rows of the files and writes the CSV of D112. It takes the repeats, the k-core, the fit and the scores from the code of `compare`. `--core` and `--since` are those of `compare`. With `--since` older rows are left out of the fit and still count as bought.
+- `compare` prints the command after its first sentence, with the file, the columns, the core and the day of the comparison, so that it can be copied. For ALS it also names recserve. For the others it says that recserve does not have the model. `export-model` prints the same command where a simple model scored highest.
+- Items with equal scores go by id, and `compare` counts them against the model. An item that has no similarity to anything the customer bought is not in a list of BM25, so such a list can be shorter than ten. Customers who bought nothing that the model knows get no list, except from `mostpop`.
+- Checked: from the rows that `compare` trained on, the places of the validation items give the NDCG@10 that it reported. On the first file of D110 that is 0.035227 for BM25, 0.038589 for ALS and 0.011372 for MostPop in both, and 0.011797 against 0.011770 for Transition, where items tie. A test does this on a small file, and another writes the four models a second time, without the package, and compares the lists of every customer.
+- It needs PyTorch, as `compare` does. On that file it takes 7 to 12 seconds.
+
+## D114 `lists` and `export-model` say when the files and the model do not belong together
+
+- Date: 2026-12-23. Status: accepted. It changes nothing of the study. All but the last point come from the reader of D113, who got wrong lists or a wrong score with no word on it.
+- `lists` compares every file of the exported directory with the checksum in `manifest.json` first. If one is missing or differs it stops with one sentence and writes nothing. Before, a directory whose vectors stood in another order gave lists.
+- `lists` says how many rows are on items that the model knows and how many customers bought one. With less than half of the rows an exported model gets a warning on the last line, and with no customer the command stops. Another shop's orders, of which 8.7% matched, had given 1,239 lists with no word.
+- `lists` writes to `lists.csv.part` and renames it at the end. A full disk or a stop leaves the earlier file as it was.
+- `lists` leaves out every item that the files have the customer buying. A server knows the latest 500 events (D112), and 35 customers had been given 92 items that they had bought before those. The encoder still reads its window only.
+- `export-model` compares the files with the interactions that the comparison kept in its directory. If they differ it says that the score comes from other rows, gives both counts and last times, and trains: a shop trains anew each week with the settings of one comparison. The comparison's own rows are used and no checksum of the file, since they are there already, also in directories of earlier versions, and a file with its rows in another order or with repeats added gives the same scores.
+- A customer whose window held only items without a vector, after older ones that have one, got ten items by id, since the vector was zero. They get no list now.
+
+## D115 A warning for quantities below 0
+
+- Date: 2026-12-23. Status: accepted. It amends D111, which left returns to the README.
+- `compare`, `export-model` and `lists` look for columns with `quantity` or `qty` in their names. If one holds numbers below 0 they say in how many rows, and give a line of pandas that leaves these rows out. The result of `compare` repeats it. Nothing is taken out by the command: a shop may write other things there, and a comparison should rest on the file as given.
+- Other marks of a return, such as an invoice number that begins with C, are not looked for.

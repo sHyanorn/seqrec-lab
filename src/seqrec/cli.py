@@ -1,5 +1,5 @@
 """Command line: `seqrec compare FILE`, `seqrec export-model FILE...` and
-`seqrec lists EXPORT FILE...` for one's own data, and for the study's
+`seqrec lists [EXPORT] FILE...` for one's own data, and for the study's
 `seqrec data prepare`, `seqrec run|test|tune PLAN`, `seqrec seeds CSV`,
 `seqrec anchors CSV`, `seqrec budget CSV`, `seqrec final-plan CSV`, `seqrec analyze CSV`,
 `seqrec bootstrap DIR`, `seqrec report [--check]`, `seqrec figures --out DIR`, `seqrec export`,
@@ -84,10 +84,23 @@ def main(argv=None) -> int:
     model.add_argument("--device", default=None)
 
     lists = sub.add_parser(
-        "lists", help="ten items for each customer as a CSV, from what export-model wrote"
+        "lists",
+        help="ten items for each customer as a CSV, from what export-model wrote or a simple model",
     )
-    lists.add_argument("export", type=Path, help="the directory that export-model named at its end")
-    lists.add_argument("file", type=Path, nargs="+", help="your orders up to now")
+    lists.add_argument(
+        "path", type=Path, nargs="+",
+        help="the directory that export-model named at its end, then the files with your orders "
+        "up to now; with --model the files alone",
+    )  # fmt: skip
+    lists.add_argument(
+        "--model", choices=SIMPLE, help="fit this simple model of compare to the files"
+    )
+    lists.add_argument(
+        "--core", type=int, choices=sorted(OWN_SPLITS.values()), help="with --model, as for compare"
+    )
+    lists.add_argument(
+        "--since", metavar="DATE", help="with --model: fit it to the rows from this day on"
+    )
     for role in ("user", "item", "time"):
         lists.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
     lists.add_argument(
@@ -348,11 +361,16 @@ def main(argv=None) -> int:
     if args.command in ("compare", "export-model"):
         return _own(args)
     if args.command == "lists":
+        if not args.model and (len(args.path) < 2 or args.core or args.since):
+            parser.error("lists takes the directory of export-model and your files, or your files "
+                         "and --model, to which --core and --since belong")  # fmt: skip
+        if args.model and _torch("lists") is None:
+            return 1
         from seqrec.data.own import BadFile
         from seqrec.runner.lists import write_lists
 
         try:
-            write_lists(args.export, args.file, args.out, _columns(args))
+            write_lists(args.path, args.out, _columns(args), args.model, args.core or 5, args.since)
         except BadFile as err:
             print(f"[lists] {err}", file=sys.stderr)
             return 1

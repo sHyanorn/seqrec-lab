@@ -18,7 +18,10 @@ from __future__ import annotations
 import json
 import math
 import os
+import shlex
+import subprocess
 import time
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import replace
 from itertools import product
@@ -30,7 +33,7 @@ import torch
 from seqrec.analysis.bootstrap import intervals, ndcg
 from seqrec.analysis.families import STUDIED
 from seqrec.analysis.report import ARM_NAMES, DATASET_NAMES, interval, listing, read, span, table
-from seqrec.data.own import BadFile, by_event, parse_time, read_own
+from seqrec.data.own import BadFile, by_event, parse_time, read_own, returns
 from seqrec.data.preprocess import Log, build_log, kcore_mask
 from seqrec.data.registry import OWN, OWN_SPLITS, SPECS
 from seqrec.data.splits import EvalSplit, SplitSet, TrainSplit
@@ -46,7 +49,7 @@ from seqrec.runner.run import REPO_ROOT, config_conflicts, duration, git_commit,
 
 ARMS = ("sasrec-ce", "sasrec-ss", "sasrec-bce", *SIMPLE)
 REFERENCE = "sasrec-ce"  # the arm the others are compared with where none of SIMPLE is there
-# What each of SIMPLE goes by, for the reader who should use it (D111).
+# What each of SIMPLE goes by, for the reader who should use it (D111, D113).
 GOES_BY = {
     "mostpop": "the best sellers",
     "transition": "what customers bought right after an item",
@@ -260,6 +263,7 @@ def prepare(
             "no user has three orders with items new to them, and the comparison asks for the "
             "last two; rows of one user and time are one order"
         )
+    twice += returns(path, info)
     named = ", ".join(f"{role} from {name!r}" for role, name in info["columns"].items())
     units = " and ".join(f"{n:,} in {unit}" for unit, n in info["notations"].items())
     dates = " to ".join(str(np.datetime64(int(t), "ms").astype("datetime64[D]"))
@@ -452,9 +456,25 @@ def scores(
     return summaries, tests, {a: means[a] for a in sorted(means, key=means.get, reverse=True)}, lost
 
 
-def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet) -> list[str]:
+def lists_command(
+    paths: Sequence[Path], flags: dict[str, str | None], core: int, since: str | None
+) -> str:
+    """The `seqrec lists` that fits a simple model as the comparison did; the model's name goes
+    at its end (D113)."""
+    words = ["uv", "run", "seqrec", "lists", *map(str, paths)]
+    if any(p.suffix == ".parquet" for p in paths):
+        words[2:2] = ["--with", "pyarrow"]
+    given = flags | {"core": core if core != K_CORE else None, "since": since}
+    words += [w for k, v in given.items() if v for w in (f"--{k}", str(v))]
+    return (shlex.join if os.name == "posix" else subprocess.list2cmdline)([*words, "--model"])
+
+
+def result(
+    cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet, lists: str
+) -> list[str]:
     """What the runs show: first whether a trained network beats the best of the simple models,
-    with its seeds, then which loss is ahead, what the intervals cover and the table."""
+    with its seeds, then which loss is ahead, what the intervals cover and the table. `lists` is
+    the command that writes a simple model's lists."""
     summaries, tests, score, lost = scores(cfgs, runs_dir, tested)
     ranks = {}
     for cfg in cfgs if tested else []:
@@ -494,12 +514,14 @@ def result(cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet
     users = len(splits.validation)
     if tested and trained and simple:
         head = against_simple(trained[0], reference, found[trained[0], reference],
-                              len(summaries[trained[0]]), users)  # fmt: skip
+                              len(summaries[trained[0]]), users, lists)  # fmt: skip
     else:
         best = next(iter(score))
         where = "on the test items of" if tested else "on validation, of"
         with_ = f" with {count_seeds(len(summaries[best]))}" if best in trained else ""
         head = [f"{ARM_NAMES[best]}{with_} scored highest on this file, {where} {users:,} users."]
+        if tested and simple:
+            head.append(f"Use it: {use(best, lists)}")
     if tested:
         head.append(between_losses(trained, found))
     header = ["Arm", "Settings", "Seeds", "Validation NDCG@10"]
@@ -532,7 +554,26 @@ def count_seeds(n: int) -> str:
     return "one seed" if n == 1 else f"{n} seeds"
 
 
-def against_simple(best: str, simple: str, found: dict, seeds: int, users: int) -> list[str]:
+def use(simple: str, lists: str) -> str:
+    """What a simple model goes by and how to get lists from it, without a server and with one."""
+    said = (f"{GOES_BY[simple]}. `{lists} {simple}` fits it to all rows and writes ten items for "
+            "each customer. ")  # fmt: skip
+    if simple != "als":
+        return (
+            f"{said}recserve, a server, does not have this model: it joins ALS with counts of "
+            "items bought close together and with the best sellers of the last days."
+        )
+    return (
+        f"{said}Or serve it: recserve builds the same ALS and joins it with counts of items bought "
+        "close together and with best sellers. In a clone of https://github.com/sHyanorn/recserve, "
+        "`make split CSV=orders.csv DATA=shop` prints the commands that build and serve it. Its "
+        "joined lists were not scored here."
+    )
+
+
+def against_simple(
+    best: str, simple: str, found: dict, seeds: int, users: int, lists: str
+) -> list[str]:
     """The shop's question: whether the best trained network beats the best of the simple
     models. Where that is not shown, also what to use in its place."""
     begin, asked = f"With {count_seeds(seeds)}, ", f"on the test items of {users:,} users"
@@ -553,14 +594,7 @@ def against_simple(best: str, simple: str, found: dict, seeds: int, users: int) 
             verdict, so = "no trained network beats", "So use"
         first = f"{begin}{verdict} {rival}: {name}, the best of them, scores {by} ({within}), "
         first += f"{asked}."
-    return [
-        first,
-        f"{so} {ARM_NAMES[simple]}: {GOES_BY[simple]}. recserve builds ALS with the settings it "
-        "has here, counts which items are bought close together and which sell best, and joins "
-        "them into one list, without this training or a graphics card. In a clone of "
-        "https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` prints the "
-        "commands that build and serve it. Its joined lists were not scored here.",
-    ]
+    return [first, f"{so} {ARM_NAMES[simple]}: {use(simple, lists)}"]
 
 
 def between_losses(trained: list[str], found: dict) -> str:
@@ -663,7 +697,8 @@ def compare(
     train(cfgs, plan)
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
         raise Stop("a test read failed or was refused, as the lines above say")
-    lines = result(cfgs, runs_dir, not validation_only, splits) + tried
+    lists = lists_command([path], flags, core, since)
+    lines = result(cfgs, runs_dir, not validation_only, splits, lists) + tried
     at = next(n for n, line in enumerate(lines) if line.startswith("|"))
     lines[at:at] = [question(splits), ""]
     lines += [f"{line[0].upper()}{line[1:]}." for line in said]

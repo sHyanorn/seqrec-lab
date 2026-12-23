@@ -41,7 +41,14 @@ uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/e
 4. **No vector.** A user vector of zeros means that no event was on an item with a vector. Another source answers then. A customer needs one such item and no place in the training data.
 5. **List.** The score is the product of the user vector and the item vector. The history's items are left out, and equal scores go to the lower id.
 
-`uv run seqrec lists own/Shop.train/export/<version> shop/Shop.*.csv.gz` does this for every customer of the files and writes the lists to `own/lists.csv`, for a shop without a server. It needs no PyTorch. A customer without a vector is not in the file.
+`uv run seqrec lists own/Shop.train/export/<version> shop/Shop.*.csv.gz` does this for every customer of the files and writes the lists to `own/lists.csv`, for a shop without a server. It needs no PyTorch.
+
+- It first compares every file of the directory with the checksums of `manifest.json`. If one is missing or differs, it writes no list.
+- A server leaves out the items of the latest 500 events. `lists` leaves out everything that the files have the customer buying.
+- A customer whose vector is zero is not in the file.
+- It says how many rows are on items with a vector. Where that is less than half, the last line warns that the files may be another shop's.
+
+With `--model` and one of `bm25`, `als`, `transition` and `mostpop` the command takes no directory. It fits that model of the comparison to all rows of the files, which takes seconds and needs PyTorch installed, and writes the same columns. The scores there order the items of one customer and have no unit ([D113](DECISIONS.md)).
 
 ## How long the encoder takes
 
