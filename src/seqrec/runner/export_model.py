@@ -1,5 +1,5 @@
-"""`seqrec export-model FILE...`: the loss that `seqrec compare` ranked first, trained on every
-order of the files and written for a server (D105).
+"""`seqrec export-model FILE...`: the loss that `seqrec compare` ranked first on validation,
+trained on every order of the files and written for a server (D105).
 
 It reads the comparison's directory for the loss, its settings and its number of epochs, and
 writes `export/<version>/` there: item ids, item vectors, a user encoder in ONNX, a manifest
@@ -35,7 +35,7 @@ from seqrec.data.registry import OWN, OWN_SPLITS, SPECS
 from seqrec.data.splits import TrainSplit, select
 from seqrec.data.store import log_path
 from seqrec.models.sasrec import OBJECTIVES
-from seqrec.runner.compare import Stop, epoch_seconds, lists_command, read_summary, scores
+from seqrec.runner.compare import Stop, epoch_seconds, lists_command, mean, read_summary, scores
 from seqrec.runner.config import SIMPLE, RunConfig, load_plan
 from seqrec.runner.lists import HISTORY, TOP, Exported, histories, top
 from seqrec.runner.run import (
@@ -60,9 +60,9 @@ OPSET = 17
 
 
 def choice(out: Path, arm: str | None, log, lists=lambda core: "") -> tuple[RunConfig, int]:
-    """A run of the arm that scored highest in the comparison in `out`, or of `arm`, and the
-    number of epochs to train it for: the median of the best epochs of its seeds. `lists` gives
-    the command for the lists of a simple model with this core."""
+    """A run of the arm that was ahead on validation in the comparison in `out` (D119), or of
+    `arm`, and the number of epochs to train it for: the median of the best epochs of its seeds.
+    `lists` gives the command for the lists of a simple model with this core."""
     plan, runs_dir = out / "plan.toml", out / "runs"
     if not plan.exists():
         raise Stop(f"{out} holds no comparison: run `seqrec compare` first, or name its --dir")
@@ -74,7 +74,7 @@ def choice(out: Path, arm: str | None, log, lists=lambda core: "") -> tuple[RunC
         raise Stop(f"the comparison in {out} has not finished; run it again")
     trained = [c for c in cfgs if read_summary(c, runs_dir)["status"] == "trained"]
     tested = all((run_dir_of(c, runs_dir) / "test.json").exists() for c in trained)
-    summaries, _, score, _ = scores(cfgs, runs_dir, tested)
+    summaries, tests, score, _ = scores(cfgs, runs_dir, tested)
     best = next(iter(score))
     if arm is None and best not in OBJECTIVES:
         rest = next((a for a in score if a in OBJECTIVES), None)
@@ -84,15 +84,16 @@ def choice(out: Path, arm: str | None, log, lists=lambda core: "") -> tuple[RunC
         why = BIAS
         if best in SIMPLE:
             why = f"`{lists(OWN_SPLITS[cfgs[0].split])} {best}` writes its lists without an export"
-        raise Stop(f"{ARM_NAMES[best]} scored highest, NDCG@10 {score[best]:.4f}, and cannot be "
-                   f"exported: {why}; {more}")  # fmt: skip
+        raise Stop(f"{ARM_NAMES[best]} was ahead on validation, NDCG@10 {score[best]:.4f}, "
+                   f"and cannot be exported: {why}; {more}")  # fmt: skip
     arm = arm or best
     if arm not in score:
         raise Stop(f"the comparison in {out} has no scores of {arm}, only of {', '.join(score)}")
     cfg = next(c for c in trained if c.arm == arm)
     ends = [(s["best_epoch"] + 1, s["epochs"]) for s in summaries[arm]]
     epochs = statistics.median_low([e for e, _ in ends])
-    log(f"{ARM_NAMES[arm]}, NDCG@10 {score[arm]:.4f} on {'test' if tested else 'validation'} data, "
+    judged = f" and {mean(tests[arm], 'ndcg@10'):.4f} on test data" if tested else ""
+    log(f"{ARM_NAMES[arm]}, NDCG@10 {score[arm]:.4f} on validation{judged}, "
         f"with the settings of {DATASET_NAMES[cfg.tag]}, for {epochs} epochs: the best of each "
         f"seed was {', '.join(f'{e} of {n}' for e, n in ends)}")  # fmt: skip
     return cfg, epochs

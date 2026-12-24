@@ -168,7 +168,7 @@ def test_the_command_that_compare_names_writes_the_lists(shop, capsys):  # noqa:
     flags = ["--user", "the buyer", "--core", "2", "--since", "2023-11-14"]
     arms = ["--arms", "sasrec-bce", "bm25", "als", "--max-epochs", "1"]
     assert cli_main(["compare", "my shop.csv", *flags, *arms]) == 0
-    advice = Path("own/my shop/result.md").read_text().split("\n\n")[1]
+    advice = Path("own/my shop/result.md").read_text().split("\n|")[0]
     (command,) = re.findall(r"`(uv run seqrec lists .*?)`", advice)
     words = shlex.split(command)[3:]
     assert words[:2] == ["lists", "my shop.csv"] and set(flags) < set(words)

@@ -38,13 +38,13 @@ uv run seqrec lists own/orders/export/<version> orders.csv    # ten items per cu
 uv run seqrec lists orders.csv --model bm25 --for-sale items.csv    # a simple model's, of items for sale
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four models fitted in seconds: best sellers, what followed the last item, BM25 between items, and recserve's ALS. It first says whether a trained network beats those, and for how many customers. If none does, run `lists` with the winner. For a server, build [recserve](https://github.com/sHyanorn/recserve)'s default bundle, without training; from 0.4.0 on its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether it beats the best sellers. On UCI Online Retail II ALS scored 0.0412, BM25 0.0394 and full cross-entropy 0.0310 (validation, background scored afterwards, [D110](docs/DECISIONS.md)).
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four simple models: best sellers, what followed the last item, BM25 between items, and recserve's ALS. Validation picks the best of each kind; test data say whether the network wins, and for how many customers. If not, run `lists` with the model named. For a server, build [recserve](https://github.com/sHyanorn/recserve)'s default bundle, without training; from 0.4.0 on its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether it beats the best sellers. On UCI Online Retail II ALS scored 0.0412, BM25 0.0394 and full cross-entropy 0.0310 (validation, background scored afterwards, [D110](docs/DECISIONS.md)).
 
-- **Rows.** Take out returns, postage and manual entries: each row counts as bought. Give `lists` all orders to date, or it repeats purchases.
+- **Rows.** Take out returns, postage and manual entries: each row counts as bought. Give `lists` all orders, or it repeats purchases.
 - **Measure.** One new item of a user's last order is ranked among all items new to them. HR@10 is the share with it in the first ten; NDCG@10 also counts its place. Repeats are not judged.
 - **Users and items.** They stay while each has five of the other, the 5-core. `--core 2` trains on more, asks about the same ones and was no better at three shops.
 - **Settings and seeds.** The first look takes Video_Games' settings, close to the best of three ([D116](docs/DECISIONS.md)), which can swap two losses. `--settings all` tries all three on validation. One seed compares trained models, five the losses.
-- **Time.** It prints an estimate first; after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
+- **Time.** It prints an estimate; after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
 - **Serving.** `export-model` trains on every row and writes a model for recserve ([EXPORT](docs/EXPORT.md)).
 
 Files go to `own/`, which git ignores.
@@ -83,7 +83,7 @@ uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume
 uv run seqrec report --check
 ```
 
-The first rebuilds every test, and on Linux `git status` then shows no change. The second checks this page, the report and RESULTS against them. To run the tests or the study itself, see [RERUN](docs/RERUN.md).
+The first rebuilds every test, and on Linux `git status` shows no change. The second checks this page, the report and RESULTS against them. To run the tests or the study itself, see [RERUN](docs/RERUN.md).
 
 ## Limits
 

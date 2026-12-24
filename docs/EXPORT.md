@@ -1,6 +1,6 @@
 # A trained model for a server
 
-`seqrec export-model` trains the loss that `seqrec compare` ranked first on every row of the files it is given and writes a directory that a server can load. This page is the contract: what the directory holds and what a server does with it. The format is that of [recserve](https://github.com/sHyanorn/recserve), section 8 of its `docs/SPEC.md`. The reasons are in [D105](DECISIONS.md).
+`seqrec export-model` trains one loss on every row of the files it is given, the one that was ahead on validation in `seqrec compare`, and writes a directory that a server can load. This page is the contract: what the directory holds and what a server does with it. The format is that of [recserve](https://github.com/sHyanorn/recserve), section 8 of its `docs/SPEC.md`. The reasons are in [D105](DECISIONS.md).
 
 ```
 uv run seqrec compare shop/Shop.train.csv.gz

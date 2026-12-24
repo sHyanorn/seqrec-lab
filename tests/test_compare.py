@@ -315,6 +315,7 @@ def _compare(*args):
 
 
 RUNS = Path("own/secret-shop/runs/compare")
+AHEAD = "it was ahead on validation, the order before each customer's last. "
 
 
 def _histories(frame, k=5):
@@ -743,7 +744,7 @@ def test_the_simple_models_alone_are_given_without_settings_or_seeds(shop):
     assert _compare("--arms", *compare.SIMPLE) == 0
     text = Path("own/secret-shop/result.md").read_text()
     head, *_, below = text.split("\n\nWhat was read")[0].split("|")
-    assert "scored highest on this file, on the test items of" in head and "test users anew" in head
+    assert head.startswith("Use ") and AHEAD in head and "test users anew" in head
     assert not any(w in head + below for w in ("seed", "loss", "settings", "epoch", "trained"))
 
 
@@ -814,11 +815,11 @@ def test_the_answer_comes_first_and_the_table_holds_the_runs_scores(shop, capsys
     lines = Path("own/secret-shop/result.md").read_text().splitlines()
     scores = {a: _scores(a)[1] for a in compare.ARMS}
     names = {a: compare.ARM_NAMES[a] for a in compare.ARMS}
-    simple = max(compare.SIMPLE, key=scores.get)
+    simple = max(compare.SIMPLE, key=lambda a: _scores(a)[0])  # on validation (D119)
     assert lines[0].startswith("With one seed, ") and f"{names[simple]}, which is fi" in lines[0]
     assert "95% interval" in lines[0]
-    assert lines[0].endswith("on the test items of 60 users. It speaks of 60 of the 60 customers "
-                             "in the file.")  # fmt: skip
+    assert lines[0].endswith("on the test items of 60 users. The comparison speaks of 60 of "
+                             "the 60 customers in the file.")  # fmt: skip
     rows = [[c.strip() for c in x.strip("|").split("|")] for x in lines if x.startswith("| ")]
     assert f"Against {names[simple]} (95% interval)" in rows[0]
     assert {r[0]: r[4] for r in rows[1:]} == {names[a]: f"{v:.4f}" for a, v in scores.items()}
@@ -837,7 +838,7 @@ def test_the_first_lines_say_of_how_few_customers_the_verdict_speaks(shop, core)
     assert _compare("--arms", "mostpop", "--core", core) == 0
     first = Path("own/secret-shop/result.md").read_text().split("\n\n")[0]
     asked = len(_questions(shop)[1])
-    said = f"It speaks of {asked} of the {everyone} customers in the file, {asked / everyone:.1%}: "
+    said = f"speaks of {asked} of the {everyone} customers in the file, {asked / everyone:.1%}: "
     assert said + "the regulars, each with three orders and five different items or more." in first
     if core == "5":
         assert first.endswith("`--core 2` lets the models learn from more customers and asks about "
@@ -1068,7 +1069,7 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
     def told(name, simple=FITTED, **ranks):
         lines = _result(tmp_path / name, ranks | simple, seeds)
         text = "\n".join(lines[: next(n for n, x in enumerate(lines) if x.startswith("|"))])
-        assert lines[0].startswith(begin) and "on the test items of 200 users. It" in lines[0]
+        assert lines[0].startswith(begin) and "on the test items of 200 users. The" in lines[0]
         return lines[0].removeprefix(begin), text
 
     next_step = (
@@ -1078,23 +1079,27 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
     first, text = told("up", **{"sasrec-ce": [2] * 200, "sasrec-ss": [1] * 200})
     assert first.startswith(
-        "a trained network beats the simple models on this file: SASRec-SS scores 158.5% higher in "
-        "NDCG@10 than BM25 item-item, which is fitted in seconds (95% interval +158.5% to "
-        "+158.5%), "
+        "the best trained network beats the best simple model on this file: SASRec-SS scores "
+        "158.5% higher in NDCG@10 than BM25 item-item, which is fitted in seconds (95% interval "
+        "+158.5% to +158.5%), "
     )
     assert "recserve" not in text
     first, text = told("down", **{"sasrec-ce": [8] * 200, "sasrec-ss": [7] * 200})
     assert first.startswith(
-        "no trained network beats BM25 item-item, which is fitted in seconds: SASRec-SS, the best "
-        "of them, scores 13.8% lower in NDCG@10 (95% interval -13.8% to -13.8%), "
+        "the best trained network does not beat the best simple model on this file: SASRec-SS "
+        "scores 13.8% lower in NDCG@10 than BM25 item-item, which is fitted in seconds (95% "
+        "interval -13.8% to -13.8%), "
     )
-    assert ("So use BM25 item-item: which items the same customers bought. `seqrec lists a.csv "
+    assert "So use BM25 item-item: of the simple models it was ahead on validation" in text
+    assert ("BM25 item-item goes by which items the same customers bought. `seqrec lists a.csv "
             "--model bm25` fits it to all rows") in text  # fmt: skip
     assert next_step in text
     first, text = told("level", {"als": luck[0]}, **{"sasrec-ce": luck[1]})
-    assert first.startswith("no trained network is shown to beat ALS, which is fitted in seconds: ")
+    assert first.startswith(
+        "the best trained network is not shown to beat the best simple model on this file: "
+    )
     low, high = (float(x) for x in first.split("interval ")[1].split("%)")[0].split("% to "))
-    assert low < 0 < high and "Until one is, use ALS: a vector for each" in text
+    assert low < 0 < high and "Until it is, use ALS: of the simple models it was ahead" in text
     assert "`seqrec lists a.csv --model als` fits it" in text and next_step in text
     assert "https://github.com/sHyanorn/recserve, `make split CSV=" in text
     assert "From recserve 0.4.0 on, its `compare-bundles` says whether they beat the best" in text
@@ -1103,25 +1108,114 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
 def test_a_tenth_of_the_customers_is_where_the_warning_ends(tmp_path):
     for customers, said in ((500, False), (501, True)):
         first = _result(tmp_path / str(customers), {"mostpop": [9] * 50}, customers=customers)[0]
-        assert f"It speaks of 50 of the {customers} customers in the file" in first
+        assert f"The comparison speaks of 50 of the {customers} customers in the file" in first
         assert ("the regulars" in first) is said
+
+
+def _head(lines):
+    """The paragraphs above the table."""
+    return [x for x in lines[: next(n for n, x in enumerate(lines) if x.startswith("|"))] if x]
+
+
+def _two_of_equal_skill():
+    """The ranks of two arms that differ by luck, the one with the lower score first."""
+    luck = np.random.default_rng(0).integers(1, 21, (2, 200))
+    return sorted(luck, key=lambda r: compare.ndcg(r).mean())
+
+
+def test_the_simple_model_to_use_is_the_one_ahead_on_validation(tmp_path):
+    """Where another scored higher on the test items, which only judge the choice (D119)."""
+    lower, higher = _two_of_equal_skill()
+    validation = {"mostpop": 0.1, "transition": 0.2, "bm25": 0.3}
+    ranks = {"mostpop": [10, 20] * 100, "transition": higher, "bm25": lower}
+    lines = _result(tmp_path / "level", ranks, validation=validation)
+    first, then = _head(lines)[:2]
+    assert first.startswith(
+        f"Use BM25 item-item: {AHEAD}This file does not separate BM25 item-item from Transition: "
+        "on the test items of 200 users BM25 item-item scores "
+    )
+    low, high = (float(x) for x in first.split("interval ")[1].split("%)")[0].split("% to "))
+    assert "% lower in NDCG@10 (95% interval" in first and low < 0 < high
+    assert "which items the same customers bought. `seqrec lists a.csv --model bm25` fits" in then
+    table = [x for x in "\n".join(lines).splitlines() if x.startswith("|")]
+    rows = [[c.strip() for c in x.split("|")][1:-1] for x in table]
+    assert [r[0] for r in rows[2:]] == ["BM25 item-item", "Transition", "MostPop"]
+    assert rows[0][-4] == "Against BM25 item-item (95% interval)"
+
+    for name, bm25, says in (("for", 1, "bear the choice out."), ("against", 4, "speak against")):
+        ranks = {"mostpop": [9] * 200, "transition": [2] * 200, "bm25": [bm25] * 200}
+        first = _head(_result(tmp_path / name, ranks, validation=validation))[0]
+        assert first.startswith(f"Use BM25 item-item: {AHEAD}On the test items of 200 users ")
+        assert "than Transition (95% interval" in first and says in first
+        assert "does not separate" not in first
+
+
+def test_on_the_studys_leave_one_out_validation_chooses_what_test_data_would():
+    """The figures of D119: one seed for each arm of the final runs, as a first look has."""
+    differ, lower = Counter(), []
+    for dataset in ("ml-1m", "steam", "video-games"):
+        path = compare.REPO_ROOT / f"results/volume-g2f1edjgjj/m3-final-{dataset}.csv"
+        seen = {}
+        for r in compare.read(path):
+            if r["shuffle"] == "none":
+                pair = float(r["validation_ndcg@10"]), float(r["test_ndcg@10"])
+                seen.setdefault((r["split"], r["arm"]), {})[r["seed"]] = pair
+        for split, seed in {(split, seed) for (split, _), x in seen.items() for seed in x}:
+            by_arm = {a: x for (s, a), x in seen.items() if s == split}
+            if seed not in by_arm["sasrec-ce"]:
+                continue  # the one run of a simple model, which goes with every seed
+            arms = {a: x.get(seed) or next(iter(x.values())) for a, x in by_arm.items()}
+            assert len(arms) == 7
+            chosen, best = (max(arms.values(), key=lambda x, k=k: x[k]) for k in (0, 1))
+            differ[split, chosen != best] += 1
+            lower += [1 - chosen[1] / best[1]] if chosen != best else []
+    assert differ == {("loo", False): 21, ("gts", False): 8, ("gts", True): 7}
+    assert (round(min(lower), 3), round(max(lower), 3)) == (0.009, 0.076)
+
+
+def test_what_is_set_against_each_other_was_ahead_on_validation(tmp_path):
+    """The network and the simple model of the verdict, where others of their kind scored higher
+    on the test items (D119)."""
+    validation = {"sasrec-ce": 0.4, "sasrec-ss": 0.3, "bm25": 0.2, "als": 0.1}
+    ranks = {"sasrec-ce": [6] * 200, "sasrec-ss": [1] * 200, "bm25": [5] * 200, "als": [4] * 200}
+    lines = _result(tmp_path / "simple", ranks, validation=validation)
+    head = _head(lines)
+    assert "SASRec-CE scores 7.9% lower in NDCG@10 than BM25 item-item, which is fitted" in head[0]
+    assert head[1].startswith(f"So use BM25 item-item: of the simple models {AHEAD}")
+    assert "BM25 item-item scores 10.2% lower in NDCG@10 than ALS (95% interval" in head[1]
+    assert any("Of the trained networks SASRec-CE was ahead on validation. On the test items of "
+               "200 users SASRec-CE scores 64.4% lower in NDCG@10 than SASRec-SS (95% " in x
+               for x in head)  # fmt: skip
+    assert any("Against BM25 item-item (95% interval)" in x for x in lines)
+
+    lower, higher = _two_of_equal_skill()
+    ranks = {"sasrec-ce": lower, "sasrec-ss": higher, "bm25": [10, 20] * 100, "als": higher}
+    head = _head(_result(tmp_path / "network", ranks, validation=validation))
+    assert "the best trained network beats the best simple model on this file: SASRec-CE" in head[0]
+    assert head[1].startswith(f"So use SASRec-CE: of the trained networks {AHEAD}")
+    for rival in ("SASRec-SS", "ALS"):  # the best of either kind on the test items
+        assert f"This file does not separate SASRec-CE from {rival}: on the test " in head[1]
+    assert "recserve" not in "".join(head)
 
 
 def test_the_losses_are_compared_with_each_other(tmp_path):
     clear = {"sasrec-ce": [1] * 200, "sasrec-ss": [2] * 200, "mostpop": [9] * 200}
-    text = "\n".join(_result(tmp_path / "a", clear))
-    said = "Of the trained models SASRec-CE scored highest. The 95% interval of its difference to "
-    assert f"{said}SASRec-SS, the next, excludes 0." in text
-    luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
-    lines = _result(tmp_path / "b", {"sasrec-ce": luck[0], "sasrec-bce": luck[1]})
-    assert "with one seed scored highest on this file, on the test items of 200 users. " in lines[0]
-    assert "includes 0, so this file does not separate the two." in "\n".join(lines)
-    ahead = {"sasrec-ce": [3] * 50, "sasrec-bce": [1] * 50, "sasrec-ss": [2] * 50}
-    order = {"sasrec-ce": 0.3, "sasrec-bce": 0.1, "sasrec-ss": 0.2}  # validation's, not test's
-    for name, validation in (("c", None), ("d", order)):
-        lines = _result(tmp_path / name, ahead, validation=validation)
-        assert lines[0].startswith("SASRec-BCE with one seed scored highest")
-        assert "difference to SASRec-SS, the next, excludes 0." in "\n".join(lines)
+    head = _head(_result(tmp_path / "a", clear))
+    assert head[1].endswith(
+        "On the test items of 200 users SASRec-CE scores 58.5% higher in NDCG@10 than SASRec-SS "
+        "(95% interval +58.5% to +58.5%), so they bear the choice out."
+    )
+    lower, higher = _two_of_equal_skill()
+    head = _head(_result(tmp_path / "b", {"sasrec-ce": lower, "sasrec-bce": higher}))
+    assert head[0].startswith(
+        f"With one seed, use SASRec-BCE: {AHEAD}This file does not separate SASRec-BCE from "
+        "SASRec-CE: on the test items of 200 users SASRec-BCE scores "
+    )
+    assert not any("Of the trained networks" in x for x in head)  # said already
+    said = _head(_result(tmp_path / "c", {"sasrec-ce": [1] * 50, "sasrec-bce": [11] * 50}))[0]
+    assert "too few hits on the test items of 50 users to separate SASRec-CE from SASRec-" in said
+    alone = _head(_result(tmp_path / "d", {"mostpop": [9] * 50}))[0]
+    assert alone.startswith("MostPop alone has a score on this file, so nothing was compared. ")
 
 
 def test_the_table_gives_the_cutoff_its_header_names(tmp_path):
@@ -1136,7 +1230,8 @@ def test_the_first_line_says_what_the_table_says_when_there_are_too_few_hits(tmp
     lines = _result(tmp_path, {"sasrec-ce": [1] * 50, "mostpop": [11] * 50})
     assert any("| no interval: too few hits |" in x for x in lines)
     assert lines[0].startswith("With one seed, there are too few hits on the test items of 50 ")
-    assert "Until more is known, use MostPop: the best sellers." in "\n".join(lines)
+    assert "Until more is known, use MostPop: of the simple models it was" in "\n".join(lines)
+    assert "MostPop goes by the best sellers." in "\n".join(lines)
 
 
 @pytest.mark.parametrize(
