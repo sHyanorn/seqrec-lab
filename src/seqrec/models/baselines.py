@@ -111,10 +111,11 @@ K1, B, NEIGHBOURS = 1.2, 0.75, 20  # the defaults of implicit's BM25Recommender
 ROWS = 1000  # items whose neighbours are looked for at a time
 
 
-def item_neighbours(train: TrainSplit) -> sparse.csr_matrix:
+def item_neighbours(train: TrainSplit, among: np.ndarray | None = None) -> sparse.csr_matrix:
     """The similarity of each item, a row, to its NEIGHBOURS nearest, itself among them, as
     implicit 0.7.3 has it: with BM25 weights an item is a document and its users are the terms.
-    Of equally similar items those with the lower ids are taken."""
+    Of equally similar items those with the lower ids are taken. With `among`, a mask over the
+    items, only those can be neighbours (D117)."""
     seqs, n = train.seqs, train.n_items + 1
     lengths = seqs.lengths()
     user = np.repeat(np.arange(len(seqs)), lengths)
@@ -123,6 +124,9 @@ def item_neighbours(train: TrainSplit) -> sparse.csr_matrix:
     weight = (K1 + 1) / (K1 * norm[seqs.items] + 1) * (np.log(n - 1) - np.log1p(lengths))[user]
     weights = sparse.csr_matrix((weight, (seqs.items, user)), shape=(n, len(seqs)))
     users = weights.T.tocsr()
+    if among is not None:
+        users = users @ sparse.diags(among.astype(float), format="csr")
+        users.eliminate_zeros()
     parts = []
     for a in range(0, n, ROWS):
         near = (weights[a : a + ROWS] @ users).tocsr()

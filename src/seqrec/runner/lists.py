@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from seqrec.data.own import BadFile, parse_time, read_files
+from seqrec.data.own import BadFile, parse_time, read_files, read_for_sale
 from seqrec.data.preprocess import build_log
 from seqrec.data.registry import OWN, SPECS
 from seqrec.runner.config import RunConfig
@@ -88,12 +88,14 @@ def checked(export: Path) -> dict:
 
 class Fitted:
     """One of the simple models of `compare`, fitted to every row of the files after the same
-    k-core and without repeats, and read as `compare` reads it (D113)."""
+    k-core and without repeats, and read as `compare` reads it (D113). BM25 looks for the
+    neighbours of an item among those of `for_sale`, so that they fill the lists (D117)."""
 
-    def __init__(self, model: str, df: pd.DataFrame, core: int):
+    def __init__(self, model: str, df: pd.DataFrame, core: int, for_sale: set[str] | None):
         import torch
 
         from seqrec import models  # noqa: F401  registers the arms
+        from seqrec.models.baselines import item_neighbours
         from seqrec.runner.compare import BATCH, KIND, Stop
         from seqrec.runner.export_model import all_rows, sequences
         from seqrec.runner.run import ARMS
@@ -106,7 +108,10 @@ class Fitted:
         self.name, self.tensor = model, torch.tensor
         self.last = 0 if model == "bm25" else SPECS[OWN].max_len  # 0: the whole history
         cfg = RunConfig(BATCH, OWN, KIND[core], model, 1, "final")
-        self.model = ARMS[model](cfg, all_rows(full), torch.device("cpu"))
+        train = all_rows(full)
+        self.model = ARMS[model](cfg, train, torch.device("cpu"))
+        if model == "bm25" and for_sale is not None:
+            self.model.near = item_neighbours(train, np.isin(self.ids, [*for_sale]))
 
     def score(self, events: Sequence[str]) -> np.ndarray | None:
         """The score of each item for a customer of these events, None where the model knows none
@@ -133,13 +138,14 @@ def histories(
 
 def write_lists(
     paths: Sequence[Path], out: Path, flags: dict[str, str | None], model: str | None = None,
-    core: int = 5, since: str | None = None, anyway: bool = False,
+    core: int = 5, since: str | None = None, anyway: bool = False, for_sale: Path | None = None,
     log=lambda line: print(f"[lists] {line}"),
 ) -> None:  # fmt: skip
     """The command. Each customer of the files gets the items with the highest scores, without
     any that the files have them buying. Without `model` the first path is the directory of an
     exported one, whose files must be on its items for at least HALF of their rows, or `anyway`.
-    With `model`, `since` leaves older rows out of the fit; they still count as bought."""
+    With `model`, `since` leaves older rows out of the fit; they still count as bought. With
+    `for_sale` only the items of that file are listed (D117)."""
     os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")  # read when ONNX Runtime loads
     if not model:
         export, *paths = paths
@@ -147,10 +153,11 @@ def write_lists(
     after = parse_time(since) if since else (0, "")
     if after is None:
         raise BadFile(f"--since {since!r} is no time; write 2024-01-31")
+    sale = read_for_sale(for_sale, flags) if for_sale else None
     out.parent.mkdir(parents=True, exist_ok=True)
     df = read_files(paths, flags, out.parent, None, log)
     if model:
-        source = Fitted(model, df[df["ts"] >= after[0]], core)
+        source = Fitted(model, df[df["ts"] >= after[0]], core, sale)
     known = df["item"].isin(source.place)
     everyone, share = df["user"].nunique(), known.mean()
     log(f"{known.sum():,} of {len(df):,} rows ({share:.1%}) are on items that the model knows, and "
@@ -159,6 +166,16 @@ def write_lists(
         raise BadFile(f"only {share:.1%} of the rows are on items that the model knows, so no list "
                       "is written: this may not be the shop it was trained on. If it is, --anyway "
                       "writes them")  # fmt: skip
+    listed = np.ones(len(source.ids), dtype=bool)
+    if sale is not None:
+        listed = np.isin(source.ids, [*sale])
+        if not listed.any():
+            raise BadFile(f"{for_sale}: the model knows none of the {len(sale):,} items for sale, "
+                          "so no list is written. Do both files write the ids alike?")  # fmt: skip
+        unsold = len(sale.difference(df["item"]))
+        log(f"{for_sale}: {len(sale):,} items for sale, {unsold:,} of them in no order and "
+            f"{len(sale) - unsold - listed.sum():,} more that the model does not know. The lists "
+            f"hold the other {listed.sum():,} only")  # fmt: skip
     users = short = 0
     part = out.with_name(f"{out.name}.part")  # renamed when it is whole (D114)
     try:
@@ -168,8 +185,11 @@ def write_lists(
             for user, events in histories(df, df["user"].unique(), None).items():
                 if (score := source.score(events)) is None:
                     continue
+                score = np.where(listed, score, -np.inf)
                 seen = {0, *(source.place[r] for r in events if r in source.place)}
                 best = [i for i in top(score, [*seen]) if i not in seen and score[i] > -np.inf]
+                if not best:
+                    continue
                 users, short = users + 1, short + (len(best) < TOP)
                 rows.writerows(
                     (user, n, source.ids[i], f"{score[i]:.4f}") for n, i in enumerate(best, 1)
@@ -186,4 +206,4 @@ def write_lists(
     log(f"{TOP} items for each of {users:,} customers in {out}{fewer}")
     if users < everyone:
         log(f"{everyone - users:,} customers have no list: the model knows none of their latest "
-            "items. `--model mostpop` writes them best sellers")  # fmt: skip
+            "items or has none left. `--model mostpop` writes them best sellers")  # fmt: skip
