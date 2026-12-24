@@ -71,6 +71,7 @@ START_LIMIT = 80
 TIMED_STEPS = 20  # of a model that is dropped, to say how long the training will take (D105)
 BYTES_PER_ROW = 300  # reading, sorting and splitting; 270 measured on 4.6 million rows (D103)
 FEW = 0.1  # below this share of the file's customers the verdict is about regulars (D117)
+AHEAD = "it was ahead on validation, the order before each customer's last"  # so chosen (D119)
 FAR = 2.0  # a catalogue this many times beyond the study's smallest or largest is far outside
 
 
@@ -312,8 +313,8 @@ def question(splits: SplitSet) -> str:
     """What the scores measure, and for how many users."""
     n, users, core = splits.meta["asked"], splits.meta["users"], OWN_SPLITS[splits.kind]
     also = "" if core == K_CORE else (
-        f" Users and items asked about are those of the {K_CORE}-core, so the scores can be set "
-        f"beside those of --core {K_CORE}."
+        f" Users and items asked about are those of the {K_CORE}-core, so the validation scores "
+        f"can be set beside those of --core {K_CORE}, to choose between the two."
     )  # fmt: skip
     return (
         f"The question is what a user's next order holds. {n:,} of {users:,} users have the three "
@@ -438,8 +439,9 @@ def mean(rows: list[dict], metric: str) -> float:
 def scores(
     cfgs: list[RunConfig], runs_dir: Path, tested: bool
 ) -> tuple[dict[str, list[dict]], dict[str, list[dict]], dict[str, float], list[str]]:
-    """Each arm's summaries and test scores, a seed each; its mean NDCG@10 on test data, or on
-    validation where none were read, the highest first; and a line for each run without one."""
+    """Each arm's summaries and test scores, a seed each; its mean NDCG@10 on validation, the
+    highest first, since what is chosen is chosen there (D119); and a line for each run without
+    one."""
     summaries, tests, lost = {}, {}, []
     for cfg in cfgs:
         summary = read_summary(cfg, runs_dir)
@@ -452,8 +454,7 @@ def scores(
             tests.setdefault(cfg.arm, []).append(json.loads(text)["test"])
     if not summaries:
         raise Stop(f"no run gave a score: {' '.join(lost)}")
-    rows = tests or {a: [s["validation"] for s in x] for a, x in summaries.items()}
-    means = {a: mean(x, "ndcg@10") for a, x in rows.items()}
+    means = {a: mean([s["validation"] for s in x], "ndcg@10") for a, x in summaries.items()}
     return summaries, tests, {a: means[a] for a in sorted(means, key=means.get, reverse=True)}, lost
 
 
@@ -474,23 +475,34 @@ def result(
     cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet, lists: str,
     customers: int,
 ) -> list[str]:  # fmt: skip
-    """What the runs show: first whether a trained network beats the best of the simple models,
-    with its seeds, then which loss is ahead, what the intervals cover and the table. `lists` is
-    the command that writes a simple model's lists, and `customers` the number in the file."""
+    """What the runs show: first whether the best trained network beats the best of the simple
+    models, with its seeds, then what to use, what the intervals cover and the table. The best
+    are those ahead on validation, and the test data judge them (D119). `lists` is the command
+    that writes a simple model's lists, and `customers` the number in the file."""
     summaries, tests, score, lost = scores(cfgs, runs_dir, tested)
     ranks = {}
     for cfg in cfgs if tested else []:
         if read_summary(cfg, runs_dir)["status"] == "trained":
             with np.load(run_dir_of(cfg, runs_dir) / "test_ranks.npz") as kept:  # D056
                 ranks.setdefault(cfg.arm, []).append(ndcg(kept["test"]))
-    validation = {a: mean([s["validation"] for s in x], "ndcg@10") for a, x in summaries.items()}
+    test = {a: mean(x, "ndcg@10") for a, x in tests.items()}
     trained = [a for a in score if a not in SIMPLE]
     simple = [a for a in score if a in SIMPLE]
     reference = next(iter(simple or [a for a in trained if a == REFERENCE] or trained))
     used = {c.arm: DATASET_NAMES.get(c.tag, "") for c in cfgs}
     seeds = [len(summaries[a]) for a in trained]
-    pairs = [(a, reference) for a in summaries if a != reference] + [tuple(trained[:2])]
-    pairs = [x for x in dict.fromkeys(pairs) if len(x) == 2] if tested else []
+
+    def rival(arm: str, arms: list[str]) -> list[tuple[str, str]]:
+        """The pair of `arm` and the highest of the others on the test items, if there are any."""
+        others = [a for a in arms if a != arm]
+        return [(arm, max(others, key=test.get))] if others else []
+
+    pairs = []
+    if tested:
+        pairs = [(a, reference) for a in summaries if a != reference]
+        pairs += [x for kind in (trained, simple) if kind for x in rival(kind[0], kind)]
+        pairs += rival(trained[0], simple) if trained else []
+        pairs = list(dict.fromkeys(pairs))
     found = {}
     if pairs:
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -500,13 +512,13 @@ def result(
 
     def row(a: str) -> list[str]:
         runs = summaries[a]
-        cells = [ARM_NAMES[a], used[a], str(len(runs)), f"{validation[a]:.4f}"]
+        cells = [ARM_NAMES[a], used[a], str(len(runs)), f"{score[a]:.4f}"]
         if tested:
             against = "reference"
             if a != reference:
                 d = found[a, reference]
                 against = interval(d) if whole(d) else "no interval: too few hits"
-            cells += [f"{score[a]:.4f}", f"{mean(tests[a], 'hr@10'):.4f}", against]
+            cells += [f"{test[a]:.4f}", f"{mean(tests[a], 'hr@10'):.4f}", against]
         epochs = "" if a in SIMPLE else (
             f"{span([s['best_epoch'] + 1 for s in runs], 'd')} of "
             f"{span([s['epochs'] for s in runs], 'd')}")  # fmt: skip
@@ -514,19 +526,38 @@ def result(
         return [*cells, epochs, stops, f"{sum(s['wall_s'] for s in runs) / 60:.1f}"]
 
     users = len(splits.validation)
+    asked = f"on the test items of {users:,} users"
+
+    def judged(arm: str, arms: list[str]) -> str:
+        return "".join(f" {against_next(*x, found[x], asked)}" for x in rival(arm, arms))
+
+    best = next(iter(score))
     if tested and trained and simple:
-        head = against_simple(trained[0], reference, found[trained[0], reference],
-                              len(summaries[trained[0]]), users, lists)  # fmt: skip
+        network = trained[0]
+        verdict, so = against_simple(network, reference, found[network, reference],
+                                     len(summaries[network]), asked)  # fmt: skip
+        head = [verdict]
+        if so:
+            head += [f"{so} use {ARM_NAMES[reference]}: of the simple models {AHEAD}."
+                     f"{judged(reference, simple)}", use(reference, lists),
+                     f"Of the trained networks {ARM_NAMES[network]} was ahead on validation."
+                     f"{judged(network, trained)}" if len(trained) > 1 else ""]  # fmt: skip
+        else:
+            head.append(f"So use {ARM_NAMES[network]}: of the trained networks {AHEAD}."
+                        f"{judged(network, trained)}")  # fmt: skip
+            if rival(network, simple) != [(network, reference)]:
+                head[-1] += judged(network, simple)
+    elif tested:
+        begin = f"With {count_seeds(len(summaries[best]))}, use" if trained else "Use"
+        head = [f"{begin} {ARM_NAMES[best]}: {AHEAD}.{judged(best, list(score))}"]
+        if len(score) == 1:
+            head = [f"{ARM_NAMES[best]} alone has a score on this file, so nothing was compared."]
+        head += [use(best, lists)] if simple else []
     else:
-        best = next(iter(score))
-        where = "on the test items of" if tested else "on validation, of"
         with_ = f" with {count_seeds(len(summaries[best]))}" if best in trained else ""
-        head = [f"{ARM_NAMES[best]}{with_} scored highest on this file, {where} {users:,} users."]
-        if tested and simple:
-            head.append(f"Use it: {use(best, lists)}")
+        head = [f"{ARM_NAMES[best]}{with_} scored highest on this file, on validation, of "
+                f"{users:,} users."]  # fmt: skip
     head[0] += f" {reach(users, customers, splits)}"
-    if tested:
-        head.append(between_losses(trained, found))
     header = ["Arm", "Settings", "Seeds", "Validation NDCG@10"]
     if tested:
         header += ["Test NDCG@10", "Test HR@10", f"Against {ARM_NAMES[reference]} (95% interval)"]
@@ -551,7 +582,7 @@ def result(
 
 def reach(asked: int, customers: int, splits: SplitSet) -> str:
     """Of how many of the file's customers the verdict speaks (D117)."""
-    said = f"It speaks of {asked:,} of the {customers:,} customers in the file"
+    said = f"The comparison speaks of {asked:,} of the {customers:,} customers in the file"
     if asked >= FEW * customers:
         return f"{said}."
     said += (f", {asked / customers:.1%}: the regulars, each with three orders and five different "
@@ -573,55 +604,56 @@ def count_seeds(n: int) -> str:
 def use(simple: str, lists: str) -> str:
     """What a simple model goes by, how to get lists from it, and what to do for a server."""
     return (
-        f"{GOES_BY[simple]}. `{lists} {simple}` fits it to all rows and writes ten items for each "
-        "customer. `--for-sale FILE` keeps the lists to what you still sell. To serve them live, "
-        "build the default bundle of recserve, which needs no training: it joins ALS with counts "
-        "of items bought close together and with best sellers. In a clone of "
-        "https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` prints the "
-        "commands that build and serve it. Its lists were not scored here. From recserve 0.4.0 on, "
-        "its `compare-bundles` says whether they beat the best sellers on your orders: "
-        "https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
+        f"{ARM_NAMES[simple]} goes by {GOES_BY[simple]}. `{lists} {simple}` fits it to all rows "
+        "and writes ten items for each customer. `--for-sale FILE` keeps the lists to what you "
+        "still sell. To serve them live, build the default bundle of recserve, which needs no "
+        "training: it joins ALS with counts of items bought close together and with best sellers. "
+        "In a clone of https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` "
+        "prints the commands that build and serve it. Its lists were not scored here. From "
+        "recserve 0.4.0 on, its `compare-bundles` says whether they beat the best sellers on your "
+        "orders: https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
     )
 
 
+def gap(difference: dict) -> tuple[str, str]:
+    """A difference of mean log NDCG@10 in words, and its interval."""
+    estimate, low, high = (100 * math.expm1(difference[k]) for k in ("estimate", "low", "high"))
+    by = f"{abs(estimate):.1f}% {'higher' if estimate >= 0 else 'lower'} in NDCG@10"
+    return by, f"95% interval {low:+.1f}% to {high:+.1f}%"
+
+
 def against_simple(
-    best: str, simple: str, found: dict, seeds: int, users: int, lists: str
-) -> list[str]:
+    network: str, simple: str, difference: dict, seeds: int, asked: str
+) -> tuple[str, str]:
     """The shop's question: whether the best trained network beats the best of the simple
-    models. Where that is not shown, also what to use in its place."""
-    begin, asked = f"With {count_seeds(seeds)}, ", f"on the test items of {users:,} users"
-    name, rival = ARM_NAMES[best], f"{ARM_NAMES[simple]}, which is fitted in seconds"
-    if not whole(found):
-        first = (f"{begin}there are too few hits {asked} to say whether a trained network beats "
-                 f"{rival}.")  # fmt: skip
-        so = "Until more is known, use"
-    else:
-        estimate, low, high = (100 * math.expm1(found[k]) for k in ("estimate", "low", "high"))
-        by = f"{abs(estimate):.1f}% {'higher' if estimate >= 0 else 'lower'} in NDCG@10"
-        within = f"95% interval {low:+.1f}% to {high:+.1f}%"
-        if low > 0:
-            return [f"{begin}a trained network beats the simple models on this file: {name} scores "
-                    f"{by} than {rival} ({within}), {asked}."]  # fmt: skip
-        verdict, so = "no trained network is shown to beat", "Until one is, use"
-        if high < 0:
-            verdict, so = "no trained network beats", "So use"
-        first = f"{begin}{verdict} {rival}: {name}, the best of them, scores {by} ({within}), "
-        first += f"{asked}."
-    return [first, f"{so} {ARM_NAMES[simple]}: {use(simple, lists)}"]
-
-
-def between_losses(trained: list[str], found: dict) -> str:
-    """Whether the file separates the best two of the trained arms."""
-    if len(trained) < 2:
-        return ""
-    best, other = (ARM_NAMES[a] for a in trained[:2])
-    difference = found[trained[0], trained[1]]
+    models. Where that is not shown, also how to begin the sentence that names the latter."""
+    begin = f"With {count_seeds(seeds)}, "
+    rival = f"{ARM_NAMES[simple]}, which is fitted in seconds"
     if not whole(difference):
-        return f"There are too few hits to separate {best} from {other}, the next trained model."
-    said = f"Of the trained models {best} scored highest. The 95% interval of its difference to "
-    if difference["low"] > 0 or difference["high"] < 0:
-        return f"{said}{other}, the next, excludes 0."
-    return f"{said}{other}, the next, includes 0, so this file does not separate the two."
+        return (f"{begin}there are too few hits {asked} to say whether a trained network beats "
+                f"{rival}.", "Until more is known,")  # fmt: skip
+    verdict, so = "is not shown to beat", "Until it is,"
+    if difference["low"] > 0:
+        verdict, so = "beats", ""
+    elif difference["high"] < 0:
+        verdict, so = "does not beat", "So"
+    by, within = gap(difference)
+    return (f"{begin}the best trained network {verdict} the best simple model on this file: "
+            f"{ARM_NAMES[network]} scores {by} than {rival} ({within}), {asked}.", so)  # fmt: skip
+
+
+def against_next(arm: str, other: str, difference: dict, asked: str) -> str:
+    """Whether the test items separate the arm ahead on validation from another (D119)."""
+    a, b = ARM_NAMES[arm], ARM_NAMES[other]
+    if not whole(difference):
+        return f"There are too few hits {asked} to separate {a} from {b}."
+    by, within = gap(difference)
+    if difference["low"] <= 0 <= difference["high"]:
+        return f"This file does not separate {a} from {b}: {asked} {a} scores {by} ({within})."
+    said = f"O{asked[1:]} {a} scores {by} than {b} ({within}), so they "
+    if difference["low"] > 0:
+        return f"{said}bear the choice out."
+    return f"{said}speak against the choice: compare again when newer orders are in."
 
 
 def seeds_line(seeds: list[int], users: int) -> str:

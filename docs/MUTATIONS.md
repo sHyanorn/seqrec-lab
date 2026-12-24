@@ -373,3 +373,12 @@ Added with D111 to D115:
 | Lists with items no longer for sale, cut to ten before these are taken out, or BM25's neighbours looked for among all items | `tests/test_lists.py::test_only_items_for_sale_are_listed_and_the_lists_stay_full` | two thirds of a catalogue for sale, and the lists by hand |
 | The verdict's customers counted after the 5-core | `tests/test_compare.py::test_the_first_lines_say_of_how_few_customers_the_verdict_speaks` | the customers in the file, read without the package |
 | Blanks around ids kept, or a time rounded to its millisecond | `tests/test_compare.py::test_ids_stay_the_text_they_are_without_blanks_around_them`, `test_times_in_seconds_milliseconds_and_iso_are_one_scale` | what recserve's split gives |
+
+Added with D119, in the same way. The mutation "The first line ranked by the validation score" of D103 is now the rule.
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| The arms, the simple ones alone or the networks alone ordered by their test scores | `tests/test_compare.py::test_the_simple_model_to_use_is_the_one_ahead_on_validation`, `test_what_is_set_against_each_other_was_ahead_on_validation` | methods that are ahead on validation and behind on test data |
+| The chosen method set against the next on validation in place of the highest on the test items, or a network that wins not set against the highest simple model | `tests/test_compare.py::test_what_is_set_against_each_other_was_ahead_on_validation` | the other method named in the sentence |
+| "does not separate" said of every interval, or of none | `tests/test_compare.py::test_the_losses_are_compared_with_each_other` | two arms of equal skill, and two that never tie |
+| `export-model` taking the arm ahead on test data | `tests/test_export_model.py::test_the_arm_exported_is_the_one_ahead_on_validation` | an arm that is first on validation and last on test data |

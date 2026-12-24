@@ -68,7 +68,7 @@ def main(argv=None) -> int:
 
     model = sub.add_parser(
         "export-model",
-        help="train the loss that compare ranked first on all orders and write it for a server",
+        help="train on all orders the loss that was ahead on validation in compare, for a server",
     )
     model.add_argument(
         "file", type=Path, nargs="+", help="as for compare; the rows of several files are joined"
@@ -79,7 +79,9 @@ def main(argv=None) -> int:
     model.add_argument(
         "--dir", type=Path, help="the comparison's directory; default: own/<name of the first file>"
     )
-    model.add_argument("--arm", choices=[A2, A3, A1, A4], help="default: the one ranked first")
+    model.add_argument(
+        "--arm", choices=[A2, A3, A1, A4], help="default: the one ahead on validation"
+    )
     model.add_argument("--seed", type=int, help="default: the comparison's first")
     model.add_argument("--device", default=None)
 

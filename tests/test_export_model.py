@@ -3,6 +3,7 @@
 import copy
 import csv
 import json
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -376,26 +377,44 @@ def _refused(*args, capsys, arm=("--arm", "sasrec-ce")):
     return capsys.readouterr().err
 
 
+def scored(tmp_path, validation, test):
+    """A copy of the comparison in which the arms have these scores."""
+    out = tmp_path / f"{len(list(tmp_path.iterdir()))}"
+    shutil.copytree(OUT, out, ignore=shutil.ignore_patterns("data", "export"))
+    for scores, name, key in (
+        (validation, "summary.json", "validation"),
+        (test, "test.json", "test"),
+    ):
+        for arm, score in scores.items():
+            (path,) = out.glob(f"runs/compare/{arm}-*/{name}")
+            kept = json.loads(path.read_text(encoding="utf-8"))
+            kept[key]["ndcg@10"] = score
+            path.write_text(json.dumps(kept), encoding="utf-8")
+    return out
+
+
+def test_the_arm_exported_is_the_one_ahead_on_validation(shop, tmp_path):
+    """And not the one that the test data, which judge it, put first (D119)."""
+    ce, others = {"sasrec-ce": 0.5}, {"bert4rec": 0.3, "mostpop": 0.2}
+    said = []
+    out = scored(tmp_path, ce | others, {"sasrec-ce": 0.1} | others)
+    assert em.choice(out, None, said.append)[0].arm == "sasrec-ce"
+    assert said[0].startswith("SASRec-CE, NDCG@10 0.5000 on validation and 0.1000 on test data, ")
+    out = scored(tmp_path, {"sasrec-ce": 0.1} | others, ce | others)
+    with pytest.raises(em.Stop, match="BERT4Rec was ahead on validation, NDCG@10 0.3000, and can"):
+        em.choice(out, None, said.append)
+
+
 def test_an_arm_that_is_no_product_of_vectors_is_named_with_the_best_that_is(
-    shop, monkeypatch, capsys
+    shop, tmp_path, capsys
 ):
-    scores = em.scores
     for best in ("mostpop", "bert4rec"):
-
-        def ranked(*args, best=best):
-            summaries, tests, score, lost = scores(*args)
-            return (
-                summaries,
-                tests,
-                {best: 0.5} | {k: v for k, v in score.items() if k != best},
-                lost,
-            )
-
-        monkeypatch.setattr(em, "scores", ranked)
-        said = _refused("shop.csv", arm=(), capsys=capsys)
-        assert "scored highest, NDCG@10 0.5000, and cannot be exported" in said
+        rest = {"mostpop": 0.1, "bert4rec": 0.1, "sasrec-ce": 0.2}
+        out = scored(tmp_path, rest | {best: 0.5}, {})
+        said = _refused("shop.csv", "--dir", str(out), arm=(), capsys=capsys)
+        assert "was ahead on validation, NDCG@10 0.5000, and cannot be exported" in said
         why = em.BIAS if best == "bert4rec" else "`uv run seqrec lists shop.csv --model mostpop` w"
-        assert why in said and "--arm sasrec-ce" in said
+        assert why in said and "SASRec-CE, 0.2000: --arm sasrec-ce" in said
 
 
 def test_a_comparison_that_is_missing_or_unfinished_is_asked_for(shop, tmp_path, capsys):
