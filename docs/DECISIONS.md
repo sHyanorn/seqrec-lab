@@ -1520,7 +1520,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 
 ## D110 Whether `seqrec compare` trains for the next order
 
-- Date: 2026-12-23. Status: registered in commit b4f0f2b before any result, and answered below: no other way passed, so training on the next row stays. No registered rule, test, family, threshold or committed result of the study changes.
+- Date: 2026-12-23. Status: registered in commit 373fd57 before any result, and answered below: no other way passed, so training on the next row stays. No registered rule, test, family, threshold or committed result of the study changes.
 - Problem: D106 asks for a user's next order and trains on the next row. On the file below 96% of the training pairs lie inside one order.
 - Known before: a trial of the command on UCI Online Retail II, read to its end, gave a test NDCG@10 on the next order of 0.0193 for SASRec-CE and 0.0259 for the BM25 item-item model of implicit. So the direction, that training on the next row leaves something to gain, was known. No way of training below had been tried.
 - Known before, added 2026-12-23 while the runs below went on and before their table, as background that no rule uses: a second look at the same trial, thought of after its results. It gave each of 905 returning customers ten new items from vectors alone. The share of the ten that the customer bought was 0.0755 with the ALS of recserve and 0.0676 with the exported SASRec-CE, 0.0078 less, 95% interval 0.0007 to 0.0150.
@@ -1553,7 +1553,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Reading: training only on targets from later orders costs a third of the score. `order` and `every` have about half the pairs and learn nothing from the 1,717 users with one order, which may be why. That was not tested. `both` cannot be told from `row`, and its seeds differ by far more than its mean gain. By the command's own score, with one row of each order, `both` has 0.0286 and `row` 0.0304.
 - Limit: one shop, one loss, and settings tuned for `row`.
 - Scored after the result, as background: by the same measure `als` has 0.0412 and `bm25` 0.0394 (D111), 0.0101 and 0.0083 above the mean of the five `row` runs, 95% intervals 0.0056 to 0.0148 and 0.0039 to 0.0127. None of these ways of training closes that gap.
-- The three ways, their test and `scripts/next_order.py` were taken out again. They are in commit b4f0f2b, where `python scripts/next_order.py FILE OUT --seeds 1 2 3 4 5` reproduces the table. There a fault that takes each row for an order, so that rows of the target's own order enter its history, is found by a test that lists the pairs and by the check of each batch, each without the other.
+- The three ways, their test and `scripts/next_order.py` were taken out again. They are in commit 373fd57, where `python scripts/next_order.py FILE OUT --seeds 1 2 3 4 5` reproduces the table. There a fault that takes each row for an order, so that rows of the target's own order enter its history, is found by a test that lists the pairs and by the check of each batch, each without the other.
 
 ## D111 `seqrec compare` says first whether a trained network beats the simple models, and what it rests on
 
@@ -1619,7 +1619,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 ## D116 The defaults of `seqrec compare` stay: core 5 and Video_Games' settings
 
 - Date: 2026-12-23. Status: accepted. It applies the two rules that D106 registered before any result.
-- Source: [recserve's validation table](https://github.com/sHyanorn/recserve/blob/6cf5af73625b9019db07ee178720c9736e253891/bench-results/shops/validation.md#L131-L163) at 6cf5af7. SASRec-CE was trained with this repository at 0299953, seed 1, and served by the whole path of recserve 0.3.0. A figure is the number of items among the ten shown that a customer bought in the next 28 days and never before, a mean over all customers with an earlier order. These are validation periods. The test periods were not read.
+- Source: [recserve's validation table](https://github.com/sHyanorn/recserve/blob/6cf5af73625b9019db07ee178720c9736e253891/bench-results/shops/validation.md#L131-L163) at 6cf5af7. SASRec-CE was trained with this repository at 533e50c, seed 1, and served by the whole path of recserve 0.3.0. A figure is the number of items among the ten shown that a customer bought in the next 28 days and never before, a mean over all customers with an earlier order. These are validation periods. The test periods were not read.
 
   | Shop | Customers | Core 5, Video_Games | Core 2, Video_Games | Core 2, MovieLens-1M | Core 2, Steam | Core 2 over 5 | Video_Games over the best of the three |
   |---|---|---|---|---|---|---|---|
