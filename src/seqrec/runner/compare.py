@@ -70,6 +70,7 @@ ENOUGH_SEEDS = 5
 START_LIMIT = 80
 TIMED_STEPS = 20  # of a model that is dropped, to say how long the training will take (D105)
 BYTES_PER_ROW = 300  # reading, sorting and splitting; 270 measured on 4.6 million rows (D103)
+FEW = 0.1  # below this share of the file's customers the verdict is about regulars (D117)
 FAR = 2.0  # a catalogue this many times beyond the study's smallest or largest is far outside
 
 
@@ -228,9 +229,9 @@ def say_time(cfgs: list[RunConfig], splits: SplitSet, runs_dir: Path, device, lo
 
 def prepare(
     path: Path, flags: dict, out: Path, since: str | None, core: int, log
-) -> tuple[SplitSet, list[str]]:
+) -> tuple[SplitSet, list[str], int]:
     """Read the file, say what was dropped and why, and split it by orders. Also returns what it
-    said, which the result repeats."""
+    said, which the result repeats, and the number of the file's customers."""
     after = parse_time(since) if since else None
     if since and after is None:
         raise Stop(f"--since {since!r} is no time; write 2024-01-31")
@@ -291,7 +292,7 @@ def prepare(
         )
     for line in [*said, question(splits)]:
         log(f"[compare] {line}")
-    return splits, said
+    return splits, said, len(events.user_keys)
 
 
 def written_twice(role: str, ids: np.ndarray) -> str:
@@ -470,11 +471,12 @@ def lists_command(
 
 
 def result(
-    cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet, lists: str
-) -> list[str]:
+    cfgs: list[RunConfig], runs_dir: Path, tested: bool, splits: SplitSet, lists: str,
+    customers: int,
+) -> list[str]:  # fmt: skip
     """What the runs show: first whether a trained network beats the best of the simple models,
     with its seeds, then which loss is ahead, what the intervals cover and the table. `lists` is
-    the command that writes a simple model's lists."""
+    the command that writes a simple model's lists, and `customers` the number in the file."""
     summaries, tests, score, lost = scores(cfgs, runs_dir, tested)
     ranks = {}
     for cfg in cfgs if tested else []:
@@ -522,6 +524,7 @@ def result(
         head = [f"{ARM_NAMES[best]}{with_} scored highest on this file, {where} {users:,} users."]
         if tested and simple:
             head.append(f"Use it: {use(best, lists)}")
+    head[0] += f" {reach(users, customers, splits)}"
     if tested:
         head.append(between_losses(trained, found))
     header = ["Arm", "Settings", "Seeds", "Validation NDCG@10"]
@@ -546,6 +549,19 @@ def result(
     return [x for line in head if line for x in (line, "")] + below
 
 
+def reach(asked: int, customers: int, splits: SplitSet) -> str:
+    """Of how many of the file's customers the verdict speaks (D117)."""
+    said = f"It speaks of {asked:,} of the {customers:,} customers in the file"
+    if asked >= FEW * customers:
+        return f"{said}."
+    said += (f", {asked / customers:.1%}: the regulars, each with three orders and five different "
+             "items or more. ")  # fmt: skip
+    if OWN_SPLITS[splits.kind] == K_CORE:
+        return (f"{said}`--core 2` lets the models learn from more customers and asks about the "
+                "same regulars.")  # fmt: skip
+    return f"{said}The models learned from {splits.meta['users']:,} customers."
+
+
 def whole(difference: dict) -> bool:
     return all(math.isfinite(v) for v in difference.values())
 
@@ -555,19 +571,16 @@ def count_seeds(n: int) -> str:
 
 
 def use(simple: str, lists: str) -> str:
-    """What a simple model goes by and how to get lists from it, without a server and with one."""
-    said = (f"{GOES_BY[simple]}. `{lists} {simple}` fits it to all rows and writes ten items for "
-            "each customer. ")  # fmt: skip
-    if simple != "als":
-        return (
-            f"{said}recserve, a server, does not have this model: it joins ALS with counts of "
-            "items bought close together and with the best sellers of the last days."
-        )
+    """What a simple model goes by, how to get lists from it, and what to do for a server."""
     return (
-        f"{said}Or serve it: recserve builds the same ALS and joins it with counts of items bought "
-        "close together and with best sellers. In a clone of https://github.com/sHyanorn/recserve, "
-        "`make split CSV=orders.csv DATA=shop` prints the commands that build and serve it. Its "
-        "joined lists were not scored here."
+        f"{GOES_BY[simple]}. `{lists} {simple}` fits it to all rows and writes ten items for each "
+        "customer. `--for-sale FILE` keeps the lists to what you still sell. To serve them live, "
+        "build the default bundle of recserve, which needs no training: it joins ALS with counts "
+        "of items bought close together and with best sellers. In a clone of "
+        "https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` prints the "
+        "commands that build and serve it. Its lists were not scored here. From recserve 0.4.0 on, "
+        "its `compare-bundles` says whether they beat the best sellers on your orders: "
+        "https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
     )
 
 
@@ -658,7 +671,7 @@ def compare(
     except RuntimeError as err:
         raise Stop(f"{err}; a ZIP download has no commit: clone it with git") from err
     try:
-        splits, facts = prepare(path, flags, out, since, core, log)
+        splits, facts, customers = prepare(path, flags, out, since, core, log)
     except BadFile as err:
         raise Stop(str(err)) from err
     arms, seeds = tuple(dict.fromkeys(arms)), tuple(dict.fromkeys(seeds))
@@ -698,7 +711,7 @@ def compare(
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):
         raise Stop("a test read failed or was refused, as the lines above say")
     lists = lists_command([path], flags, core, since)
-    lines = result(cfgs, runs_dir, not validation_only, splits, lists) + tried
+    lines = result(cfgs, runs_dir, not validation_only, splits, lists, customers) + tried
     at = next(n for n, line in enumerate(lines) if line.startswith("|"))
     lines[at:at] = [question(splits), ""]
     lines += [f"{line[0].upper()}{line[1:]}." for line in said]

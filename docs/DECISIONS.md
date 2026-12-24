@@ -1631,3 +1631,21 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Settings: Video_Games' are 0.8%, 2.1% and 2.8% below the best of the three, 1.9% on average, where the limit is 2%, and 2.8% at worst, where it is 5%. So they stay. The average lies close to its limit. By D106 a figure that close leaves the defaults as well.
 - Among customers with several orders alone both rules end the same way: 2 is below 5 on all three shops, and the settings are 1.9% below on average and 4.7% at worst.
 - Limit: one seed. The intervals are over customers and do not hold what another seed would change, and most of them include 1.
+
+## D117 The verdict says of how many customers it speaks, and `lists` can keep to what is sold
+
+- Date: 2026-12-24. Status: accepted. It changes nothing of the study, of the training or of a score. It amends D111 and D113. Source: a reader compared the models on a jewelry shop's 95,911 rows. The 5-core dropped 96.4% of about 33,000 customers, 696 were asked about, and the first sentence named only the 696.
+- The first paragraph of `compare` goes on with how many of the file's customers the verdict speaks of. Under a tenth it calls them the regulars, each with three orders and five different items or more, and names `--core 2`. That one lets the models learn from more customers. The questions stay with the same regulars (D106), and the sentence says so. With `--core 2` given it says how many customers the models learned from.
+- `lists --for-sale FILE` lists only the items in the item column of FILE, from an exported model and from a simple one. The file is read as recserve's split reads its own: `--item` names the column where the file has it, blanks around ids are dropped, and a row of another width stops the command.
+- The model still learns from all rows, and what a customer bought of items now gone still speaks for their taste. The next items take the places. BM25 keeps 20 neighbours of each item, so it looks for them among the items for sale: else most of a list would be gone with most of a catalogue.
+- The command counts the items for sale that are in no order and those the model does not know. No list can have them. A customer for whom nothing is left gets no list and is counted with those.
+- `compare` has no such option. It asks what customers bought when the items of its questions were on sale, and leaving out those now gone would drop the questions they answer. Both commands fit the same model to the same kind of rows. Limit: the scores say nothing of how the models rank within a small part of the catalogue.
+- Where a simple model wins, `compare` gives the command for its lists and then what to do for a server: recserve's default bundle, which needs no training, and its `compare-bundles`, which from 0.4.0 on says whether the bundle beats the best sellers. This text is now the same for all four models.
+
+## D118 One export is read alike here and by recserve's split
+
+- Date: 2026-12-24. Status: accepted. It amends D103. A file of whole seconds without blanks around its ids gives the same numbers as before.
+- Times: `UTC`, `GMT` or `Z` may follow an ISO time, with or without a blank. The shop of D117 had `2023-12-23 11:40:29 UTC` in every row, and all were refused. Another name of a time zone is refused under a reason of its own, which says to write the offset. `CST` and others stand for several.
+- Taken over from recserve's split at ff56853: blanks around ids are dropped, `\N` is no id, `Shopper ID` is a user column, a time is cut to its millisecond where it was rounded, and an id such as `1.23457E+11`, which a spreadsheet has rounded, stops the reading. A directory begun from a file with such blanks or with finer times than milliseconds asks for another `--dir`.
+- Read here and refused there: `GMT`, `UTC` without a blank, separators other than commas, gzip and Parquet, seconds with a fraction, several notations in one file, and files with some bad rows, which are listed here. A file for both keeps to one notation, commas and ` UTC` or `Z`.
+- Read there and not here: the formats and zones of `--time-format` and `--timezone`. They would need two more options in three commands and in the commands these print. Rows with a quantity below 0 are left out there and only warned of here (D115).

@@ -80,6 +80,12 @@ def test_a_column_that_is_missing_or_doubtful_is_asked_for(tmp_path, header, fla
         ("2023-11-14 23:13:20+01:00", DAY * 1000),
         ("2023-11-14 22:13:20", DAY * 1000),
         ("2023-11-14", (DAY - 80_000) * 1000),
+        # As BigQuery and others write it, with and without the blank (D118).
+        ("2023-11-14 22:13:20 UTC", DAY * 1000),
+        ("2023-11-14 22:13:20UTC", DAY * 1000),
+        ("2023-11-14T22:13:20 GMT", DAY * 1000),
+        ("2023-11-14 22:13:20.5 Z", DAY * 1000 + 500),
+        ("2023-11-14 22:13:20.123999 UTC", DAY * 1000 + 123),  # cut, as recserve does
     ],
 )
 def test_times_in_seconds_milliseconds_and_iso_are_one_scale(text, ms):
@@ -89,6 +95,7 @@ def test_times_in_seconds_milliseconds_and_iso_are_one_scale(text, ms):
 @pytest.mark.parametrize(
     "text",
     ["14/11/2023", "0", "-5", "nan", "soon", "", "1e20",
+     "2023-11-14 22:13:20 CET", "2023-11-14 22:13:20+01:00 UTC", "2023-11-14 22:13:20 NOTUTC",
      # Calendar times written as numbers, of 8, 10, 12 and 14 digits.
      "20231114", "2021123118", "0112202118", "202112311805", "311220211805", "20211231180500"],
 )  # fmt: skip
@@ -177,13 +184,40 @@ def test_a_cut_gz_file_ends_with_a_message(tmp_path):
             read_own(path, {}, tmp_path / "bad.csv")
 
 
-def test_ids_stay_the_text_they_are(tmp_path):
-    rows = [("007", "1e5"), ("7", "1.0"), ("7 ", "A,1"), ("Ünal", '"q"')]
+def test_ids_stay_the_text_they_are_without_blanks_around_them(tmp_path):
+    """The blanks go because recserve's split drops them too (D118)."""
+    rows = [("007", "1e5"), ("7", "1.0"), (" 7 ", "A,1 "), ("Ünal", '"q"')]
     path = tmp_path / "shop.csv"
     with path.open("w", encoding="utf-8", newline="") as f:
         csv.writer(f).writerows([("user", "item", "time"), *((u, i, DAY) for u, i in rows)])
     df, _ = read_own(path, {}, tmp_path / "bad.csv")
-    assert list(zip(df["user"], df["item"], strict=True)) == rows
+    assert list(zip(df["user"], df["item"], strict=True)) == [
+        *rows[:2], ("7", "A,1"), rows[3]]  # fmt: skip
+
+
+@pytest.mark.parametrize("row, role", [("1.23457E+11,a", "user"), ("7,4,01235E+12", "item")])
+def test_an_id_that_a_spreadsheet_rounded_is_refused(tmp_path, row, role):
+    """As by recserve's split: different ids have become one (D118)."""
+    user, item = row.split(",", 1)
+    with pytest.raises(BadFile, match=rf"line 3: the {role} .* a spreadsheet has rounded"):
+        _read(tmp_path, f'user,item,time\n1,a,{DAY}\n{user},"{item}",{DAY}\n')
+
+
+def test_a_time_zone_by_name_is_refused_with_what_to_write(tmp_path):
+    zones = ["CET", "America/New_York", "[Europe/Paris]", "utc"]
+    rows = "".join(f"1,a,2023-11-14 22:13:20 {z}\n" for z in zones)
+    says = r"a time zone's name \(write its offset, as 18:05:00\+01:00, or UTC\) 4; .*line 2: .*CET"
+    with pytest.raises(BadFile, match=says):
+        _read(tmp_path, f"user,item,time\n{rows}")
+    df, info = _read(tmp_path, f"user,item,time\n{rows}1,b,{DAY}\n1,c,2023-11-14 10:13:20 PM\n")
+    assert len(df) == 1 and info["skipped"].pop(own.UNUSABLE) == 1
+    assert info["skipped"] == {own.ZONE: 4}
+
+
+def test_the_reading_agrees_with_recserves_split(tmp_path):
+    """What its split takes for no id, and a column that it finds (D118)."""
+    df, info = _read(tmp_path, f"Shopper ID,sku,ts\n\\N,a,{DAY}\n7,a,{DAY}\n")
+    assert list(df["user"]) == ["7"] and info["skipped"] == {"no user": 1}
 
 
 def test_rows_before_since_are_counted_apart_from_bad_ones(tmp_path):
@@ -782,12 +816,35 @@ def test_the_answer_comes_first_and_the_table_holds_the_runs_scores(shop, capsys
     names = {a: compare.ARM_NAMES[a] for a in compare.ARMS}
     simple = max(compare.SIMPLE, key=scores.get)
     assert lines[0].startswith("With one seed, ") and f"{names[simple]}, which is fi" in lines[0]
-    assert "95% interval" in lines[0] and lines[0].endswith("on the test items of 60 users.")
+    assert "95% interval" in lines[0]
+    assert lines[0].endswith("on the test items of 60 users. It speaks of 60 of the 60 customers "
+                             "in the file.")  # fmt: skip
     rows = [[c.strip() for c in x.strip("|").split("|")] for x in lines if x.startswith("| ")]
     assert f"Against {names[simple]} (95% interval)" in rows[0]
     assert {r[0]: r[4] for r in rows[1:]} == {names[a]: f"{v:.4f}" for a, v in scores.items()}
     assert any("hold for these trained models" in x for x in lines)
     assert any("SASRec-BCE stopped at a limit, not by" in x for x in lines)
+
+
+@pytest.mark.parametrize("core", ["5", "2"])
+def test_the_first_lines_say_of_how_few_customers_the_verdict_speaks(shop, core):
+    """Counted from the file: 700 who came once, beside the regulars (D117)."""
+    with Path("secret-shop.csv").open("a", encoding="utf-8") as f:
+        f.writelines(f"once{n},i00{n % 7},1,{DAY + n}\n" for n in range(700))
+        f.writelines(f"twice{n},i00{n % 7 + k},1,{DAY + n + k}\n" for n in range(9) for k in (0, 1))
+    with open("secret-shop.csv", encoding="utf-8") as f:
+        everyone = len({r["customer_id"] for r in csv.DictReader(f)})
+    assert _compare("--arms", "mostpop", "--core", core) == 0
+    first = Path("own/secret-shop/result.md").read_text().split("\n\n")[0]
+    asked = len(_questions(shop)[1])
+    said = f"It speaks of {asked} of the {everyone} customers in the file, {asked / everyone:.1%}: "
+    assert said + "the regulars, each with three orders and five different items or more." in first
+    if core == "5":
+        assert first.endswith("`--core 2` lets the models learn from more customers and asks about "
+                              "the same regulars.")  # fmt: skip
+    else:
+        learned = len(_histories(shop, 2)) + 9
+        assert first.endswith(f"The models learned from {learned} customers.")
 
 
 def test_the_result_says_what_was_read_and_what_was_not(shop):
@@ -971,7 +1028,7 @@ def test_every_file_gets_one_setting_and_a_far_catalogue_is_said(items, far):
     assert compare.settings(Split, "steam")[0] == ("steam",)
 
 
-def _result(tmp_path, ranks, seeds=1, validation=None, lost=()):
+def _result(tmp_path, ranks, seeds=1, validation=None, lost=(), customers=None):
     """The lines of `result` for runs with these test ranks, one list of users per arm. An
     arm's validation score is that of the same ranks, unless `validation` gives it, and the
     runs of `lost`, pairs of arm and seed, diverged."""
@@ -997,8 +1054,10 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=()):
 
     class Split:
         validation = range(len(next(iter(ranks.values()))))
+        kind, meta = "orders5", {"users": 0}
 
-    return compare.result(cfgs, tmp_path, True, Split, "seqrec lists a.csv --model")
+    customers = customers or len(Split.validation)
+    return compare.result(cfgs, tmp_path, True, Split, "seqrec lists a.csv --model", customers)
 
 
 FITTED = {"mostpop": [9] * 200, "bm25": [5] * 200}
@@ -1009,9 +1068,13 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
     def told(name, simple=FITTED, **ranks):
         lines = _result(tmp_path / name, ranks | simple, seeds)
         text = "\n".join(lines[: next(n for n, x in enumerate(lines) if x.startswith("|"))])
-        assert lines[0].startswith(begin) and lines[0].endswith("on the test items of 200 users.")
+        assert lines[0].startswith(begin) and "on the test items of 200 users. It" in lines[0]
         return lines[0].removeprefix(begin), text
 
+    next_step = (
+        "each customer. `--for-sale FILE` keeps the lists to what you still sell. To serve them "
+        "live, build the default bundle of recserve, which needs no training"
+    )
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
     first, text = told("up", **{"sasrec-ce": [2] * 200, "sasrec-ss": [1] * 200})
     assert first.startswith(
@@ -1027,13 +1090,21 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
     )
     assert ("So use BM25 item-item: which items the same customers bought. `seqrec lists a.csv "
             "--model bm25` fits it to all rows") in text  # fmt: skip
-    assert "recserve, a server, does not have this model" in text and "make split" not in text
+    assert next_step in text
     first, text = told("level", {"als": luck[0]}, **{"sasrec-ce": luck[1]})
     assert first.startswith("no trained network is shown to beat ALS, which is fitted in seconds: ")
     low, high = (float(x) for x in first.split("interval ")[1].split("%)")[0].split("% to "))
     assert low < 0 < high and "Until one is, use ALS: a vector for each" in text
-    assert "`seqrec lists a.csv --model als` fits it" in text and "does not have" not in text
+    assert "`seqrec lists a.csv --model als` fits it" in text and next_step in text
     assert "https://github.com/sHyanorn/recserve, `make split CSV=" in text
+    assert "From recserve 0.4.0 on, its `compare-bundles` says whether they beat the best" in text
+
+
+def test_a_tenth_of_the_customers_is_where_the_warning_ends(tmp_path):
+    for customers, said in ((500, False), (501, True)):
+        first = _result(tmp_path / str(customers), {"mostpop": [9] * 50}, customers=customers)[0]
+        assert f"It speaks of 50 of the {customers} customers in the file" in first
+        assert ("the regulars" in first) is said
 
 
 def test_the_losses_are_compared_with_each_other(tmp_path):
@@ -1043,8 +1114,7 @@ def test_the_losses_are_compared_with_each_other(tmp_path):
     assert f"{said}SASRec-SS, the next, excludes 0." in text
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
     lines = _result(tmp_path / "b", {"sasrec-ce": luck[0], "sasrec-bce": luck[1]})
-    assert lines[0].endswith("with one seed scored highest on this file, on the test items of 200 "
-                             "users.")  # fmt: skip
+    assert "with one seed scored highest on this file, on the test items of 200 users. " in lines[0]
     assert "includes 0, so this file does not separate the two." in "\n".join(lines)
     ahead = {"sasrec-ce": [3] * 50, "sasrec-bce": [1] * 50, "sasrec-ss": [2] * 50}
     order = {"sasrec-ce": 0.3, "sasrec-bce": 0.1, "sasrec-ss": 0.2}  # validation's, not test's

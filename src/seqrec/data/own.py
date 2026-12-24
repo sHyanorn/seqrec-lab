@@ -1,5 +1,5 @@
 """One CSV or Parquet file of a reader's own interactions, for `seqrec compare` (D103) and
-`seqrec export-model` (D105).
+`seqrec export-model` (D105). What recserve's split reads of the same export is read alike (D118).
 
 New here are finding the three columns, reading times in three notations and naming by its line
 every row that cannot be used. The rows go on to the study's `build_log` as those of any reader
@@ -29,21 +29,27 @@ from seqrec.data.readers import REASONS, _finish, _info
 # Column names found without a flag, compared in lower case and by letters and digits only.
 USUAL = {
     "user": "user userid username customer customerid client clientid visitor visitorid buyer "
-    "buyerid member memberid account accountid",
+    "buyerid shopperid member memberid account accountid",
     "item": "item itemid product productid productcode sku asin parentasin article articleid "
     "stockcode movie movieid",
     "time": "time timestamp ts date datetime eventtime createdat orderdate invoicedate "
     "purchasedate purchasetime",
 }
-NULLS = {"", "null", "none", "nan", "n/a", "na", "<na>"}  # an id that stands for no id
+NULLS = {"", "null", "none", "nan", "n/a", "na", "<na>", r"\n"}  # an id that stands for no id
+# A long number as a spreadsheet shows and saves it, so that different ids have become one.
+ROUNDED = re.compile(r"[0-9]([.,][0-9]+)?E\+[0-9]{2,}", re.IGNORECASE)
 # A number has the digits of a time since 1970, nine or ten in seconds and thirteen in
 # milliseconds, and no time is later than tomorrow: 202112311805 is a calendar time (D103).
 FIRST_MS, DAY_MS = 10**11, 86_400_000
 NOTATIONS = (
     "seconds since 1970, milliseconds since 1970 in thirteen digits, or ISO 8601 such as "
-    "2024-12-31T18:05:00Z, up to tomorrow"
+    "2024-12-31T18:05:00Z, 2024-12-31 18:05:00 UTC or 2024-12-31 18:05:00+01:00, up to tomorrow"
 )
+EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+UTC_NAME = re.compile(r"\s*(UTC|GMT|Z)$")
+ZONE_NAME = re.compile(r"(.*:\d\d(?:\.\d+)?)\s*(?![AP]M$)\[?[A-Za-z][\w/+-]+\]?", re.IGNORECASE)
 WIDTH, UNUSABLE, BEFORE = "wrong number of columns", "unusable time", "before --since"
+ZONE = "a time zone's name (write its offset, as 18:05:00+01:00, or UTC)"
 CHECK_EVERY = 1_000_000  # rows between two calls of `check`
 QUANTITY = ("quantity", "qty")  # in a column's name; a number below 0 there is a return (D115)
 
@@ -60,11 +66,11 @@ def parse_time(text: str) -> tuple[int, str] | None:
         number = float(text)
     except ValueError:
         try:
-            when = dt.datetime.fromisoformat(text.strip())
+            when = dt.datetime.fromisoformat(UTC_NAME.sub("+00:00", text.strip()))
         except ValueError:
             return None
         when = when if when.tzinfo else when.replace(tzinfo=dt.UTC)
-        ms, notation = round(when.timestamp() * 1000), "ISO 8601"
+        ms, notation = (when - EPOCH) // dt.timedelta(milliseconds=1), "ISO 8601"
     else:
         if text.lstrip().startswith("0"):
             return None
@@ -77,16 +83,32 @@ def parse_time(text: str) -> tuple[int, str] | None:
     return (ms, notation) if FIRST_MS <= ms < time.time() * 1000 + DAY_MS else None
 
 
+def _names_zone(text: str) -> bool:
+    """Whether this text, which is no time, would be one without the name at its end."""
+    found = ZONE_NAME.fullmatch(text.strip())
+    return bool(found) and parse_time(found[1]) is not None
+
+
+def _refuse_rounded(role: str, text: str, line: int) -> None:
+    if ROUNDED.fullmatch(text):
+        raise BadFile(
+            f"line {line}: the {role} {text!r} is a number that a spreadsheet has rounded, so "
+            "different ids are one; format the column as text and export again"
+        )
+
+
 def _plain(name: str) -> str:
     return "".join(c for c in name.lower() if c.isalnum())
 
 
-def find_columns(header: list[str], flags: dict[str, str | None]) -> dict[str, int]:
+def find_columns(
+    header: list[str], flags: dict[str, str | None], roles: Sequence[str] = tuple(USUAL)
+) -> dict[str, int]:
     """The place of the user, item and time column: the one a flag names, or the only one with
     a usual name."""
     found, there = {}, f"the file's columns are: {', '.join(header)}"
-    for role, usual in USUAL.items():
-        flag = flags.get(role)
+    for role in roles:
+        flag, usual = flags.get(role), USUAL[role]
         if flag is not None:
             at = [i for i, h in enumerate(header) if h == flag]
         else:
@@ -96,7 +118,7 @@ def find_columns(header: list[str], flags: dict[str, str | None]) -> dict[str, i
             what = f"no single column {flag!r}" if flag else f"no single {role} column ({named})"
             raise BadFile(f"{what}; name it with --{role} COLUMN; {there}")
         found[role] = at[0]
-    if len(set(found.values())) < 3:
+    if len(set(found.values())) < len(roles):
         raise BadFile(f"user, item and time need three columns; {there}")
     return found
 
@@ -174,6 +196,36 @@ def _parquet_records(path: Path) -> tuple[list[str], Records]:
     return header, records()
 
 
+def _records(path: Path) -> tuple[list[str], Records]:
+    return (_parquet_records if path.suffix == ".parquet" else _csv_records)(path)
+
+
+def read_for_sale(path: Path, flags: dict[str, str | None]) -> set[str]:
+    """The ids in the item column of a file of the items still for sale, as recserve's split reads
+    its own: --item names the column only if the file has it, and a row of another width stops
+    the reading (D117)."""
+    if not path.is_file():
+        raise BadFile(f"--for-sale: there is no file {path}")
+    try:
+        header, records = _records(path)
+        flag = flags.get("item")
+        named = {"item": flag if flag in header else None}
+        at, found = find_columns(header, named, ["item"])["item"], set()
+        for _, line, row in records:
+            if row and len(row) != len(header):
+                raise BadFile(f"line {line}: {len(row)} fields, not {len(header)}")
+            if row and (item := row[at].strip()):
+                _refuse_rounded("item", item, line)
+                found.add(item)
+    except UnicodeDecodeError as err:
+        raise BadFile(f"{path} is not UTF-8 text ({err.reason}); save it as UTF-8") from err
+    except BadFile as err:
+        raise BadFile(f"{path}: {err}") from err
+    if not found:
+        raise BadFile(f"{path} lists no item")
+    return found
+
+
 def read_own(
     path: Path,
     flags: dict[str, str | None],
@@ -181,12 +233,12 @@ def read_own(
     since: int = FIRST_MS,
     check: Callable[[int], None] = lambda rows: None,
 ) -> tuple[pd.DataFrame, dict]:
-    """The file as a table of (user, item, ts, row), ids as the text they are and times in
-    milliseconds, and what was read. A row that cannot be used is counted under its reason and
-    listed with its line in `bad_rows`; one from before `since` is counted. `check` is called
-    with the number of rows kept, now and then while reading."""
+    """The file as a table of (user, item, ts, row), ids as the text they are without blanks
+    around them and times in milliseconds, and what was read. A row that cannot be used is
+    counted under its reason and listed with its line in `bad_rows`; one from before `since` is
+    counted. `check` is called with the number of rows kept, now and then while reading."""
     try:
-        header, records = (_parquet_records if path.suffix == ".parquet" else _csv_records)(path)
+        header, records = _records(path)
         at = find_columns(header, flags)
         return _read(records, header, at, bad_rows, since, check)
     except UnicodeDecodeError as err:
@@ -215,8 +267,10 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
             if len(first_lines[reason]) < 5:
                 first_lines[reason].append(line)
 
-        def code(known: dict[str, int], text: str) -> int | None:
-            if (found := known.get(text)) is None and text.strip().lower() not in NULLS:
+        def code(role: str, known: dict[str, int], text: str) -> int | None:
+            text = text.strip()
+            if (found := known.get(text)) is None and text.lower() not in NULLS:
+                _refuse_rounded(role, text, end)
                 found = known[text] = len(known)
             return found
 
@@ -227,14 +281,15 @@ def _read(records, header, at, bad_rows, since, check) -> tuple[pd.DataFrame, di
             if len(row) != len(header):
                 bad(WIDTH, f"{len(row)}, not {len(header)}")
                 continue
-            user, item = code(users, row[u]), code(items, row[i])
+            user, item = code("user", users, row[u]), code("item", items, row[i])
             if user is None or item is None:
                 bad(REASONS[0] if user is None else REASONS[1])
                 continue
             when = parse_time(row[t])
             if when is None:
                 blank = row[t].strip().lower() in NULLS
-                bad(REASONS[2] if blank else UNUSABLE, row[t])
+                reason = ZONE if _names_zone(row[t]) else UNUSABLE
+                bad(REASONS[2] if blank else reason, row[t])
                 unusable = unusable or (None if blank else f"line {end}: {row[t]!r}")
                 continue
             if when[0] < since:

@@ -47,6 +47,7 @@ uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/e
 - A server leaves out the items of the latest 500 events. `lists` leaves out everything that the files have the customer buying.
 - A customer whose vector is zero is not in the file.
 - It says how many rows are on items with a vector. Where that is less than half, the files may be another shop's, and it writes no list without `--anyway`.
+- `--for-sale FILE` lists only the items in the item column of that CSV or Parquet file, as recserve's `make split` takes it. The next items fill the places. It says how many of them no order holds, which no list can have ([D117](DECISIONS.md)).
 - The files must hold all orders to date. What they lack was not bought, as far as the command knows.
 
 With `--model` and one of `bm25`, `als`, `transition` and `mostpop` the command takes no directory. It fits that model of the comparison to all rows of the files, which takes seconds and needs PyTorch installed, and writes the same columns. The scores there order the items of one customer and have no unit ([D113](DECISIONS.md)).

@@ -109,6 +109,10 @@ def main(argv=None) -> int:
         "items that it knows",
     )  # fmt: skip
     lists.add_argument(
+        "--for-sale", type=Path, metavar="FILE",
+        help="list only the items in the item column of this file, those you still sell",
+    )  # fmt: skip
+    lists.add_argument(
         "--out", type=Path, default=Path("own/lists.csv"), help="default: own/lists.csv"
     )
 
@@ -376,7 +380,7 @@ def main(argv=None) -> int:
 
         try:
             write_lists(args.path, args.out, _columns(args), args.model, args.core or 5, args.since,
-                        args.anyway)  # fmt: skip
+                        args.anyway, args.for_sale)  # fmt: skip
         except BadFile as err:
             print(f"[lists] {err}", file=sys.stderr)
             return 1

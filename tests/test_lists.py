@@ -189,6 +189,74 @@ def test_what_the_command_lacks_is_asked_for(tmp_path, monkeypatch, capsys):
     assert not Path("own/lists.csv").exists()
 
 
+@pytest.mark.parametrize("model", compare.SIMPLE)
+def test_only_items_for_sale_are_listed_and_the_lists_stay_full(
+    tmp_path, monkeypatch, capsys, model
+):
+    """D117. Two thirds of the items are gone. What is left is ranked as by hand, and BM25 looks for
+    its neighbours among the items for sale, so nobody's list is shorter for it."""
+    monkeypatch.chdir(tmp_path)
+    rows = orders()
+    write("rows.csv", rows)
+    before = lists_of("rows.csv", "--model", model)
+    items = sorted({i for _, i, _ in rows})
+    sold = [i for n, i in enumerate(items) if n % 3 == 0]
+    Path("sale.csv").write_text("name;SKU\n" + "".join(f"ring; {i} \n" for i in [*sold, "new-1"]))
+    capsys.readouterr()
+    found = lists_of("rows.csv", "--model", model, "--for-sale", "sale.csv")
+    said = capsys.readouterr().out
+    assert found.keys() == before.keys()
+    assert {i for best in found.values() for i in best} <= set(sold)
+    left = {u: set(sold) & {i for _, i in five_core(rows)} - {i for v, i, _ in rows if v == u}
+            for u in found}  # fmt: skip
+    assert all(len(best) == min(10, len(left[u])) for u, best in found.items())
+    if model != "bm25":  # whose 20 neighbours of an item are others now
+        wanted = {
+            u: [x for x in ranked if x[0] in sold] for u, ranked in by_hand(model, rows).items()
+        }
+        assert_same_lists(found, wanted, 1e-6 if model == "als" else 0)
+    assert f"sale.csv: {len(sold) + 1} items for sale, 1 of them in no order" in said
+
+
+@pytest.mark.parametrize("text, says", [
+    ("name,price\nring,1\n", "no single item column"),
+    ("sku\nother-1\n", "the model knows none of the 1 items for sale"),
+    ("sku\n\n", "lists no item"),
+    ("sku,name\nsku-01\n", "line 2: 1 fields, not 2"),
+    ("sku\n1.2E+11\n", "line 2: the item .* a spreadsheet has rounded"),
+    (None, "there is no file"),
+])  # fmt: skip
+def test_a_file_of_items_for_sale_that_cannot_be_used_gives_no_list(here, capsys, text, says):
+    if text is not None:
+        Path("sale.csv").write_text(text)
+    for source in (["model"], ["--model", "mostpop"]):
+        assert cli_main(["lists", *source, "rows.csv", "--for-sale", "sale.csv"]) == 1
+        said = capsys.readouterr().err
+        assert re.search(says, said) and "sale.csv" in said and said.count("\n") == 1
+        assert not Path("own/lists.csv").exists()
+
+
+def test_an_exported_models_lists_hold_only_items_for_sale(here, capsys):
+    everything = lists_of("model", "rows.csv")
+    sold = sorted({i for _, i in five_core(here)})[::2]
+    write("sale.csv", [("x", i, 1) for i in sold])
+    found = lists_of("model", "rows.csv", "--for-sale", "sale.csv")
+    bought = {u: {i for v, i, _ in here if v == u} for u in found}
+    assert found.keys() == everything.keys()
+    for user, best in found.items():
+        assert len(best) == min(10, len(set(sold) - bought[user])) and set(best) <= set(sold)
+        kept = [i for i in everything[user] if i in sold]
+        assert best[: len(kept)] == kept  # the order of the model, with the next ones after it
+    write("sale.csv", [("x", "sku-01", 1)])  # who has bought it has no list left
+    found = lists_of("model", "rows.csv", "--for-sale", "sale.csv")
+    owners = {u for u, i, _ in here if i == "sku-01"}
+    assert found and all(best == ["sku-01"] for best in found.values())
+    assert owners and found.keys() == everything.keys() - owners
+    said = capsys.readouterr().out
+    assert f" 10 items for each of {len(found)} customers" in said
+    assert f"] {len({u for u, _, _ in here} - found.keys())} customers have no list" in said
+
+
 # From an exported model
 
 
