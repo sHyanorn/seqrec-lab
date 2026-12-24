@@ -1,12 +1,34 @@
 # seqrec-lab
 
-Which loss should you train a sequential recommender with, and does the answer hold on your own data? This is a pre-registered study of SASRec, BERT4Rec and gSASRec on three public datasets, with commands that train its losses on your file and write the best one for a server.
+`seqrec compare` reads a shop's orders and says which model best predicts what a customer buys next: a simple one that is fitted in seconds, or a network that you have to train. It is for shops that recommend items, and for anyone who trains a sequential recommender such as SASRec or BERT4Rec.
+
+**Compare before you train.** On the orders of one real shop, UCI Online Retail II, a simple model won: ALS scored 0.0412, BM25 0.0394 and the trained network 0.0310 in NDCG@10 on validation data ([D110](docs/DECISIONS.md)). NDCG@10 is higher the nearer the item bought next stands to the top of a list of ten.
+
+Try it on your own file, CSV or Parquet, with a user, an item and a time in each row. You need [uv](https://docs.astral.sh/uv/):
+
+```
+git clone "https://github.com/sHyanorn/seqrec-lab"
+cd seqrec-lab
+uv sync --locked --extra cpu    # Linux; --extra cu132 with an NVIDIA GPU; no extra on Windows or Apple silicon
+uv run seqrec compare orders.csv --arms mostpop transition bm25 als    # simple models, half a minute
+```
+
+On that shop's orders from December 2009 to October 2010 it says:
+
+```
+Use ALS: it was ahead on validation, the order before each customer's last. This file does not separate ALS from BM25 item-item: on the test items of 1,623 users ALS scores 0.0% lower in NDCG@10 (95% interval -18.9% to +23.3%). The comparison speaks of 1,623 of the 3,861 customers in the file.
+...
+```
+
+You get the model to use, how sure that is, and then the command that writes ten items for each customer. To add networks to the comparison, see [Your own data](#your-own-data).
+
+If you train a network, this is the loss to use. It is the result of a study on three public datasets:
 
 <!-- BEGIN generated:answer -->
 **Train SASRec with full cross-entropy.** With the same tuning budget for every model it scored highest on all three datasets. It beats BCE with one negative, SASRec's original loss, by 26.5% to 39.7% in NDCG@10, and it scores 2.9% to 22.8% above BERT4Rec. Sampled softmax ends 1.8% to 4.8% below it and needs less memory, so it is the one to try when the catalogue is too large for full cross-entropy.
 <!-- END generated:answer -->
 
-## Start here
+## Settings to start from
 
 Take the settings of the dataset nearest to yours in interactions per user, or Video_Games' for a shop's orders:
 
@@ -26,32 +48,37 @@ Every run uses Adam, batches of 128 users and shared embeddings, and reads a use
 
 ## Your own data
 
-You need [uv](https://docs.astral.sh/uv/), a git clone, and one CSV or Parquet file with a user, an item and a time in each row:
+Run the simple models first. Then let `compare` train, and act on its last form, with all settings and five seeds:
 
 ```
-uv sync --locked --extra cu132      # Linux with an NVIDIA GPU; --extra cpu without one; no extra on Windows or Apple silicon
-uv run seqrec compare orders.csv --arms mostpop transition bm25 als    # simple models, half a minute
 uv run seqrec compare orders.csv    # adds training, a first look
 uv run seqrec compare orders.csv --settings all --seeds 1 2 3 4 5    # the comparison to act on
-uv run seqrec export-model orders.csv    # the best loss, for a server
-uv run seqrec lists own/orders/export/<version> orders.csv    # ten items per customer
-uv run seqrec lists orders.csv --model bm25 --for-sale items.csv    # a simple model's, of items for sale
+uv run seqrec lists orders.csv --model bm25 --for-sale items.csv    # a simple model's ten items per customer, of items for sale
+uv run seqrec export-model orders.csv    # the best loss, trained on every row
+uv run seqrec lists own/orders/export/<version> orders.csv    # the network's ten items per customer
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four simple models: best sellers, what followed the last item, BM25 between items, and recserve's ALS. Validation picks the best of each kind; test data say whether the network wins, and for how many customers. If not, run `lists` with the model named. For a server, build [recserve](https://github.com/sHyanorn/recserve)'s default bundle, without training; from 0.4.0 on its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether it beats the best sellers. On UCI Online Retail II ALS scored 0.0412, BM25 0.0394 and full cross-entropy 0.0310 (validation, background scored afterwards, [D110](docs/DECISIONS.md)).
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four simple models: best sellers, what followed the last item, BM25 between items, and ALS. Validation data pick the best of each kind. Test data then say whether the network wins, and for how many customers. If it does not, run `lists` with the model named.
 
 - **Rows.** Take out returns, postage and manual entries: each row counts as bought. Give `lists` all orders, or it repeats purchases.
-- **Measure.** One new item of a user's last order is ranked among all items new to them. HR@10 is the share with it in the first ten; NDCG@10 also counts its place. Repeats are not judged.
-- **Users and items.** They stay while each has five of the other, the 5-core. `--core 2` trains on more, asks about the same ones and was no better at three shops.
-- **Settings and seeds.** The first look takes Video_Games' settings, close to the best of three ([D116](docs/DECISIONS.md)), which can swap two losses. `--settings all` tries all three on validation. One seed compares trained models, five the losses.
-- **Time.** It prints an estimate; after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
-- **Serving.** `export-model` trains on every row and writes a model for recserve ([EXPORT](docs/EXPORT.md)).
+- **Measure.** One new item of a user's last order is ranked among all items new to them. HR@10 is the share with it in the first ten; NDCG@10 also counts its place. Repeat purchases are not judged.
+- **Users and items.** They stay while each has five of the other. `--core 2` trains on more, asks about the same users and was no better at three shops ([D116](docs/DECISIONS.md)).
+- **Settings and seeds.** The first look takes Video_Games' settings, which can swap two losses that are close. `--settings all` tries those of all three datasets on validation data. One seed compares trained models, five compare the losses.
+- **Time.** It prints an estimate, and after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
 
 Files go to `own/`, which git ignores.
 
+## On a server
+
+Build the default bundle of [recserve](https://github.com/sHyanorn/recserve). It needs no training: it joins ALS with counts of items bought close together and with best sellers. From recserve 0.4.0 on, its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether the bundle beats the best sellers on your orders.
+
+If the network won on your file, serve that: `export-model` writes it for recserve ([EXPORT](docs/EXPORT.md)).
+
 ## Results
 
-The registered analysis on leave-one-out: relative differences of mean log NDCG@10 with descriptive 95% Welch intervals. The smallest effect of interest (SESOI) is 2%. SASRec-CE, -SS and -BCE are SASRec with full cross-entropy, sampled softmax and BCE with one negative. Details, and approximate search on the item vectors: [report](docs/REPORT.md), [RESULTS](docs/RESULTS.md) and [paper](paper/training-objectives.pdf), not peer-reviewed.
+Full cross-entropy came first on all three datasets, far ahead of SASRec's original loss. Its lead over BERT4Rec is large on two datasets and small on Steam.
+
+The table gives differences in NDCG@10 in percent, with 95% intervals. We treat differences under 2% as too small to matter; the table calls this limit SESOI. SASRec-CE, -SS and -BCE are SASRec with full cross-entropy, sampled softmax and BCE with one negative. Rows H1a to H2b are hypotheses written down before any training on these datasets, with what became of them.
 
 <!-- BEGIN generated:results-table -->
 | | MovieLens-1M | Video_Games | Steam |
@@ -67,16 +94,22 @@ The registered analysis on leave-one-out: relative differences of mean log NDCG@
 | H2b: BCE with one negative is worse than full cross-entropy by more than the SESOI | supported | supported | supported |
 <!-- END generated:results-table -->
 
+Published papers put BERT4Rec ahead of both SASRec-CE and gSASRec on Steam. We found it behind both, and behind gSASRec by less than the 2%:
+
 - **On Steam, both published gaps over BERT4Rec reverse.** SASRec-CE scores 2.9% above BERT4Rec, against the order [[5]](docs/SPEC.md#12-references) reports. gSASRec scores 1.5% above BERT4Rec, where [[4]](docs/SPEC.md#12-references) has it 1.5% below; that is under the SESOI, and its equivalence test does not reject.
 - On MovieLens-1M the published gaps of SASRec-CE and gSASRec over BERT4Rec are confirmed. That of BERT4Rec over SASRec-BCE is inconclusive there and confirmed on Steam.
+
+Split by time, with training on the past and tests on later days, Steam shows no clear difference between BERT4Rec and these two:
 
 <!-- BEGIN generated:temporal-readme -->
 On the temporal split, a secondary analysis, neither SASRec-CE nor gSASRec is separated from BERT4Rec on Steam ([report](docs/REPORT.md#7-robustness)).
 <!-- END generated:temporal-readme -->
 
+Details, and approximate search on the item vectors: [report](docs/REPORT.md), [RESULTS](docs/RESULTS.md) and [paper](paper/training-objectives.pdf), not peer-reviewed.
+
 ## Check the numbers
 
-No GPU, dataset or PyTorch is needed; on Linux `uv sync --locked` is enough (509 MB, 93 of them ONNX and its runtime, against 1.3 GB with `--extra cpu`).
+You can rebuild every test of the study without a GPU, a dataset or PyTorch. On Linux `uv sync --locked` is enough (509 MB, 93 of them ONNX and its runtime, against 1.3 GB with `--extra cpu`).
 
 ```
 uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume-g2f1edjgjj/m3-final-ml-1m.csv results/volume-g2f1edjgjj/m3-tune-video-games.csv results/volume-g2f1edjgjj/m3-final-video-games.csv results/volume-g2f1edjgjj/m3-tune-steam.csv results/volume-g2f1edjgjj/m3-final-steam.csv --out-dir results/analysis
@@ -87,11 +120,11 @@ The first rebuilds every test, and on Linux `git status` shows no change. The se
 
 ## Limits
 
+- The scores on UCI Online Retail II are one shop's, on validation data, and those of the simple models were added afterwards as background.
 - Three datasets with 3,416 to 25,612 items; MovieLens-20M was dropped for cost ([D070](docs/DECISIONS.md)), and its tests count as not rejected.
 - MovieLens-1M's directional and equivalence comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there.
 - The Steam reversal of [5]'s order comes mostly from SASRec-CE, which scores 15.3% above [5]'s value on a catalogue 8% smaller than [5]'s.
-- Sampled softmax was tested for equivalence to full cross-entropy, not for a difference.
 
 ## Data and licence
 
