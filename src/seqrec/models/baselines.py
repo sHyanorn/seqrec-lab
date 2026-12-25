@@ -54,11 +54,12 @@ def dense_rank_rows(key: torch.Tensor) -> torch.Tensor:
 
 
 class _Baseline:
-    hparams: dict = {}
+    settings: dict = {}  # what a run may set, with the values that it has otherwise
 
     def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
-        if cfg.params:
-            raise ValueError("baselines take no hyperparameters")
+        if unknown := sorted(cfg.params.keys() - self.settings.keys()):
+            raise ValueError(f"{cfg.arm} has no setting {', '.join(unknown)}")
+        self.hparams = self.settings | cfg.params
         self.popularity = item_popularity(train)
         self.pop = device_array(self.popularity.counts, device)
 
@@ -107,12 +108,13 @@ class Transition(_Baseline):
         return dense_rank_rows(key)
 
 
-K1, B, NEIGHBOURS = 1.2, 0.75, 20  # the defaults of implicit's BM25Recommender
 ROWS = 1000  # items whose neighbours are looked for at a time
 
 
-def item_neighbours(train: TrainSplit, among: np.ndarray | None = None) -> sparse.csr_matrix:
-    """The similarity of each item, a row, to its NEIGHBOURS nearest, itself among them, as
+def item_neighbours(
+    train: TrainSplit, k1: float, b: float, neighbours: int, among: np.ndarray | None = None
+) -> sparse.csr_matrix:
+    """The similarity of each item, a row, to its `neighbours` nearest, itself among them, as
     implicit 0.7.3 has it: with BM25 weights an item is a document and its users are the terms.
     Of equally similar items those with the lower ids are taken. With `among`, a mask over the
     items, only those can be neighbours (D117)."""
@@ -120,8 +122,8 @@ def item_neighbours(train: TrainSplit, among: np.ndarray | None = None) -> spars
     lengths = seqs.lengths()
     user = np.repeat(np.arange(len(seqs)), lengths)
     buyers = np.bincount(seqs.items, minlength=n)
-    norm = 1 - B + B * buyers / buyers[1:].mean()
-    weight = (K1 + 1) / (K1 * norm[seqs.items] + 1) * (np.log(n - 1) - np.log1p(lengths))[user]
+    norm = 1 - b + b * buyers / buyers[1:].mean()
+    weight = (k1 + 1) / (k1 * norm[seqs.items] + 1) * (np.log(n - 1) - np.log1p(lengths))[user]
     weights = sparse.csr_matrix((weight, (seqs.items, user)), shape=(n, len(seqs)))
     users = weights.T.tocsr()
     if among is not None:
@@ -132,61 +134,95 @@ def item_neighbours(train: TrainSplit, among: np.ndarray | None = None) -> spars
         near = (weights[a : a + ROWS] @ users).tocsr()
         row = np.repeat(np.arange(near.shape[0]), np.diff(near.indptr))
         order = np.lexsort((near.indices, -near.data, row))
-        kept = order[np.arange(len(row)) - near.indptr[row] < NEIGHBOURS]
+        kept = order[np.arange(len(row)) - near.indptr[row] < neighbours]
         parts.append(sparse.csr_matrix((near.data[kept], (row[kept], near.indices[kept])),
                                        shape=near.shape))  # fmt: skip
     return sparse.vstack(parts, format="csr")
+
+
+def baskets(inputs: torch.Tensor, n: int) -> sparse.csr_matrix:
+    """1 at each input item of each user, a row, of `n` columns."""
+    items = inputs.cpu().numpy()
+    row, at = np.nonzero(items)
+    return sparse.csr_matrix((np.ones(len(row)), (row, items[row, at])), shape=(len(items), n))
 
 
 class ItemItem(_Baseline):
     """Score of j: the sum over the input items of their similarity to j. The runner gives it
     the user's whole history."""
 
+    settings = {"k1": 1.2, "b": 0.75, "neighbours": 20}  # of implicit's BM25Recommender
+
     def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
         super().__init__(cfg, train, device)
-        self.near = item_neighbours(train)
+        self.near = item_neighbours(train, **self.hparams)
 
     def score(self, inputs: torch.Tensor) -> torch.Tensor:
-        items = inputs.cpu().numpy()
-        row, at = np.nonzero(items)
-        shape = len(items), self.near.shape[0]
-        history = sparse.csr_matrix((np.ones(len(row)), (row, items[row, at])), shape=shape)
+        history = baskets(inputs, self.near.shape[0])
         return dense_rank_rows(torch.from_numpy((history @ self.near).toarray())).to(inputs.device)
 
 
-# The ALS of recserve's build for a shop, with alpha 1, and the seed of its first item vectors.
-FACTORS, REGULARIZATION, ROUNDS, SEED = 64, 0.05, 15, 1
+SEED = 1  # of the item vectors that ALS starts from
+ENTRIES = 50_000  # purchases that are gathered at a time
 
 
-def fold(vectors: np.ndarray) -> np.ndarray:
-    """What to add up of these vectors to get the vector that fits a set of them best: with
-    alpha 1 every least squares step of implicit ALS is this one product."""
-    gram = vectors.T @ vectors + REGULARIZATION * np.eye(FACTORS)
-    return np.linalg.solve(gram, vectors.T).T
+def fitted(
+    bought: sparse.csr_matrix, vectors: np.ndarray, regularization: float, alpha: float
+) -> np.ndarray:
+    """For each row of `bought` the vector that fits its columns, all 1, best, given their
+    `vectors`: the least squares step of implicit ALS, solved exactly. With alpha 1 it is one
+    product. Otherwise the rows of one length are solved together, by a system of as many
+    equations as they have columns or as a vector has factors, whichever is smaller."""
+    factors = vectors.shape[1]
+    gram = vectors.T @ vectors + regularization * np.eye(factors)
+    folded = np.linalg.solve(gram, vectors.T).T
+    if alpha == 1:
+        return bought @ folded
+    found, lengths = np.zeros((bought.shape[0], factors)), np.diff(bought.indptr)
+    for n in np.unique(lengths[lengths > 0]):
+        rows = np.flatnonzero(lengths == n)
+        for some in np.array_split(rows, len(rows) * n // ENTRIES + 1):
+            at = bought.indices[bought.indptr[some][:, None] + np.arange(n)]
+            seen = vectors[at]
+            if n < factors:
+                near = np.eye(n) + (alpha - 1) * seen @ folded[at].transpose(0, 2, 1)
+                weight = np.linalg.solve(near, np.ones((len(some), n, 1)))
+                found[some] = alpha * (weight * folded[at]).sum(1)
+            else:
+                own = gram + (alpha - 1) * seen.transpose(0, 2, 1) @ seen
+                found[some] = alpha * np.linalg.solve(own, seen.sum(1)[:, :, None])[:, :, 0]
+    return found
 
 
-def item_vectors(train: TrainSplit) -> np.ndarray:
+def item_vectors(
+    train: TrainSplit, factors: int, regularization: float, alpha: float, rounds: int
+) -> np.ndarray:
     """The item vectors of ALS on who bought what, 0 for an item without a training row. Each
     step is solved exactly, where implicit 0.7.3 takes three steps of conjugate gradients."""
     seqs = train.seqs
     shape = len(seqs), train.n_items + 1
     bought = sparse.csr_matrix((np.ones(len(seqs.items)), seqs.items, seqs.indptr), shape=shape)
-    items = np.random.default_rng(SEED).random((shape[1], FACTORS))
-    for _ in range(ROUNDS):
-        items = bought.T @ fold(bought @ fold(items))
+    items = np.random.default_rng(SEED).random((shape[1], factors))
+    buyers = bought.T.tocsr()
+    for _ in range(rounds):
+        users = fitted(bought, items, regularization, alpha)
+        items = fitted(buyers, users, regularization, alpha)
     return items
 
 
 class ALS(_Baseline):
     """Score of j: its vector times the user's, which is fitted to the input items."""
 
+    # of recserve's build for a shop
+    settings = {"factors": 64, "regularization": 0.05, "alpha": 1, "rounds": 15}
+
     def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
         super().__init__(cfg, train, device)
-        self.items = item_vectors(train)
-        self.folded = fold(self.items)
+        self.items = item_vectors(train, **self.hparams)
 
     def score(self, inputs: torch.Tensor) -> torch.Tensor:
-        users = self.folded[inputs.cpu().numpy()].sum(1)  # row 0, the padding, is 0
+        history = baskets(inputs, len(self.items))
+        users = fitted(history, self.items, self.hparams["regularization"], self.hparams["alpha"])
         return torch.from_numpy(users @ self.items.T).float().to(inputs.device)
 
 

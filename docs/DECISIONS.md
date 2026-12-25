@@ -1662,3 +1662,25 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Cost, on the study's final runs with one seed for each arm, as a first look has, and seven arms: on leave-one-out, which has validation where `compare` has it, the two choices never differ in 21 comparisons. On the temporal split, whose validation period is earlier for all users, they differ in 7 of 15, and there the arm chosen on validation scores 0.9% to 7.6% lower on test data, and in six of the seven also lower on average over the other seeds.
 - On a small shop: customers of UCI Online Retail II, the rows of D110's first file, in five parts by the CRC-32 of their id, with the four simple models. In one part of the five the choices differ: ALS is ahead on validation, 0.0372 to 0.0230, and BM25 on the test items of 330 users, 0.0322 to 0.0221. The interval of the difference includes 0 there, as it does between the first two in every part.
 - Limit: a network's validation score is that of its best epoch, and with `--settings all` that of its best settings, so it is a little high beside a simple model's. The verdict of `compare` does not rest on that comparison. The choice of `export-model` does, so it can take a network where `compare` says to use a simple model.
+
+## D120 Which settings of BM25 and ALS `seqrec compare` should try
+
+- Date: 2026-12-25. Status: registered before any setting but today's was scored here. The answer is D121. No registered rule, test, family, threshold or committed result of the study changes.
+- Problem: `compare` gives a network up to three settings, chosen on validation, and BM25 and ALS one each (D111). Where a well-set simple model equals the network, it may send a shop to train one.
+- Known before, from recserve's comparison on validation periods of other rows of the same three shops ([table](https://github.com/sHyanorn/recserve/blob/de3b6f5e48f984d2b9511d14a2733148771f0f98/bench-results/shops/validation.md)): BM25 with B 0.2 and 200 neighbours beat the library's defaults on cosmetics and electronics, and lost to them on UCI. ALS with alpha 10 beat alpha 1 there by more than two times, and lost to it on UCI. On Video_Games its ALS did best with 256 factors and alpha 100. So the direction was known, and that is why the grid reaches these values.
+- Files, each split by `compare` with core 5:
+  - `uci`: D110's first file, 314,907 rows, 1,623 users asked.
+  - `cosmetics` and `electronics`: the files of D106 and D116. recserve's `shops.py prepare WORK SHOP valid` at de3b6f5 gives the orders before the cut of its validation period, and its `split.py` the oldest four fifths of them. 635,827 rows with 3,091 users asked, and 305,297 with 6,216. Kaggle gives both downloads without an account, and `shops.py` holds their checksums.
+  - `video-games`: the study's download, with its checksum in `registry.py`, given to `compare` as a file of one's own. 94,253 users asked.
+- Grid, `GRID` in `scripts/simple_settings.py`:
+  - BM25: B 0, 0.25 and 0.75; K1 0, 1.2 and 100; 20, 200 and all neighbours. A customer has an item once here, so with K1 0 or B 0 every purchase of a customer weighs the same whatever the other is. The 27 are 15 different models.
+  - ALS: 32, 64, 128 and 256 factors; regularization 0.05, 5 and 50; alpha 1, 10 and 100; 5, 15 and 30 rounds. 108 settings, all from the start of D111.
+- Model: the code of `compare`, which takes these numbers from now on. ALS with another alpha than 1 is solved exactly too. Checked on `uci` against implicit 0.7.3: the similarities of BM25 are the same to the last bit with three settings, and the item vectors of ALS after three rounds of its exact solver from the same start differ by 2e-13 at most, with alpha 1, 10 and 100.
+- Measure: NDCG@10, and HR@10 beside it, on the validation and the test item of `compare`.
+- The whole grid's best at a shop is the setting with the highest validation score, which is what `compare` would take with the whole grid.
+- Rule, for each of the two models:
+  1. For each length from one to six, validation gives one list: the one whose own best on validation, at the shop where this is worst, comes nearest to the grid's best there, as a share. Of equals the one with the highest mean share, then the first in the grid. A list that holds every shop's best loses nothing, so no longer one is looked at.
+  2. At each shop the list's best on validation is set against the grid's best on test data. The shortest list that reaches 99% of its test score at all four shops is taken. So the test data say whether a list is long enough and name no setting.
+  3. If the simple models then take more than two minutes together on 100,000 rows with four cores, the next list in the order of point 1 is taken.
+- Beside it, and with no say in the choice: each list's gain over today's setting on test data with its 95% interval, the highest test score of the grid, and what the rule loses at each shop when the list is made from the other three.
+- Limit: four shops. One start of ALS, which alone moves the score by 5% on `uci` (D111), so a difference of 1% there is noise.

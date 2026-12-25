@@ -1,0 +1,163 @@
+"""The measurement registered in D120: which settings of BM25 and ALS should `seqrec compare` try?
+
+usage: python scripts/simple_settings.py count WORK SHOP FILE [--jobs 4]
+       python scripts/simple_settings.py choose WORK
+
+FILE is a shop's orders as `seqrec compare` takes them. `count` splits them as that command
+does and scores every setting of the grid on validation and test data. It keeps the ranks in
+WORK/SHOP, and the same command goes on after a stop. `choose` reads the ranks of all shops,
+writes the grid's scores to results/simple-settings/grid.csv and prints the lists of D120: on
+validation the best one of each length, and then what the test data say of it.
+"""
+
+import argparse
+import os
+import time
+from itertools import combinations, product
+from multiprocessing import get_context
+from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # each setting has one thread, --jobs at a time
+
+import numpy as np
+import torch
+
+from seqrec import models  # noqa: F401  registers the arms
+from seqrec.analysis.bootstrap import intervals, ndcg
+from seqrec.data.registry import OWN, SPECS
+from seqrec.data.stats import write_csv
+from seqrec.data.store import load_splits
+from seqrec.eval.ranking import evaluate
+from seqrec.runner.compare import prepare
+from seqrec.runner.config import RunConfig
+from seqrec.runner.run import ARMS, REPO_ROOT
+
+CPU = torch.device("cpu")
+SHOPS = ("uci", "electronics", "cosmetics", "video-games")
+OUT = REPO_ROOT / "results" / "simple-settings" / "grid.csv"
+ALL = 10**9  # more neighbours than any item has
+# With K1 0 or B 0 the weight of a purchase is the same for any value of the other.
+WEIGHTS = [(1.2, 0), *product((1.2, 100), (0.25, 0.75))]
+GRID = {
+    "bm25": [dict(k1=k1, b=b, neighbours=n) for (k1, b), n in product(WEIGHTS, (20, 200, ALL))],
+    "als": [
+        dict(factors=f, regularization=r, alpha=a, rounds=n)
+        for f, r, a, n in product((32, 64, 128, 256), (0.05, 5, 50), (1, 10, 100), (5, 15, 30))
+    ],
+}
+TODAY = {arm: ARMS[arm].settings for arm in GRID}
+MOST = 6  # settings of a model in the list
+NEAR = 0.99  # of the score of the whole grid's best
+
+
+def name(arm: str, setting: dict) -> str:
+    return "-".join([arm, *(f"{v:g}" for v in setting.values())])
+
+
+def count_one(job) -> None:
+    data, kept, arm, setting = job
+    torch.set_num_threads(1)
+    splits, _ = load_splits(data, OWN, "orders5")
+    longest = splits.meta["longest_input"] if arm == "bm25" else SPECS[OWN].max_len
+    cfg = RunConfig("grid", OWN, "orders5", arm, 1, "final", params=setting)
+    start = time.perf_counter()
+    model = ARMS[arm](cfg, splits.train, CPU)
+    fitted = time.perf_counter() - start
+    ranks = {}
+    for part, split in (("validation", splits.validation), ("test", splits.test.unseal("D120"))):
+        ranks[part] = evaluate(model.score, split, longest, CPU).ranks.astype(np.int32)
+    part = kept.with_name(f"{kept.stem}.part.npz")
+    np.savez(part, fit_s=fitted, all_s=time.perf_counter() - start, **ranks)
+    part.replace(kept)
+
+
+def count(work: Path, shop: str, file: Path, jobs: int) -> None:
+    at = work / shop
+    (at / "ranks").mkdir(parents=True, exist_ok=True)
+    prepare(file, {}, at, None, 5, print)
+    todo = [(at / "data", at / "ranks" / f"{name(arm, s)}.npz", arm, s)
+            for arm, settings in GRID.items() for s in settings]  # fmt: skip
+    todo = [job for job in todo if not job[1].exists()]
+    print(f"{shop}: {len(todo)} settings to count", flush=True)
+    with get_context("spawn").Pool(jobs) as pool:
+        for n, _ in enumerate(pool.imap_unordered(count_one, todo), 1):
+            if n % 10 == 0 or n == len(todo):
+                print(f"{shop}: {n} of {len(todo)}", flush=True)
+
+
+def best_lists(ratio: np.ndarray) -> list[tuple[int, ...]]:
+    """Of each length the list whose worst shop reaches the largest share of the grid's best on
+    validation; of equals the one with the largest mean share, then the first of the grid.
+    `ratio` has a row for each shop and a column for each setting."""
+    shops, n = ratio.shape
+    found = []
+    for length in range(1, min(MOST, shops - 1) + 1):
+        lists = np.array(list(combinations(range(n), length)))
+        share = np.max([ratio[:, lists[:, k]] for k in range(length)], axis=0)
+        found.append(lists[np.lexsort((-share.mean(0).round(12), -share.min(0).round(12)))[0]])
+    each = sorted(set(ratio.argmax(1)))  # with every shop's best nothing is lost
+    return [tuple(map(int, x)) for x in found if len(x) < len(each)] + [tuple(map(int, each))]
+
+
+def choose(work: Path) -> None:
+    rows, score, ranks = [], {}, {}
+    for shop, (arm, settings) in product(SHOPS, GRID.items()):
+        for setting in settings:
+            with np.load(work / shop / "ranks" / f"{name(arm, setting)}.npz") as x:
+                row = {"shop": shop, "model": arm, "setting": name(arm, setting)}
+                for part in ("validation", "test"):
+                    ranks[shop, row["setting"], part] = x[part]
+                    row[f"{part}_ndcg@10"] = ndcg(x[part]).mean()
+                    row[f"{part}_hr@10"] = (x[part] <= 10).mean()
+                rows.append(row | {"targets": len(x["test"]), "fit_s": round(float(x["fit_s"]), 1)})
+            score[shop, row["setting"]] = row["validation_ndcg@10"], row["test_ndcg@10"]
+    write_csv(OUT, rows)
+    for arm, settings in GRID.items():
+        names = [name(arm, s) for s in settings]
+        today = name(arm, TODAY[arm])
+        validation, test = (np.array([[score[s, n][k] for n in names] for s in SHOPS])
+                            for k in (0, 1))  # fmt: skip
+        best = validation.argmax(1)
+        print(f"\n{arm}: the grid's best on validation, its score there and on test data, today's "
+              "two scores, and the highest test score in the grid")  # fmt: skip
+        for k, shop in enumerate(SHOPS):
+            now = names.index(today)
+            print(f"  {shop}: {names[best[k]]} {validation[k, best[k]]:.4f} "
+                  f"{test[k, best[k]]:.4f}; today {validation[k, now]:.4f} {test[k, now]:.4f}; "
+                  f"{names[test[k].argmax()]} {test[k].max():.4f}")  # fmt: skip
+        for chosen in best_lists(validation / validation.max(1, keepdims=True)):
+            print(f"  {len(chosen)}: {', '.join(names[i] for i in chosen)}")
+            passed = True
+            for k, shop in enumerate(SHOPS):
+                pick = max(chosen, key=lambda i, k=k: validation[k, i])
+                share = test[k, pick] / test[k, best[k]]
+                passed &= share >= NEAR
+                pair = {x: ndcg(ranks[shop, x, "test"])[None] for x in (names[pick], today)}
+                (d, low, high), = intervals(pair, [(names[pick], today)])  # fmt: skip
+                print(f"     {shop}: {names[pick]}, validation "
+                      f"{validation[k, pick] / validation[k].max():.3f} of the grid's best, test "
+                      f"{share:.3f}; against today's on test data {np.expm1(d):+.1%} "
+                      f"({np.expm1(low):+.1%} to {np.expm1(high):+.1%})")  # fmt: skip
+            print(f"     within 1% on test data at every shop: {'yes' if passed else 'no'}")
+            if passed:
+                break
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    sub = commands.add_parser("count")
+    sub.add_argument("work", type=Path)
+    sub.add_argument("shop", choices=SHOPS)
+    sub.add_argument("file", type=Path)
+    sub.add_argument("--jobs", type=int, default=4)
+    commands.add_parser("choose").add_argument("work", type=Path)
+    args = parser.parse_args()
+    if args.command == "count":
+        count(args.work, args.shop, args.file, args.jobs)
+    else:
+        choose(args.work)
+
+
+if __name__ == "__main__":
+    main()
