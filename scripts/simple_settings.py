@@ -28,9 +28,10 @@ from seqrec.data.registry import OWN, SPECS
 from seqrec.data.stats import write_csv
 from seqrec.data.store import load_splits
 from seqrec.eval.ranking import evaluate
+from seqrec.eval.test_access import read_test
 from seqrec.runner.compare import prepare
 from seqrec.runner.config import RunConfig
-from seqrec.runner.run import ARMS, REPO_ROOT
+from seqrec.runner.run import ARMS, REPO_ROOT, git_commit
 
 CPU = torch.device("cpu")
 SHOPS = ("uci", "electronics", "cosmetics", "video-games")
@@ -63,8 +64,11 @@ def count_one(job) -> None:
     start = time.perf_counter()
     model = ARMS[arm](cfg, splits.train, CPU)
     fitted = time.perf_counter() - start
+    test = read_test(splits.test, phase="final", log_path=kept.parents[1] / "test_access.jsonl",
+                     run_id=kept.stem, git_commit=git_commit(), checkpoint_hash="",
+                     earlier_anchor_reads=0)  # fmt: skip
     ranks = {}
-    for part, split in (("validation", splits.validation), ("test", splits.test.unseal("D120"))):
+    for part, split in (("validation", splits.validation), ("test", test)):
         ranks[part] = evaluate(model.score, split, longest, CPU).ranks.astype(np.int32)
     part = kept.with_name(f"{kept.stem}.part.npz")
     np.savez(part, fit_s=fitted, all_s=time.perf_counter() - start, **ranks)
