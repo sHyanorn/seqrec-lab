@@ -43,7 +43,7 @@ def test_transition_counts_pairs_and_breaks_ties_by_popularity():
 
 @pytest.mark.parametrize("k1, b, neighbours, implicit", [
     (1.2, 0.75, 20, (22.174017, 24.418747, 5.865619, 0)),
-    (1.2, 0, 30, (20.800407, 27.047324, 5.824099, 1.921812)),
+    (1.2, 0, math.inf, (20.800407, 27.047324, 5.824099, 1.921812)),
     (100, 0.25, 20, (21.615713, 25.409076, 5.810028, 0)),
 ])  # fmt: skip
 def test_item_item_is_the_bm25_model_of_implicit(k1, b, neighbours, implicit):
@@ -67,7 +67,8 @@ def test_item_item_is_the_bm25_model_of_implicit(k1, b, neighbours, implicit):
     table = np.array([[weight(i, set(r)) for r in rows] for i in range(1, n + 1)])
     near = table @ table.T
     for i in range(n):
-        nearest = sorted(range(n), key=lambda j: (-round(near[i, j], 9), j))[:neighbours]
+        nearest = sorted(range(n), key=lambda j: (-round(near[i, j], 9), j))
+        nearest = nearest[: int(min(neighbours, n))]
         near[i, [j for j in range(n) if j not in nearest]] = 0
     assert np.allclose(model.near.toarray()[1:, 1:], near, atol=1e-12)
     for (i, j), value in zip([(1, 2), (3, 3), (5, 9), (7, 12)], implicit, strict=True):
