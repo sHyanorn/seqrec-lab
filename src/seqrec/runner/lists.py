@@ -88,26 +88,31 @@ def checked(export: Path) -> dict:
 
 class Fitted:
     """One of the simple models of `compare`, fitted to every row of the files after the same
-    k-core and without repeats, and read as `compare` reads it (D113). BM25 looks for the
-    neighbours of an item among those of `for_sale`, so that they fill the lists (D117)."""
+    k-core and without repeats, and read as `compare` reads it (D113), with the setting that
+    `compare` keeps on these rows (D122). BM25 looks for the neighbours of an item among those of
+    `for_sale`, so that they fill the lists (D117)."""
 
-    def __init__(self, model: str, df: pd.DataFrame, core: int, for_sale: set[str] | None):
+    def __init__(self, model: str, df: pd.DataFrame, core: int, for_sale: set[str] | None, log):
         import torch
 
         from seqrec import models  # noqa: F401  registers the arms
         from seqrec.models.baselines import item_neighbours
-        from seqrec.runner.compare import BATCH, KIND, Stop
+        from seqrec.runner.compare import BATCH, KIND, Stop, kept_setting
         from seqrec.runner.export_model import all_rows, sequences
         from seqrec.runner.run import ARMS
 
+        events = build_log(df)
         try:
-            full, self.ids = sequences(build_log(df), core)
+            full, self.ids = sequences(events, core)
         except Stop as err:
             raise BadFile(str(err)) from err
+        params, said = kept_setting(model, events, KIND[core])
+        if said:
+            log(said)
         self.place = {raw: i for i, raw in enumerate(self.ids) if i}
         self.name, self.tensor = model, torch.tensor
         self.last = 0 if model == "bm25" else SPECS[OWN].max_len  # 0: the whole history
-        cfg = RunConfig(BATCH, OWN, KIND[core], model, 1, "final")
+        cfg = RunConfig(BATCH, OWN, KIND[core], model, 1, "final", params=params)
         train = all_rows(full)
         self.model = ARMS[model](cfg, train, torch.device("cpu"))
         if model == "bm25" and for_sale is not None:
@@ -158,7 +163,7 @@ def write_lists(
     out.parent.mkdir(parents=True, exist_ok=True)
     df = read_files(paths, flags, out.parent, None, log)
     if model:
-        source = Fitted(model, df[df["ts"] >= after[0]], core, sale)
+        source = Fitted(model, df[df["ts"] >= after[0]], core, sale, log)
     known = df["item"].isin(source.place)
     everyone, share = df["user"].nunique(), known.mean()
     log(f"{known.sum():,} of {len(df):,} rows ({share:.1%}) are on items that the model knows, and "
