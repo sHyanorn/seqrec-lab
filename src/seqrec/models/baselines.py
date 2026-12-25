@@ -112,7 +112,7 @@ ROWS = 1000  # items whose neighbours are looked for at a time
 
 
 def item_neighbours(
-    train: TrainSplit, k1: float, b: float, neighbours: int, among: np.ndarray | None = None
+    train: TrainSplit, k1: float, b: float, neighbours: float, among: np.ndarray | None = None
 ) -> sparse.csr_matrix:
     """The similarity of each item, a row, to its `neighbours` nearest, itself among them, as
     implicit 0.7.3 has it: with BM25 weights an item is a document and its users are the terms.

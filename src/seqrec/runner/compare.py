@@ -423,7 +423,8 @@ def setting(cfg: RunConfig) -> str:
         return DATASET_NAMES.get(cfg.tag, "")
     s = cfg.params
     if cfg.arm == "bm25":
-        return f"K1 {s['k1']:g}, B {s['b']:g}, {s['neighbours']} neighbours"
+        near = "all" if s["neighbours"] == math.inf else s["neighbours"]
+        return f"K1 {s['k1']:g}, B {s['b']:g}, {near} neighbours"
     return (f"{s['factors']} factors, regularization {s['regularization']:g}, alpha "
             f"{s['alpha']:g}, {s['rounds']} rounds")  # fmt: skip
 

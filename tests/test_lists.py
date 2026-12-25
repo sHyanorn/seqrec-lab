@@ -78,7 +78,7 @@ def by_hand(model, rows, core=5, since=0, setting=None, sold=None):
         near = weight.T @ weight * [sold is None or i in sold for i in items]
         for n, row in enumerate(near):
             nearest = sorted(range(len(items)), key=lambda j: (-round(row[j], 9), j))
-            nearest = nearest[: int(neighbours)]
+            nearest = nearest[: int(min(neighbours, len(items)))]
             near[n, [j for j in range(len(items)) if j not in nearest]] = 0
     if model == "als":
         factors, regularization, alpha, rounds = setting
@@ -122,7 +122,7 @@ def by_hand(model, rows, core=5, since=0, setting=None, sold=None):
 
 NUMBER = r"(\d+(?:\.\d+)?)"
 SETTING = {
-    "bm25": f"has the setting K1 {NUMBER}, B {NUMBER}, {NUMBER} neighbours",
+    "bm25": rf"has the setting K1 {NUMBER}, B {NUMBER}, (\d+|all) neighbours",
     "als": f"has the setting {NUMBER} factors, regularization {NUMBER}, alpha {NUMBER}, "
     f"{NUMBER} rounds",
 }
@@ -134,7 +134,7 @@ def setting_said(text, model):
         assert "has the setting" not in text
         return None
     (found,) = re.findall(SETTING[model], text)
-    return [float(x) for x in found]
+    return [math.inf if x == "all" else float(x) for x in found]
 
 
 def assert_same_lists(found, wanted, near=0.0):
