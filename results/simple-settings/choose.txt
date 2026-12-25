@@ -1,0 +1,44 @@
+
+bm25: the grid's best on validation, its score there and on test data, today's two scores, and the highest test score in the grid
+  uci: bm25-100-0.25-1e+09 0.0429 0.0404; today 0.0352 0.0358; bm25-100-0.25-1e+09 0.0404
+  electronics: bm25-1.2-0-1e+09 0.0312 0.0262; today 0.0199 0.0178; bm25-1.2-0.25-200 0.0278
+  cosmetics: bm25-1.2-0-1e+09 0.0291 0.0262; today 0.0175 0.0139; bm25-1.2-0-200 0.0263
+  video-games: bm25-1.2-0.25-1e+09 0.0484 0.0397; today 0.0301 0.0244; bm25-1.2-0-1e+09 0.0403
+  1: bm25-1.2-0.25-20
+     uci: bm25-1.2-0.25-20, validation 0.889 of the grid's best, test 0.939; against today's on test data +6.0% (-10.4% to +26.5%)
+     electronics: bm25-1.2-0.25-20, validation 0.940 of the grid's best, test 0.974; against today's on test data +43.4% (+29.7% to +59.9%)
+     cosmetics: bm25-1.2-0.25-20, validation 0.840 of the grid's best, test 0.740; against today's on test data +39.3% (+16.8% to +69.1%)
+     video-games: bm25-1.2-0.25-20, validation 0.946 of the grid's best, test 0.946; against today's on test data +53.9% (+50.2% to +57.6%)
+     within 1% on test data at every shop: no
+  2: bm25-1.2-0-1e+09, bm25-100-0.25-1e+09
+     uci: bm25-100-0.25-1e+09, validation 1.000 of the grid's best, test 1.000; against today's on test data +12.8% (-4.4% to +33.4%)
+     electronics: bm25-1.2-0-1e+09, validation 1.000 of the grid's best, test 1.000; against today's on test data +47.2% (+28.4% to +70.7%)
+     cosmetics: bm25-1.2-0-1e+09, validation 1.000 of the grid's best, test 1.000; against today's on test data +88.3% (+45.1% to +149.8%)
+     video-games: bm25-1.2-0-1e+09, validation 0.978 of the grid's best, test 1.014; against today's on test data +64.9% (+59.2% to +71.0%)
+     within 1% on test data at every shop: yes
+  without uci: bm25-1.2-0-1e+09, bm25-1.2-0.25-1e+09; there bm25-1.2-0.25-1e+09, test 0.954 of the grid's best, +7.7% against today's
+  without electronics: bm25-1.2-0-1e+09, bm25-100-0.25-1e+09; there bm25-1.2-0-1e+09, test 1.000 of the grid's best, +47.2% against today's
+  without cosmetics: bm25-1.2-0-1e+09, bm25-100-0.25-1e+09; there bm25-1.2-0-1e+09, test 1.000 of the grid's best, +88.3% against today's
+  without video-games: bm25-1.2-0-1e+09, bm25-100-0.25-1e+09; there bm25-1.2-0-1e+09, test 1.014 of the grid's best, +64.9% against today's
+
+als: the grid's best on validation, its score there and on test data, today's two scores, and the highest test score in the grid
+  uci: als-256-50-10-5 0.0432 0.0402; today 0.0386 0.0358; als-256-50-10-30 0.0420
+  electronics: als-256-200-100-30 0.0318 0.0265; today 0.0200 0.0190; als-256-200-100-30 0.0265
+  cosmetics: als-256-200-100-15 0.0274 0.0246; today 0.0122 0.0111; als-256-200-100-15 0.0246
+  video-games: als-256-200-100-30 0.0534 0.0445; today 0.0231 0.0196; als-256-200-100-15 0.0446
+  1: als-256-200-100-15
+     uci: als-256-200-100-15, validation 0.934 of the grid's best, test 0.963; against today's on test data +8.2% (-7.8% to +27.5%)
+     electronics: als-256-200-100-15, validation 0.981 of the grid's best, test 0.994; against today's on test data +38.9% (+22.4% to +59.0%)
+     cosmetics: als-256-200-100-15, validation 1.000 of the grid's best, test 1.000; against today's on test data +121.9% (+71.9% to +191.8%)
+     video-games: als-256-200-100-15, validation 0.997 of the grid's best, test 1.002; against today's on test data +127.0% (+119.2% to +135.1%)
+     within 1% on test data at every shop: no
+  2: als-256-50-10-5, als-256-200-100-15
+     uci: als-256-50-10-5, validation 1.000 of the grid's best, test 1.000; against today's on test data +12.3% (-1.0% to +28.4%)
+     electronics: als-256-200-100-15, validation 0.981 of the grid's best, test 0.994; against today's on test data +38.9% (+22.4% to +59.0%)
+     cosmetics: als-256-200-100-15, validation 1.000 of the grid's best, test 1.000; against today's on test data +121.9% (+71.9% to +191.8%)
+     video-games: als-256-200-100-15, validation 0.997 of the grid's best, test 1.002; against today's on test data +127.0% (+119.2% to +135.1%)
+     within 1% on test data at every shop: yes
+  without uci: als-256-200-100-15, als-256-200-100-30; there als-256-200-100-15, test 0.963 of the grid's best, +8.2% against today's
+  without electronics: als-256-50-10-5, als-256-200-100-15; there als-256-200-100-15, test 0.994 of the grid's best, +38.9% against today's
+  without cosmetics: als-256-50-10-5, als-256-200-100-30; there als-256-50-10-5, test 0.881 of the grid's best, +95.4% against today's
+  without video-games: als-256-50-10-5, als-256-200-100-15; there als-256-200-100-15, test 1.002 of the grid's best, +127.0% against today's

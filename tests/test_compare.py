@@ -381,7 +381,9 @@ def _run(arm, end="s1*"):
 
 
 def _scores(arm):
-    summary, test = (json.loads((_run(arm) / n).read_text()) for n in ("summary.json", "test.json"))
+    """Of the run that read test data."""
+    run = _run(arm, "s1*/test.json").parent
+    summary, test = (json.loads((run / n).read_text()) for n in ("summary.json", "test.json"))
     return summary["validation"]["ndcg@10"], test["test"]["ndcg@10"]
 
 
@@ -1073,7 +1075,7 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=(), customers=None):
     return compare.result(cfgs, tmp_path, True, Split, "seqrec lists a.csv --model", customers)
 
 
-FIRST_BM25 = "K1 {k1:g}, B {b:g}, {neighbours} neighbours".format(**compare.TRIED["bm25"][0])
+FIRST_BM25 = "K1 100, B 0.25, all neighbours"
 FITTED = {"mostpop": [9] * 200, "bm25": [5] * 200}
 
 
