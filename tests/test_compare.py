@@ -649,7 +649,7 @@ def test_each_loss_keeps_its_own_best_settings_and_only_those_reach_test_data(sh
     arms = ("--arms", "sasrec-bce", "sasrec-ss", "mostpop")
     assert _compare(*arms, "--validation-only") == 0
     assert _compare(*arms, "--settings", "all", "--validation-only") == 0
-    assert "4 of 7 runs pending" in capsys.readouterr().out  # those of the plain command stay
+    assert "4 of 6 runs pending" in capsys.readouterr().out  # those of the plain command stay
     wanted = {"sasrec-bce": (0.1, 0.3, 0.2), "sasrec-ss": (0.25, 0.15, None)}  # None: diverged
     for arm, scores in wanted.items():
         for dataset, score in zip(("ml-1m", "steam", "video-games"), scores, strict=True):
@@ -718,7 +718,10 @@ def test_max_epochs_sets_both_limits_and_the_study_gives_the_rest(shop):
     arms = (*compare.ARMS, "gsasrec", "bert4rec")
     for n in (None, 200):
         for cfg in compare.configs(found, ("ml-1m", "steam", "video-games"), arms, (1,), n, None):
-            study = compare.study_runs(cfg.tag or "ml-1m")[cfg.arm if cfg.tag else "mostpop"]
+            simple = cfg.arm in compare.SIMPLE
+            study = compare.study_runs("ml-1m" if simple else cfg.tag)[
+                "mostpop" if simple else cfg.arm
+            ]
             start = 80 if cfg.arm in ("sasrec-ce", "sasrec-ss", "sasrec-bce") else study.start_limit
             limits = (n or study.max_epochs, n or start)
             if cfg.arm in compare.SIMPLE:
@@ -748,15 +751,23 @@ def test_the_simple_models_alone_are_given_without_settings_or_seeds(shop):
     assert not any(w in head + below for w in ("seed", "loss", "settings", "epoch", "trained"))
 
 
-def test_the_whole_comparison_goes_on_from_the_simple_models(shop, capsys):
-    """Which take seconds and come first; `--settings all` goes on from them too."""
+def test_the_whole_comparison_goes_on_from_the_simple_models(shop, monkeypatch, capsys):
+    """Which take seconds and come first; `--settings all` goes on from them too. BM25 has two
+    settings here and ALS three."""
+    bm25, als = (compare.TRIED[a][0] for a in ("bm25", "als"))
+    monkeypatch.setitem(compare.TRIED, "bm25", [bm25 | {"b": b} for b in (0.75, 0.1)])
+    monkeypatch.setitem(compare.TRIED, "als", [als | {"alpha": a} for a in (1, 2, 3)])
     assert _compare("--arms", *compare.SIMPLE) == 0
-    made = {p: p.stat().st_mtime_ns for p in RUNS.glob("*/test.json")}
+    made = {p: p.stat().st_mtime_ns for p in RUNS.glob("*/*.json")}
+    assert sum(p.name == "test.json" for p in made) == 4  # of the settings kept alone
     capsys.readouterr()
-    for flags, left in ((["--settings", "all"], "9 of 13"), ([], "0 of 7")):
+    for flags, chosen, left in ((["--settings", "all"], "9 of 14", "0 of 7"),
+                                ([], "0 of 5", "0 of 7")):  # fmt: skip
         assert _compare(*flags) == 0
-        assert f"[batch] compare: {left} runs pending" in capsys.readouterr().out
-    assert len(made) == 4 and made == {p: p.stat().st_mtime_ns for p in made}
+        said = capsys.readouterr().out
+        assert f"[batch] compare: {chosen} runs pending" in said
+        assert f"[batch] compare: {left} runs pending" in said
+    assert made == {p: p.stat().st_mtime_ns for p in made}
 
 
 def test_a_copy_without_git_is_told_to_clone(shop, tmp_path, monkeypatch, capsys):
@@ -1034,7 +1045,8 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=(), customers=None):
     arm's validation score is that of the same ranks, unless `validation` gives it, and the
     runs of `lost`, pairs of arm and seed, diverged."""
     cfgs = [
-        RunConfig(batch="compare", dataset=OWN, split="loo", arm=a, seed=s, phase="final")
+        RunConfig(batch="compare", dataset=OWN, split="loo", arm=a, seed=s, phase="final",
+                  params=compare.TRIED.get(a, [{}])[0])
         for a in ranks for s in range(1, seeds + 1)
     ]  # fmt: skip
     for cfg in cfgs:
@@ -1061,6 +1073,7 @@ def _result(tmp_path, ranks, seeds=1, validation=None, lost=(), customers=None):
     return compare.result(cfgs, tmp_path, True, Split, "seqrec lists a.csv --model", customers)
 
 
+FIRST_BM25 = "K1 {k1:g}, B {b:g}, {neighbours} neighbours".format(**compare.TRIED["bm25"][0])
 FITTED = {"mostpop": [9] * 200, "bm25": [5] * 200}
 
 
@@ -1091,8 +1104,9 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
         "interval -13.8% to -13.8%), "
     )
     assert "So use BM25 item-item: of the simple models it was ahead on validation" in text
-    assert ("BM25 item-item goes by which items the same customers bought. `seqrec lists a.csv "
-            "--model bm25` fits it to all rows") in text  # fmt: skip
+    assert ("BM25 item-item goes by which items the same customers bought. Validation chose "
+            f"{FIRST_BM25}. `seqrec lists a.csv --model bm25` fits it to all rows, with the "
+            "setting that it chooses in the same way, and writes ten items") in text  # fmt: skip
     assert next_step in text
     first, text = told("level", {"als": luck[0]}, **{"sasrec-ce": luck[1]})
     assert first.startswith(
@@ -1136,7 +1150,7 @@ def test_the_simple_model_to_use_is_the_one_ahead_on_validation(tmp_path):
     )
     low, high = (float(x) for x in first.split("interval ")[1].split("%)")[0].split("% to "))
     assert "% lower in NDCG@10 (95% interval" in first and low < 0 < high
-    assert "which items the same customers bought. `seqrec lists a.csv --model bm25` fits" in then
+    assert f"Validation chose {FIRST_BM25}. `seqrec lists a.csv --model bm25` fits" in then
     table = [x for x in "\n".join(lines).splitlines() if x.startswith("|")]
     rows = [[c.strip() for c in x.split("|")][1:-1] for x in table]
     assert [r[0] for r in rows[2:]] == ["BM25 item-item", "Transition", "MostPop"]

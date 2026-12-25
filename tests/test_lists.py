@@ -3,6 +3,7 @@ exported one, with what the command checks before it writes (D112, D114), and th
 the three commands on one's own file share (D115)."""
 
 import csv
+import json
 import math
 import re
 import shlex
@@ -20,6 +21,7 @@ from test_export_model import DAY, compared, export, five_core, orders, write  #
 
 from seqrec.cli import main as cli_main
 from seqrec.runner import compare
+from seqrec.runner.config import load_plan
 from seqrec.runner.lists import Exported
 
 
@@ -46,10 +48,11 @@ def lists_of(*args, out="own/lists.csv"):
 # From a simple model
 
 
-def by_hand(model, rows, core=5, since=0):
+def by_hand(model, rows, core=5, since=0, setting=None, sold=None):
     """Each customer's items with their scores, the highest first, a second time: from rows
-    (customer, item, seconds), with nothing of the package. The fit takes the rows from `since`
-    on, and all that a customer bought is left out."""
+    (customer, item, seconds) and the numbers of the setting, with nothing of the package. The
+    fit takes the rows from `since` on, and all that a customer bought is left out. With `sold`
+    only these items are listed, and only they can be neighbours."""
     fitted = [r for r in rows if r[2] >= since]
     pairs = five_core(fitted, core)
     items = sorted({i for _, i in pairs})
@@ -68,20 +71,29 @@ def by_hand(model, rows, core=5, since=0):
     after = Counter(p for h in trained.values() for p in zip(h, h[1:], strict=False))
     table = np.array([[i in h for i in items] for h in trained.values()], dtype=float)
     if model == "bm25":
-        norm = 0.25 + 0.75 * table.sum(0) / table.sum(0).mean()
+        k1, b, neighbours = setting
+        norm = 1 - b + b * table.sum(0) / table.sum(0).mean()
         idf = np.log(len(items)) - np.log(1 + table.sum(1))
-        weight = 2.2 * table / (1.2 * norm + 1) * idf[:, None]
-        near = weight.T @ weight
+        weight = (k1 + 1) * table / (k1 * norm + 1) * idf[:, None]
+        near = weight.T @ weight * [sold is None or i in sold for i in items]
         for n, row in enumerate(near):
-            nearest = sorted(range(len(items)), key=lambda j: (-round(row[j], 9), j))[:20]
+            nearest = sorted(range(len(items)), key=lambda j: (-round(row[j], 9), j))
+            nearest = nearest[: int(neighbours)]
             near[n, [j for j in range(len(items)) if j not in nearest]] = 0
     if model == "als":
-        vectors = np.random.default_rng(1).random((len(items) + 1, 64))
+        factors, regularization, alpha, rounds = setting
+        vectors = np.random.default_rng(1).random((len(items) + 1, int(factors)))
         table = np.hstack([np.zeros((len(table), 1)), table])
-        ridge = 0.05 * np.eye(64)
-        for _ in range(15):
-            users = np.linalg.solve(vectors.T @ vectors + ridge, (table @ vectors).T).T
-            vectors = np.linalg.solve(users.T @ users + ridge, (table.T @ users).T).T
+
+        def fit(vectors, wanted):
+            """The vector of one row: a purchase weighs alpha and every other item 1."""
+            own = vectors.T @ (np.where(wanted, alpha, 1)[:, None] * vectors)
+            own += regularization * np.eye(int(factors))
+            return np.linalg.solve(own, alpha * vectors.T @ wanted)
+
+        for _ in range(int(rounds)):
+            users = np.array([fit(vectors, row) for row in table])
+            vectors = np.array([fit(users, row) for row in table.T])
 
     def score(history):
         at = [items.index(i) for i in history]
@@ -91,9 +103,7 @@ def by_hand(model, rows, core=5, since=0):
             return [(after[history[-1], i], bought[i]) for i in items]
         if model == "bm25":
             return [round(s, 9) for s in near[at].sum(0)]
-        user = np.linalg.solve(
-            vectors.T @ vectors + ridge, vectors[[a + 1 for a in at[-50:]]].sum(0)
-        )
+        user = fit(vectors, np.isin(np.arange(len(vectors)), [a + 1 for a in at[-50:]]) * 1.0)
         return (vectors[1:] @ user).tolist()
 
     found = {}
@@ -101,11 +111,30 @@ def by_hand(model, rows, core=5, since=0):
         if history or model == "mostpop":
             s = score(history)
             left = [
-                n for n, i in enumerate(items) if i not in history and (model != "bm25" or s[n])
+                n
+                for n, i in enumerate(items)
+                if i not in history and (model != "bm25" or s[n]) and (sold is None or i in sold)
             ]
             left.sort(key=lambda n: s[n], reverse=True)  # stable: ties by id
             found[u] = [(items[n], s[n]) for n in left]
     return found
+
+
+NUMBER = r"(\d+(?:\.\d+)?)"
+SETTING = {
+    "bm25": f"has the setting K1 {NUMBER}, B {NUMBER}, {NUMBER} neighbours",
+    "als": f"has the setting {NUMBER} factors, regularization {NUMBER}, alpha {NUMBER}, "
+    f"{NUMBER} rounds",
+}
+
+
+def setting_said(text, model):
+    """The numbers of the setting that `lists` names, nothing for a model that has none."""
+    if model not in SETTING:
+        assert "has the setting" not in text
+        return None
+    (found,) = re.findall(SETTING[model], text)
+    return [float(x) for x in found]
 
 
 def assert_same_lists(found, wanted, near=0.0):
@@ -132,8 +161,8 @@ def test_a_simple_models_lists_are_those_counted_by_hand(tmp_path, monkeypatch, 
     more = ["--core", core, "--since", pd.Timestamp(since, unit="s")] if since else []
     found = lists_of("rows.csv", "--model", model, *more)
     near = 1e-6 if model in ("bm25", "als") else 0  # the others count in whole numbers
-    assert_same_lists(found, by_hand(model, rows, core, since), near)
     said = capsys.readouterr().out
+    assert_same_lists(found, by_hand(model, rows, core, since, setting_said(said, model)), near)
     assert ("stranger" in found) == (model == "mostpop") == ("have no list" not in said)
     if not since:
         few = sum(len(x) < 10 for x in found.values())
@@ -141,13 +170,19 @@ def test_a_simple_models_lists_are_those_counted_by_hand(tmp_path, monkeypatch, 
         assert (f"; {few} of them get fewer" in said) == (few > 0)
 
 
-@pytest.mark.parametrize("model", compare.SIMPLE)
-def test_a_simple_models_lists_give_the_scores_of_compare(shop, model):  # noqa: F811
-    """From the rows that `compare` trained on, each user's place of the validation item gives the
-    NDCG@10 that it reported. Its ranks count ties against the item, so with ties it is lower."""
+EACH = [(m, s) for m in compare.SIMPLE for s in compare.TRIED.get(m, [{}])]
+
+
+@pytest.mark.parametrize("model, setting", EACH)
+def test_a_simple_models_lists_give_the_scores_of_compare(shop, monkeypatch, model, setting):  # noqa: F811
+    """With each setting: from the rows that `compare` trained on, each user's place of the
+    validation item gives the NDCG@10 that it reported. Its ranks count ties against the item, so
+    with ties it is lower."""
+    if setting:
+        monkeypatch.setitem(compare.TRIED, model, [setting])
     frame = _shop(Path("secret-shop.csv"), random_frame(per_user=(14, 25)))
     assert _compare("--arms", model, "--validation-only") == 0
-    summary = pd.read_json(_run(model, "s1") / "summary.json", typ="series")
+    summary = pd.read_json(_run(model) / "summary.json", typ="series")
     trained, asked, _ = _questions(frame)
     times = _histories(frame)
     rows = [(u, i, FIRST + times[u][i]) for u, h in trained.items() for i in h]
@@ -159,6 +194,58 @@ def test_a_simple_models_lists_give_the_scores_of_compare(shop, model):  # noqa:
     told = summary["validation"]["ndcg@10"]
     assert told > 0
     assert got == pytest.approx(told, abs=1e-12) if model in ("bm25", "als") else got >= told
+
+
+@pytest.mark.parametrize("model", compare.TRIED)
+@pytest.mark.parametrize("core", ["5", "2"])
+def test_lists_take_the_setting_that_compare_kept(shop, capsys, model, core):  # noqa: F811
+    """The one with the highest validation score, which alone read test data. Four shops, so that
+    more than one setting is kept."""
+    kept = set()
+    for seed in range(4):
+        _shop(Path(f"{seed}.csv"), random_frame(seed=seed, per_user=(8, 25)))
+        flags = ["--core", core]
+        assert cli_main(["compare", f"{seed}.csv", "--arms", model, *flags]) == 0
+        (run,) = load_plan(Path(f"own/{seed}/plan.toml")).runs
+        runs = Path(f"own/{seed}/runs/compare")
+        score = {p.parent.name: json.loads(p.read_text())["validation"]["ndcg@10"]
+                 for p in runs.glob("*/summary.json")}  # fmt: skip
+        assert len(score) == len(compare.TRIED[model])
+        assert score[run.run_id] == max(score.values())
+        assert [p.parent.name for p in runs.glob("*/test.json")] == [run.run_id]
+        assert f"Validation chose {compare.setting(run)}." in capsys.readouterr().out
+        lists_of(f"{seed}.csv", "--model", model, *flags)
+        said = capsys.readouterr().out
+        assert setting_said(said, model) == [float(x) for x in run.params.values()]
+        assert f"NDCG@10 {score[run.run_id]:.4f}. `seqrec compare` chooses in the same way" in said
+        kept.add(run.tag)
+    assert len(kept) > 1 or len(compare.TRIED[model]) == 1
+
+
+def test_of_equal_settings_both_commands_take_the_first(shop, monkeypatch, capsys):  # noqa: F811
+    """With K1 0 the B changes nothing."""
+    same = [dict(k1=0, b=b, neighbours=9) for b in (0.5, 0.25, 0.75)]
+    monkeypatch.setitem(compare.TRIED, "bm25", same)
+    assert _compare("--arms", "bm25") == 0
+    assert "Validation chose K1 0, B 0.5, 9 neighbours." in capsys.readouterr().out
+    lists_of("secret-shop.csv", "--model", "bm25")
+    assert setting_said(capsys.readouterr().out, "bm25") == [0, 0.5, 9]
+
+
+@pytest.mark.parametrize("model", compare.TRIED)
+def test_where_nothing_can_be_chosen_the_first_setting_is_taken_and_said(
+    tmp_path, monkeypatch, capsys, model
+):
+    """Every customer has one order."""
+    monkeypatch.chdir(tmp_path)
+    rows = [(u, i, DAY) for u, i, _ in orders()]
+    write("once.csv", rows)
+    found = lists_of("once.csv", "--model", model)
+    said = capsys.readouterr().out
+    first = [float(x) for x in compare.TRIED[model][0].values()]
+    assert setting_said(said, model) == first
+    assert "no customer has the three orders that a choice takes" in said
+    assert_same_lists(found, by_hand(model, rows, setting=first), 1e-6)
 
 
 def test_the_command_that_compare_names_writes_the_lists(shop, capsys):  # noqa: F811
@@ -210,11 +297,8 @@ def test_only_items_for_sale_are_listed_and_the_lists_stay_full(
     left = {u: set(sold) & {i for _, i in five_core(rows)} - {i for v, i, _ in rows if v == u}
             for u in found}  # fmt: skip
     assert all(len(best) == min(10, len(left[u])) for u, best in found.items())
-    if model != "bm25":  # whose 20 neighbours of an item are others now
-        wanted = {
-            u: [x for x in ranked if x[0] in sold] for u, ranked in by_hand(model, rows).items()
-        }
-        assert_same_lists(found, wanted, 1e-6 if model == "als" else 0)
+    wanted = by_hand(model, rows, setting=setting_said(said, model), sold=set(sold))
+    assert_same_lists(found, wanted, 1e-6 if model in ("bm25", "als") else 0)
     assert f"sale.csv: {len(sold) + 1} items for sale, 1 of them in no order" in said
 
 

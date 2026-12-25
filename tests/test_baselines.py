@@ -1,5 +1,6 @@
 import math
 from collections import Counter
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -40,7 +41,12 @@ def test_transition_counts_pairs_and_breaks_ties_by_popularity():
     assert s[1].argmax().item() == 5 and s[2].argmax().item() == 3
 
 
-def test_item_item_is_the_bm25_model_of_implicit():
+@pytest.mark.parametrize("k1, b, neighbours, implicit", [
+    (1.2, 0.75, 20, (22.174017, 24.418747, 5.865619, 0)),
+    (1.2, 0, 30, (20.800407, 27.047324, 5.824099, 1.921812)),
+    (100, 0.25, 20, (21.615713, 25.409076, 5.810028, 0)),
+])  # fmt: skip
+def test_item_item_is_the_bm25_model_of_implicit(k1, b, neighbours, implicit):
     """Against its formula written out, and against similarities that implicit 0.7.3 gave for
     these rows. Items 1 and 2 have the same users, so they tie in every score."""
     rng = np.random.default_rng(1)
@@ -48,29 +54,24 @@ def test_item_item_is_the_bm25_model_of_implicit():
             for _ in range(60)]  # fmt: skip
     for r in rows[::7]:
         r += [1, 2]
-    model = baselines.ItemItem(cfg("bm25"), train_split(rows, 40), CPU)
+    params = dict(k1=k1, b=b, neighbours=neighbours)
+    model = baselines.ItemItem(replace(cfg("bm25"), params=params), train_split(rows, 40), CPU)
     n = 40
     count = Counter(i for r in rows for i in r)
     mean = sum(count.values()) / n
 
     def weight(item, row):
-        norm = 1 - 0.75 + 0.75 * count[item] / mean
-        return 2.2 / (1.2 * norm + 1) * (math.log(n) - math.log(1 + len(row))) * (item in row)
+        norm = 1 - b + b * count[item] / mean
+        return (k1 + 1) / (k1 * norm + 1) * (math.log(n) - math.log(1 + len(row))) * (item in row)
 
     table = np.array([[weight(i, set(r)) for r in rows] for i in range(1, n + 1)])
     near = table @ table.T
     for i in range(n):
-        nearest = sorted(range(n), key=lambda j: (-round(near[i, j], 9), j))[:20]
+        nearest = sorted(range(n), key=lambda j: (-round(near[i, j], 9), j))[:neighbours]
         near[i, [j for j in range(n) if j not in nearest]] = 0
     assert np.allclose(model.near.toarray()[1:, 1:], near, atol=1e-12)
-    implicit = {
-        (1, 1): 22.174017,
-        (1, 2): 22.174017,
-        (3, 3): 24.418747,
-        (5, 9): 5.865619,
-        (7, 12): 0,
-    }
-    assert all(np.isclose(model.near[i, j], v, atol=1e-6) for (i, j), v in implicit.items())
+    for (i, j), value in zip([(1, 2), (3, 3), (5, 9), (7, 12)], implicit, strict=True):
+        assert np.isclose(model.near[i, j], value, atol=1e-6)
     history = [5, 1, 9]
     wanted = near[[i - 1 for i in history]].sum(0)
     ranks = model.score(torch.tensor([[0, 0, *history]]))[0, 1:]
@@ -79,29 +80,56 @@ def test_item_item_is_the_bm25_model_of_implicit():
     assert np.array_equal(np.sign(ranks[:, None].numpy() - ranks.numpy()), order)
 
 
-def test_als_fits_who_bought_what_as_recserve_does():
-    """Against the same rounds solved a row at a time, as ridge regressions with the settings of
-    recserve's build. A user's scores are their fit times the items. Item 41 is in no row."""
+@pytest.mark.parametrize("factors, regularization, alpha, rounds", [(64, 0.05, 1, 15),
+                                                                    (8, 0.05, 1, 3),
+                                                                    (8, 5, 10, 3),
+                                                                    (64, 5, 10, 3)])  # fmt: skip
+def test_als_fits_who_bought_what(factors, regularization, alpha, rounds):
+    """Against the same rounds solved a row at a time, as ridge regressions in which a purchase
+    weighs alpha. The first settings are those of recserve's build. A user's scores are their fit
+    times the items. Item 41 is in no row, and some rows are longer than 8 and others not."""
     rng = np.random.default_rng(1)
     rows = [rng.choice(np.arange(1, 41), rng.integers(2, 12), replace=False).tolist()
             for _ in range(60)]  # fmt: skip
-    model = baselines.ALS(cfg("als"), train_split(rows, 41), CPU)
+    params = dict(factors=factors, regularization=regularization, alpha=alpha, rounds=rounds)
+    model = baselines.ALS(replace(cfg("als"), params=params), train_split(rows, 41), CPU)
     bought = np.array([[i in r for i in range(42)] for r in rows], dtype=float)
 
     def fit(vectors, wanted):
         """Ridge regression: the vector that gives 1 for the rows wanted and 0 for the others."""
-        padded = np.vstack([vectors, math.sqrt(0.05) * np.eye(64)])
-        return np.linalg.lstsq(padded, np.append(wanted, np.zeros(64)), rcond=None)[0]
+        weight = np.where(wanted, math.sqrt(alpha), 1)
+        padded = np.vstack([vectors * weight[:, None], math.sqrt(regularization) * np.eye(factors)])
+        return np.linalg.lstsq(padded, np.append(wanted * weight, np.zeros(factors)), rcond=None)[0]
 
-    y = np.random.default_rng(1).random((42, 64))
-    for _ in range(15):
+    y = np.random.default_rng(1).random((42, factors))
+    for _ in range(rounds):
         users = np.array([fit(y, b) for b in bought])
         y = np.array([fit(users, b) for b in bought.T])
     assert np.allclose(model.items, y, atol=1e-6) and not y[0].any() and not y[41].any()
     history = [5, 1, 9]
-    scores = model.score(torch.tensor([[0, 0, *history]]))
-    wanted = fit(y, np.isin(np.arange(42), history)) @ y.T
-    assert scores.dtype == torch.float32 and np.allclose(scores[0], wanted, atol=1e-6)
+    scores = model.score(torch.tensor([[0, 0, *history], [0, 0, 0, 0, 7]]))
+    for row, items in zip(scores, (history, [7]), strict=True):
+        wanted = fit(y, np.isin(np.arange(42), items)) @ y.T
+        assert row.dtype == torch.float32 and np.allclose(row, wanted, atol=1e-6)
+
+
+def test_als_gives_the_same_whatever_is_gathered_at_a_time(monkeypatch):
+    rng = np.random.default_rng(1)
+    rows = [rng.choice(np.arange(1, 41), rng.integers(2, 12), replace=False).tolist()
+            for _ in range(60)]  # fmt: skip
+    found = []
+    for entries in (50_000, 7):
+        monkeypatch.setattr(baselines, "ENTRIES", entries)
+        found.append(baselines.item_vectors(train_split(rows, 40), 8, 0.05, 10, 2))
+    assert np.allclose(*found, atol=1e-10) and found[0][1:].any(1).all()
+
+
+def test_a_setting_that_a_model_does_not_know_is_refused():
+    train = train_split([[1, 2, 3], [2, 3]], 4)
+    for arm, name in (("bm25", "neighbors"), ("als", "k1"), ("mostpop", "b")):
+        wrong = replace(cfg(arm), params={name: 1})
+        with pytest.raises(ValueError, match=f"{arm} has no setting {name}"):
+            run_mod.ARMS[arm](wrong, train, CPU)
 
 
 def test_dense_rank_keeps_ties_and_order():

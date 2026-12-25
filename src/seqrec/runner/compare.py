@@ -9,7 +9,8 @@ users and seeds of D056 for the intervals. Everything is written to one director
     data/processed/own/log.npz   the interactions, deduplicated and sorted
     bad-rows.csv                 every row that could not be used, with its line and the reason
     plan.toml, runs/compare/     the runs, as `seqrec run` keeps them
-    tuning.toml                  with --settings all, the runs that choose each loss's settings
+    tuning.toml                  the runs that choose the settings of BM25 and ALS (D122) and,
+                                 with --settings all, those of each loss
     result.md                    what the command prints at its end, and what it read
 """
 
@@ -38,7 +39,7 @@ from seqrec.data.preprocess import Log, build_log, kcore_mask
 from seqrec.data.registry import OWN, OWN_SPLITS, SPECS
 from seqrec.data.splits import EvalSplit, SplitSet, TrainSplit
 from seqrec.data.stats import preparation_lines
-from seqrec.data.store import K_CORE, load_splits, log_path
+from seqrec.data.store import K_CORE, build_splits, load_splits, log_path
 from seqrec.eval.ranking import NonFiniteScores, evaluate
 from seqrec.models.trainer import BATCH_SIZE
 from seqrec.runner import run
@@ -55,6 +56,12 @@ GOES_BY = {
     "transition": "what customers bought right after an item",
     "bm25": "which items the same customers bought",
     "als": "a vector for each item and each customer, fitted to who bought what",
+}
+# The settings that these two are fitted with. Validation keeps one of each, of equals the first
+# (D121, D122).
+TRIED = {
+    "bm25": [dict(k1=1.2, b=0.75, neighbours=20)],
+    "als": [dict(factors=64, regularization=0.05, alpha=1, rounds=15)],
 }
 BATCH = "compare"
 KIND = {core: kind for kind, core in OWN_SPLITS.items()}
@@ -354,9 +361,9 @@ def configs(
     splits: SplitSet, datasets, arms, seeds, max_epochs: int | None, ce_chunk: int | None
 ) -> list[RunConfig]:
     """For each of the datasets one run per arm and seed: the study's final run of that arm on
-    it, on the file, with the dataset as its tag. A simple model has no settings and runs once,
-    and BM25 reads whole histories. The inputs of the others are as long as the study's, or as
-    the longest history when that is shorter, which cuts padding only."""
+    it, on the file, with the dataset as its tag. A simple model runs once with each setting of
+    TRIED, and BM25 reads whole histories. The inputs of the others are as long as the study's,
+    or as the longest history when that is shorter, which cuts padding only."""
     longest = splits.meta["longest_input"]
     source = {d: study_runs(d) for d in datasets}
     out = []
@@ -366,7 +373,9 @@ def configs(
         if arm in SIMPLE:
             if (dataset, seed) == (datasets[0], seeds[0]):
                 whole = longest if arm == "bm25" else SPECS[OWN].max_len
-                out.append(replace(cfg, max_len=whole))
+                for params in TRIED.get(arm, [{}]):
+                    tag = "-".join(f"{v:g}" for v in params.values())
+                    out.append(replace(cfg, max_len=whole, tag=tag, params=params))
             continue
         more = {"ce_chunk": ce_chunk} if ce_chunk and arm == "sasrec-ce" else {}
         limits = {"start_limit": START_LIMIT} if arm in ARMS else {}
@@ -392,7 +401,8 @@ def plan_text(cfgs: list[RunConfig]) -> str:
     fields = ("arm", "split", "seed", "tag", "max_epochs", "patience", "start_limit", "guard_hours",
               "max_len")  # fmt: skip
     lines = [
-        "# Written by `seqrec compare`. The tag is the studied dataset whose settings a run has.",
+        "# Written by `seqrec compare`. The tag names the settings of a run: the studied dataset "
+        "they come from, or those of BM25 and ALS.",
         f'batch = "{BATCH}"\n\n[defaults]\ndataset = "{OWN}"\nphase = "final"',
     ]
     for cfg in cfgs:
@@ -406,15 +416,34 @@ def read_summary(cfg: RunConfig, runs_dir: Path) -> dict:
     return json.loads((run_dir_of(cfg, runs_dir) / "summary.json").read_text(encoding="utf-8"))
 
 
+def setting(cfg: RunConfig) -> str:
+    """The settings of a run in words: the dataset they come from, or the numbers of BM25 and ALS;
+    empty for an arm that has none."""
+    if cfg.arm not in TRIED:
+        return DATASET_NAMES.get(cfg.tag, "")
+    s = cfg.params
+    if cfg.arm == "bm25":
+        return f"K1 {s['k1']:g}, B {s['b']:g}, {s['neighbours']} neighbours"
+    return (f"{s['factors']} factors, regularization {s['regularization']:g}, alpha "
+            f"{s['alpha']:g}, {s['rounds']} rounds")  # fmt: skip
+
+
+def highest(cfgs: Sequence[RunConfig], score: dict[tuple[str, str], float]) -> RunConfig:
+    """The run of one arm with the highest score by its arm and tag, of equals the first. One
+    without a score comes last."""
+    return max(cfgs, key=lambda c: score.get((c.arm, c.tag), -1))
+
+
 def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], list[str]]:
-    """For each loss the dataset whose settings gave it the highest validation NDCG@10, and
-    the table of all these scores. A run that diverged has none, and one that stopped at a
-    limit has its epochs beside it, since the settings not kept are named nowhere else."""
-    found = {(c.arm, c.tag): read_summary(c, runs_dir) for c in cfgs if c.tag}
+    """For each arm the tag of the settings that gave it the highest validation NDCG@10, and all
+    these scores: the losses in a table, a simple model in a line. A run that diverged has none,
+    and one that stopped at a limit has its epochs beside it, since the settings not kept are
+    named nowhere else."""
+    found = {(c.arm, c.tag): read_summary(c, runs_dir) for c in cfgs}
     score = {k: s["validation"]["ndcg@10"] for k, s in found.items() if s["status"] == "trained"}
     limited = {k for k in score if found[k]["truncated"]}
-    arms = dict.fromkeys(a for a, _ in found)
-    kept = {a: max(STUDIED, key=lambda d: score.get((a, d), -1)) for a in arms}
+    arms = {c.arm: [x for x in cfgs if x.arm == c.arm] for c in cfgs}
+    kept = {a: highest(x, score).tag for a, x in arms.items()}
 
     def cell(k: tuple[str, str]) -> str:
         if k not in score:
@@ -422,14 +451,47 @@ def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], list[
         epochs = f" ({found[k]['best_epoch'] + 1} of {found[k]['epochs']})" if k in limited else ""
         return f"{score[k]:.4f}{epochs}"
 
-    rows = [[ARM_NAMES[a], *(cell((a, d)) for d in STUDIED)] for a in arms]
-    lines = [table(["Validation NDCG@10", *(DATASET_NAMES[d] for d in STUDIED)], rows)]
+    lines, losses = [], [a for a in arms if a not in SIMPLE]
+    if losses:
+        rows = [[ARM_NAMES[a], *(cell((a, d)) for d in STUDIED)] for a in losses]
+        said = f"Each loss kept the settings that scored highest for it, on seed {cfgs[0].seed}:"
+        header = ["Validation NDCG@10", *(DATASET_NAMES[d] for d in STUDIED)]
+        lines += ["", said, "", table(header, rows)]
     if limited:
         lines.append(
             "In brackets, for a run that stopped at a limit and not by patience: its best epoch "
             "and its last. Where the two are close, more epochs may raise the score."
         )
+    for arm in [a for a in arms if a in SIMPLE]:
+        each = "; ".join(f"{cell((arm, c.tag))} with {setting(c)}" for c in arms[arm])
+        lines += ["", f"{ARM_NAMES[arm]} kept the setting that scored highest for it on "
+                  f"validation, NDCG@10: {each}."]  # fmt: skip
     return kept, lines
+
+
+def kept_setting(arm: str, events: Log, kind: str) -> tuple[dict, str]:
+    """The setting of a simple model that `compare` keeps on these rows, and what to say of it.
+    `seqrec lists` has no directory of a comparison, so it makes the same split, fits, scores and
+    choice again (D122). Where no user has three orders there is nothing to choose on."""
+    if arm not in TRIED:
+        return {}, ""
+    asked = kcore_mask(events.user, events.item, K_CORE).any()
+    splits = build_splits(events, kind)[0] if asked else None
+    if not asked or not len(splits.validation):
+        cfg = RunConfig(BATCH, OWN, kind, arm, 1, "final", params=TRIED[arm][0])
+        return cfg.params, (f"{ARM_NAMES[arm]} has the setting {setting(cfg)}: no customer has "
+                            "the three orders that a choice takes")  # fmt: skip
+    cfgs, score = configs(splits, STUDIED[:1], (arm,), (1,), None, None), {}
+    for cfg in cfgs:
+        model = run.ARMS[arm](cfg, splits.train, torch.device("cpu"))
+        found = evaluate(model.score, splits.validation, cfg.max_len)
+        score[arm, cfg.tag] = found.metrics["ndcg@10"]
+    kept = highest(cfgs, score)
+    return kept.params, (
+        f"{ARM_NAMES[arm]} has the setting {setting(kept)}: of {len(cfgs)} it scored highest on "
+        f"the validation orders of these files, NDCG@10 {score[arm, kept.tag]:.4f}. `seqrec "
+        "compare` chooses in the same way"
+    )
 
 
 def mean(rows: list[dict], metric: str) -> float:
@@ -489,7 +551,7 @@ def result(
     trained = [a for a in score if a not in SIMPLE]
     simple = [a for a in score if a in SIMPLE]
     reference = next(iter(simple or [a for a in trained if a == REFERENCE] or trained))
-    used = {c.arm: DATASET_NAMES.get(c.tag, "") for c in cfgs}
+    used = {c.arm: setting(c) for c in cfgs}
     seeds = [len(summaries[a]) for a in trained]
 
     def rival(arm: str, arms: list[str]) -> list[tuple[str, str]]:
@@ -539,7 +601,7 @@ def result(
         head = [verdict]
         if so:
             head += [f"{so} use {ARM_NAMES[reference]}: of the simple models {AHEAD}."
-                     f"{judged(reference, simple)}", use(reference, lists),
+                     f"{judged(reference, simple)}", use(reference, used[reference], lists),
                      f"Of the trained networks {ARM_NAMES[network]} was ahead on validation."
                      f"{judged(network, trained)}" if len(trained) > 1 else ""]  # fmt: skip
         else:
@@ -552,7 +614,7 @@ def result(
         head = [f"{begin} {ARM_NAMES[best]}: {AHEAD}.{judged(best, list(score))}"]
         if len(score) == 1:
             head = [f"{ARM_NAMES[best]} alone has a score on this file, so nothing was compared."]
-        head += [use(best, lists)] if simple else []
+        head += [use(best, used[best], lists)] if simple else []
     else:
         with_ = f" with {count_seeds(len(summaries[best]))}" if best in trained else ""
         head = [f"{ARM_NAMES[best]}{with_} scored highest on this file, on validation, of "
@@ -601,17 +663,20 @@ def count_seeds(n: int) -> str:
     return "one seed" if n == 1 else f"{n} seeds"
 
 
-def use(simple: str, lists: str) -> str:
-    """What a simple model goes by, how to get lists from it, and what to do for a server."""
+def use(simple: str, chosen: str, lists: str) -> str:
+    """What a simple model goes by, its setting, how to get lists from it, and what to do for a
+    server."""
+    with_ = f"Validation chose {chosen}. " if chosen else ""
+    again = ", with the setting that it chooses in the same way," if chosen else ""
     return (
-        f"{ARM_NAMES[simple]} goes by {GOES_BY[simple]}. `{lists} {simple}` fits it to all rows "
-        "and writes ten items for each customer. `--for-sale FILE` keeps the lists to what you "
-        "still sell. To serve them live, build the default bundle of recserve, which needs no "
-        "training: it joins ALS with counts of items bought close together and with best sellers. "
-        "In a clone of https://github.com/sHyanorn/recserve, `make split CSV=orders.csv DATA=shop` "
-        "prints the commands that build and serve it. Its lists were not scored here. From "
-        "recserve 0.4.0 on, its `compare-bundles` says whether they beat the best sellers on your "
-        "orders: https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
+        f"{ARM_NAMES[simple]} goes by {GOES_BY[simple]}. {with_}`{lists} {simple}` fits it to all "
+        f"rows{again} and writes ten items for each customer. `--for-sale FILE` keeps the lists "
+        "to what you still sell. To serve them live, build the default bundle of recserve, which "
+        "needs no training: it joins ALS with counts of items bought close together and with best "
+        "sellers. In a clone of https://github.com/sHyanorn/recserve, `make split CSV=orders.csv "
+        "DATA=shop` prints the commands that build and serve it. Its lists were not scored here. "
+        "From recserve 0.4.0 on, its `compare-bundles` says whether they beat the best sellers on "
+        "your orders: https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
     )
 
 
@@ -731,13 +796,12 @@ def compare(
             )
 
     tried = []
-    if len(used) > 1:  # the first seed chooses, and only the runs kept go on to test data
-        first = [c for c in cfgs if c.seed == seeds[0]]
-        train(first, out / "tuning.toml")
-        kept, scores = choose(first, runs_dir)
-        cfgs = [c for c in cfgs if kept.get(c.arm, "") == c.tag]
-        tried = ["", f"Each loss kept the settings that scored highest for it, on seed {seeds[0]}:",
-                 "", *scores]  # fmt: skip
+    first = [c for c in cfgs if c.seed == seeds[0]]
+    several = [c for c in first if [x.arm for x in first].count(c.arm) > 1]
+    if several:  # the first seed chooses, and only the runs kept go on to test data
+        train(several, out / "tuning.toml")
+        kept, tried = choose(several, runs_dir)
+        cfgs = [c for c in cfgs if kept.get(c.arm, c.tag) == c.tag]
     plan = out / "plan.toml"
     train(cfgs, plan)
     if not validation_only and test_batch(plan, runs_dir, out / "data", device, log=log):

@@ -356,7 +356,7 @@ Added with D111 to D115:
 |---|---|---|
 | BM25 without its length norm, or with the higher id of two tied neighbours | `tests/test_baselines.py::test_item_item_is_the_bm25_model_of_implicit` | the formula written out, and similarities from implicit |
 | BM25 reads the last 50 items only | `tests/test_compare.py::test_bm25_reads_whole_histories` | histories of up to 70 items |
-| ALS with ten times the regularization, or a round less | `tests/test_baselines.py::test_als_fits_who_bought_what_as_recserve_does` | the same rounds solved a row at a time |
+| ALS with ten times the regularization, or a round less | `tests/test_baselines.py::test_als_fits_who_bought_what` | the same rounds solved a row at a time |
 | The time of all runs taken from the patience of one arm, or without the later seeds | `tests/test_compare.py::test_the_time_of_all_runs_follows_from_their_limits` | the range worked out by hand for two arms |
 | The differences taken against full cross-entropy, a level result called a win, or one seed said for all | `tests/test_compare.py::test_the_first_line_says_whether_a_network_beats_the_simple_models`, `test_the_answer_comes_first_and_the_table_holds_the_runs_scores` | the first line and the table's header |
 | Ids that differ by `.0` not named | `tests/test_compare.py::test_the_result_says_what_was_read_and_what_was_not` | two such ids |
