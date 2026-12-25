@@ -2,17 +2,28 @@
 
 usage: python scripts/simple_settings.py count WORK SHOP FILE [--jobs 4]
        python scripts/simple_settings.py choose WORK
+       python scripts/simple_settings.py time WORK CHECKOUT FILE...
 
 FILE is a shop's orders as `seqrec compare` takes them. `count` splits them as that command
 does and scores every setting of the grid on validation and test data. It keeps the ranks in
 WORK/SHOP, and the same command goes on after a stop. `choose` reads the ranks of all shops,
 writes the grid's scores to results/simple-settings/grid.csv and prints the lists of D120: on
-validation the best one of each length, and then what the test data say of it.
+validation the best one of each length, and then what the test data say of it. `time` runs the
+four simple models of the seqrec in CHECKOUT, a clone at some commit, on each FILE and on the
+100,000 rows of its customers with the lowest CRC-32, and adds the seconds of the whole command
+to results/simple-settings/times.csv. It wants the machine for itself.
 """
 
 import argparse
+import csv
+import gzip
 import os
+import shutil
+import subprocess
+import sys
 import time
+import zlib
+from collections import defaultdict
 from itertools import combinations, product
 from multiprocessing import get_context
 from pathlib import Path
@@ -43,7 +54,7 @@ GRID = {
     "bm25": [dict(k1=k1, b=b, neighbours=n) for (k1, b), n in product(WEIGHTS, (20, 200, ALL))],
     "als": [
         dict(factors=f, regularization=r, alpha=a, rounds=n)
-        for f, r, a, n in product((32, 64, 128, 256), (0.05, 5, 50), (1, 10, 100), (5, 15, 30))
+        for f, r, a, n in product((32, 64, 128, 256), (0.05, 5, 50, 200), (1, 10, 100), (5, 15, 30))
     ],
 }
 TODAY = {arm: ARMS[arm].settings for arm in GRID}
@@ -124,8 +135,8 @@ def choose(work: Path) -> None:
         best = validation.argmax(1)
         print(f"\n{arm}: the grid's best on validation, its score there and on test data, today's "
               "two scores, and the highest test score in the grid")  # fmt: skip
+        now = names.index(today)
         for k, shop in enumerate(SHOPS):
-            now = names.index(today)
             print(f"  {shop}: {names[best[k]]} {validation[k, best[k]]:.4f} "
                   f"{test[k, best[k]]:.4f}; today {validation[k, now]:.4f} {test[k, now]:.4f}; "
                   f"{names[test[k].argmax()]} {test[k].max():.4f}")  # fmt: skip
@@ -145,6 +156,55 @@ def choose(work: Path) -> None:
             print(f"     within 1% on test data at every shop: {'yes' if passed else 'no'}")
             if passed:
                 break
+        for k, shop in enumerate(SHOPS):  # what the rule loses at a shop that it did not see
+            others = np.delete(validation, k, 0)
+            made = [x for x in best_lists(others / others.max(1, keepdims=True))
+                    if len(x) <= len(chosen)][-1]  # fmt: skip
+            pick = max(made, key=lambda i, k=k: validation[k, i])
+            print(f"  without {shop}: {', '.join(names[i] for i in made)}; there {names[pick]}, "
+                  f"test {test[k, pick] / test[k, best[k]]:.3f} of the grid's best, "
+                  f"{test[k, pick] / test[k, now] - 1:+.1%} against today's")  # fmt: skip
+
+
+def sample(file: Path, out: Path, rows: int = 100_000) -> Path:
+    """The rows of the customers with the lowest CRC-32 of their id, as many as fit."""
+    with gzip.open(file, "rt", encoding="utf-8", newline="") as f:
+        header, *lines = csv.reader(f)
+    by_user = defaultdict(list)
+    for line in lines:
+        by_user[line[header.index("user_id")]].append(line)
+    with out.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
+        for user in sorted(by_user, key=lambda u: zlib.crc32(u.encode())):
+            if (rows := rows - len(by_user[user])) < 0:
+                break
+            writer.writerows(by_user[user])
+    return out
+
+
+def time_all(work: Path, checkout: Path, files: list[Path]) -> None:
+    times = OUT.with_name("times.csv")
+    rows = list(csv.DictReader(times.open(encoding="utf-8"))) if times.exists() else []
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=checkout, capture_output=True,
+                            text=True, check=True).stdout.strip()  # fmt: skip
+    env = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
+    for file in files:
+        name = file.name.split(".")[0]
+        for part in (sample(file, work / f"{name}-100000.csv"), file):
+            shutil.rmtree(work / "timed", ignore_errors=True)
+            start = time.perf_counter()
+            subprocess.run(
+                [sys.executable, "-m", "seqrec.cli", "compare", part, "--dir", work / "timed",
+                 "--arms", "mostpop", "transition", "bm25", "als"],
+                env=env | {"PYTHONPATH": str(checkout / "src")}, cwd=work, check=True,
+                stdout=subprocess.DEVNULL,
+            )  # fmt: skip
+            took = round(time.perf_counter() - start, 1)
+            rows.append({"commit": commit, "file": part.name.split(".")[0],
+                         "cores": len(os.sched_getaffinity(0)), "seconds": took})  # fmt: skip
+            print(rows[-1], flush=True)
+            write_csv(times, rows)
 
 
 def main() -> None:
@@ -156,9 +216,15 @@ def main() -> None:
     sub.add_argument("file", type=Path)
     sub.add_argument("--jobs", type=int, default=4)
     commands.add_parser("choose").add_argument("work", type=Path)
+    sub = commands.add_parser("time")
+    sub.add_argument("work", type=Path)
+    sub.add_argument("checkout", type=Path)
+    sub.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
     if args.command == "count":
         count(args.work, args.shop, args.file, args.jobs)
+    elif args.command == "time":
+        time_all(args.work, args.checkout.resolve(), args.files)
     else:
         choose(args.work)
 
