@@ -205,8 +205,9 @@ def read_batch_files(directory: Path) -> list[dict]:
 
 # Directories under results/ that are not exports of another machine: results/runs holds this
 # machine's, the others hold no runs (results/rq3: the RQ3 sessions' files and their analysis;
-# results/rq4: the RQ4 tables, D084; results/report: the report's figures, D082).
-NOT_EXPORTS = ("runs", "data", "env", "analysis", "rq3", "rq4", "report")
+# results/rq4: the RQ4 tables, D084; results/report: the report's figures, D082;
+# results/simple-settings: the settings of BM25 and ALS, D121).
+NOT_EXPORTS = ("runs", "data", "env", "analysis", "rq3", "rq4", "report", "simple-settings")
 
 
 def earlier_exports(results: Path = Path("results")) -> list[Path]:
