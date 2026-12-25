@@ -111,7 +111,8 @@ class Fitted:
         train = all_rows(full)
         self.model = ARMS[model](cfg, train, torch.device("cpu"))
         if model == "bm25" and for_sale is not None:
-            self.model.near = item_neighbours(train, np.isin(self.ids, [*for_sale]))
+            sold = np.isin(self.ids, [*for_sale])
+            self.model.near = item_neighbours(train, **self.model.hparams, among=sold)
 
     def score(self, events: Sequence[str]) -> np.ndarray | None:
         """The score of each item for a customer of these events, None where the model knows none
