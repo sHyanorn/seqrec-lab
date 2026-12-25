@@ -1685,3 +1685,26 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Beside it, and with no say in the choice: each list's gain over today's setting on test data with its 95% interval, the highest test score of the grid, and what the rule loses at each shop when the list is made from the other three.
 - Limit: four shops. One start of ALS, which alone moves the score by 5% on `uci` (D111), so a difference of 1% there is noise.
 - Amendment 2026-12-25, pushed before any of the settings it adds was scored: regularization 200 joins the grid of ALS, with every value of the other three, so it has 144 settings. Seen until then were the scores of `uci` and `electronics` and most of `cosmetics`. On the first two the best on validation has regularization 50 and 256 factors, the highest values of the grid, so a higher one may be better still. More than 256 factors are left out for the time of point 3: 256 take about a minute and a half on `uci` with 15 rounds and one thread. The rule stays as it is.
+
+## D121 BM25 and ALS each get two settings in `seqrec compare`
+
+- Date: 2026-12-25. Status: answers D120 by its rule, without a change to it. No registered rule, test, family, threshold or committed result of the study changes.
+- The lists, which validation alone chose:
+  - BM25, all neighbours in both: K1 100 with B 0.25, and B 0, where K1 changes nothing.
+  - ALS, 256 factors in both: regularization 200, alpha 100 and 15 rounds, and regularization 50, alpha 10 and 5 rounds.
+- NDCG@10 on the test items, today's setting against the one that validation takes from the list, with the 95% interval of the difference:
+
+  | Shop, users asked | BM25 today | From the list | Difference | ALS today | From the list | Difference |
+  |---|---|---|---|---|---|---|
+  | `uci`, 1,623 | 0.0358 | 0.0404 | +12.8% (-4.4% to +33.4%) | 0.0358 | 0.0402 | +12.3% (-1.0% to +28.4%) |
+  | `electronics`, 6,216 | 0.0178 | 0.0262 | +47.2% (+28.4% to +70.7%) | 0.0190 | 0.0264 | +38.9% (+22.4% to +59.0%) |
+  | `cosmetics`, 3,091 | 0.0139 | 0.0262 | +88.3% (+45.1% to +149.8%) | 0.0111 | 0.0246 | +121.9% (+71.9% to +191.8%) |
+  | `video-games`, 94,253 | 0.0244 | 0.0403 | +64.9% (+59.2% to +71.0%) | 0.0196 | 0.0446 | +127.0% (+119.2% to +135.1%) |
+
+- So today's one setting understated both models: from the list they score 12% to 127% higher. At `uci` the two intervals include 0.
+- Length: one setting is too few. The one that the rule gives keeps 74% of the grid's best test score at `cosmetics` for BM25, and 96% at `uci` for ALS. With two, the lowest shares are 100% and 99.4%.
+- `uci` takes the first of BM25 and the second of ALS, the other three shops the other ones.
+- At a shop that the list was not made from it loses more. Made from the other three, with two settings at most, it keeps 95.4% of the grid's best test score at `uci` for BM25, 88.1% at `cosmetics` for ALS and 96.3% at `uci` for ALS, and 99.4% or more elsewhere. It stays above today's setting each time, by 7.7% to 127.0%.
+- Order: the one whose worst shop on validation is better stands first, since the first is taken where nothing can be chosen (D122). For BM25 that is K1 100 with B 0.25, 74.7% of the grid's best against 61.7%, and for ALS regularization 200, 93.4% against 83.8%.
+- Limits: four shops. At three of them ALS did best at the highest factors, regularization and alpha of the grid, so a wider one may give it more, and the comparison may still ask too little of it. More factors cost time (D120).
+- Reproduce: `python scripts/simple_settings.py count WORK SHOP FILE` for each shop, then `choose WORK`. The scores of all 636 fits are in `results/simple-settings/grid.csv`, and what `choose` prints is in `choose.txt` beside it.

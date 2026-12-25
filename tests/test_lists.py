@@ -202,7 +202,7 @@ def test_lists_take_the_setting_that_compare_kept(shop, capsys, model, core):  #
     """The one with the highest validation score, which alone read test data. Four shops, so that
     more than one setting is kept."""
     kept = set()
-    for seed in range(4):
+    for seed in range(1, 5):
         _shop(Path(f"{seed}.csv"), random_frame(seed=seed, per_user=(8, 25)))
         flags = ["--core", core]
         assert cli_main(["compare", f"{seed}.csv", "--arms", model, *flags]) == 0
@@ -219,7 +219,7 @@ def test_lists_take_the_setting_that_compare_kept(shop, capsys, model, core):  #
         assert setting_said(said, model) == [float(x) for x in run.params.values()]
         assert f"NDCG@10 {score[run.run_id]:.4f}. `seqrec compare` chooses in the same way" in said
         kept.add(run.tag)
-    assert len(kept) > 1 or len(compare.TRIED[model]) == 1
+    assert len(kept) > 1
 
 
 def test_of_equal_settings_both_commands_take_the_first(shop, monkeypatch, capsys):  # noqa: F811

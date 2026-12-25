@@ -124,7 +124,7 @@ def choose(work: Path) -> None:
                     ranks[shop, row["setting"], part] = x[part]
                     row[f"{part}_ndcg@10"] = ndcg(x[part]).mean()
                     row[f"{part}_hr@10"] = (x[part] <= 10).mean()
-                rows.append(row | {"targets": len(x["test"]), "fit_s": round(float(x["fit_s"]), 1)})
+                rows.append(row | {"users": len(x["test"]), "fit_s": round(float(x["fit_s"]), 1)})
             score[shop, row["setting"]] = row["validation_ndcg@10"], row["test_ndcg@10"]
     write_csv(OUT, rows)
     for arm, settings in GRID.items():

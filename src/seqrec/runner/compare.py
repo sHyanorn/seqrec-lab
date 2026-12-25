@@ -57,12 +57,13 @@ GOES_BY = {
     "bm25": "which items the same customers bought",
     "als": "a vector for each item and each customer, fitted to who bought what",
 }
-# The settings that these two are fitted with. Validation keeps one of each, of equals the first
-# (D121, D122).
+# The settings that these two are fitted with (D121). Validation keeps one of each, of equals the
+# first, and the first is taken where there is nothing to choose on (D122).
 TRIED = {
-    "bm25": [dict(k1=1.2, b=0.75, neighbours=20)],
-    "als": [dict(factors=64, regularization=0.05, alpha=1, rounds=15)],
-}
+    "bm25": [dict(k1=100, b=0.25, neighbours=math.inf), dict(k1=1.2, b=0, neighbours=math.inf)],
+    "als": [dict(factors=256, regularization=200, alpha=100, rounds=15),
+            dict(factors=256, regularization=50, alpha=10, rounds=5)],
+}  # fmt: skip
 BATCH = "compare"
 KIND = {core: kind for kind, core in OWN_SPLITS.items()}
 DEFAULT = "video-games"  # whose settings a file gets without --settings (D106)
