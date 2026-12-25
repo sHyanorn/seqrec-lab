@@ -1095,14 +1095,14 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
     first, text = told("up", **{"sasrec-ce": [2] * 200, "sasrec-ss": [1] * 200})
     assert first.startswith(
         "the best trained network beats the best simple model on this file: SASRec-SS scores "
-        "158.5% higher in NDCG@10 than BM25 item-item, which is fitted in seconds (95% interval "
+        "158.5% higher in NDCG@10 than BM25 item-item, which is fitted in minutes (95% interval "
         "+158.5% to +158.5%), "
     )
     assert "recserve" not in text
     first, text = told("down", **{"sasrec-ce": [8] * 200, "sasrec-ss": [7] * 200})
     assert first.startswith(
         "the best trained network does not beat the best simple model on this file: SASRec-SS "
-        "scores 13.8% lower in NDCG@10 than BM25 item-item, which is fitted in seconds (95% "
+        "scores 13.8% lower in NDCG@10 than BM25 item-item, which is fitted in minutes (95% "
         "interval -13.8% to -13.8%), "
     )
     assert "So use BM25 item-item: of the simple models it was ahead on validation" in text

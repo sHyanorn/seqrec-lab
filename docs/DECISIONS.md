@@ -1708,3 +1708,23 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Order: the one whose worst shop on validation is better stands first, since the first is taken where nothing can be chosen (D122). For BM25 that is K1 100 with B 0.25, 74.7% of the grid's best against 61.7%, and for ALS regularization 200, 93.4% against 83.8%.
 - Limits: four shops. At three of them ALS did best at the highest factors, regularization and alpha of the grid, so a wider one may give it more, and the comparison may still ask too little of it. More factors cost time (D120).
 - Reproduce: `python scripts/simple_settings.py count WORK SHOP FILE` for each shop, then `choose WORK`. The scores of all 636 fits are in `results/simple-settings/grid.csv`, and what `choose` prints is in `choose.txt` beside it.
+
+## D122 `seqrec compare` chooses the settings of BM25 and ALS on validation
+
+- Date: 2026-12-25. Status: accepted. It amends D111, D117 and D119. No registered rule, test, family, threshold or committed result of the study changes, and the study has neither model.
+- Decision: a plain `compare` fits BM25 and ALS with both settings of D121 each. The one with the higher validation NDCG@10 stays, of equals the first, and only that one reads test data. This is how `--settings all` keeps the settings of a loss, and the runs stand in the same `tuning.toml`.
+- The result names the setting that was kept beside the model to use, and the validation score of each one at its end. There is no new option.
+- A simple model's validation score is now the best of two, so it is a little high, as a network's is (D119).
+- BM25 keeps every pair of items that share a customer, at 12 bytes a pair. 10,000 items that all share customers take 1.2 GB, and twice that for a moment.
+- The ALS of the table was that of recserve's build until now (D111). It no longer is, and the advice for a server says that recserve's ALS has a setting of its own.
+- A comparison that was begun before goes on in its directory. The runs with the old settings stay there and are not read.
+
+## D123 `seqrec lists --model` takes the setting that `compare` keeps
+
+- Date: 2026-12-25. Status: accepted. It amends D113 and D117.
+- Problem: `lists` reads the shop's files and no directory of a comparison. With one setting of its own it would write the lists of another model than the one that `compare` had scored, and say nothing.
+- Decision: `lists --model bm25` and `--model als` make the choice of D122 again on the rows that they are given, with the code of `compare` for the split, the fits, the scores and the choice. Then they fit the setting kept to all rows. They say which setting it is, of how many, and its validation score, so it can be set beside what `compare` said.
+- From the same file, `--core` and `--since` both commands keep the same setting. With newer orders in the files the validation orders are others, and so can the setting be.
+- Where no customer has three orders nothing can be chosen. `lists` then takes the first setting of D121 and says why.
+- `--for-sale` looked for BM25's 20 neighbours among the items for sale (D117). All neighbours are kept now, those for sale among them, so that second fit is gone.
+- What ALS needs of all items is worked out once after the fit. It was worked out again for each customer, which 256 factors would have made slow.
