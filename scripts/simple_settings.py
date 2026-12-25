@@ -10,8 +10,9 @@ WORK/SHOP, and the same command goes on after a stop. `choose` reads the ranks o
 writes the grid's scores to results/simple-settings/grid.csv and prints the lists of D120: on
 validation the best one of each length, and then what the test data say of it. `time` runs the
 four simple models of the seqrec in CHECKOUT, a clone at some commit, on each FILE and on the
-100,000 rows of its customers with the lowest CRC-32, and adds the seconds of the whole command
-to results/simple-settings/times.csv. It wants the machine for itself.
+100,000 rows of its customers with the lowest CRC-32, and then writes the lists of BM25 and of
+ALS. It adds the seconds of each whole command to results/simple-settings/times.csv, and wants
+the machine for itself.
 """
 
 import argparse
@@ -193,18 +194,20 @@ def time_all(work: Path, checkout: Path, files: list[Path]) -> None:
         name = file.name.split(".")[0]
         for part in (sample(file, work / f"{name}-100000.csv"), file):
             shutil.rmtree(work / "timed", ignore_errors=True)
-            start = time.perf_counter()
-            subprocess.run(
-                [sys.executable, "-m", "seqrec.cli", "compare", part, "--dir", work / "timed",
-                 "--arms", "mostpop", "transition", "bm25", "als"],
-                env=env | {"PYTHONPATH": str(checkout / "src")}, cwd=work, check=True,
-                stdout=subprocess.DEVNULL,
-            )  # fmt: skip
-            took = round(time.perf_counter() - start, 1)
-            rows.append({"commit": commit, "file": part.name.split(".")[0],
-                         "cores": len(os.sched_getaffinity(0)), "seconds": took})  # fmt: skip
-            print(rows[-1], flush=True)
-            write_csv(times, rows)
+            simple = ["compare", part, "--dir", work / "timed", "--arms", "mostpop", "transition"]
+            for command in ([*simple, "bm25", "als"],
+                            *(["lists", part, "--model", m, "--out", work / "timed" / "lists.csv"]
+                              for m in ("bm25", "als"))):  # fmt: skip
+                start = time.perf_counter()
+                subprocess.run([sys.executable, "-m", "seqrec.cli", *command], check=True, cwd=work,
+                               env=env | {"PYTHONPATH": str(checkout / "src")},
+                               stdout=subprocess.DEVNULL)  # fmt: skip
+                took = round(time.perf_counter() - start, 1)
+                said = command[0] if command[0] == "compare" else f"lists --model {command[3]}"
+                rows.append({"commit": commit, "command": said, "file": part.name.split(".")[0],
+                             "cores": len(os.sched_getaffinity(0)), "seconds": took})  # fmt: skip
+                print(rows[-1], flush=True)
+                write_csv(times, rows)
 
 
 def main() -> None:

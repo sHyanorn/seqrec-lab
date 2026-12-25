@@ -111,13 +111,10 @@ class Transition(_Baseline):
 ROWS = 1000  # items whose neighbours are looked for at a time
 
 
-def item_neighbours(
-    train: TrainSplit, k1: float, b: float, neighbours: float, among: np.ndarray | None = None
-) -> sparse.csr_matrix:
+def item_neighbours(train: TrainSplit, k1: float, b: float, neighbours: float) -> sparse.csr_matrix:
     """The similarity of each item, a row, to its `neighbours` nearest, itself among them, as
     implicit 0.7.3 has it: with BM25 weights an item is a document and its users are the terms.
-    Of equally similar items those with the lower ids are taken. With `among`, a mask over the
-    items, only those can be neighbours (D117)."""
+    Of equally similar items those with the lower ids are taken."""
     seqs, n = train.seqs, train.n_items + 1
     lengths = seqs.lengths()
     user = np.repeat(np.arange(len(seqs)), lengths)
@@ -126,9 +123,6 @@ def item_neighbours(
     weight = (k1 + 1) / (k1 * norm[seqs.items] + 1) * (np.log(n - 1) - np.log1p(lengths))[user]
     weights = sparse.csr_matrix((weight, (seqs.items, user)), shape=(n, len(seqs)))
     users = weights.T.tocsr()
-    if among is not None:
-        users = users @ sparse.diags(among.astype(float), format="csr")
-        users.eliminate_zeros()
     parts = []
     for a in range(0, n, ROWS):
         near = (weights[a : a + ROWS] @ users).tocsr()
@@ -166,16 +160,19 @@ SEED = 1  # of the item vectors that ALS starts from
 ENTRIES = 50_000  # purchases that are gathered at a time
 
 
-def fitted(
-    bought: sparse.csr_matrix, vectors: np.ndarray, regularization: float, alpha: float
-) -> np.ndarray:
-    """For each row of `bought` the vector that fits its columns, all 1, best, given their
-    `vectors`: the least squares step of implicit ALS, solved exactly. With alpha 1 it is one
-    product. Otherwise the rows of one length are solved together, by a system of as many
-    equations as they have columns or as a vector has factors, whichever is smaller."""
+def solved(vectors: np.ndarray, regularization: float) -> tuple[np.ndarray, ...]:
+    """The vectors, and what `fitted` needs of all of them whichever row it fits."""
+    gram = vectors.T @ vectors + regularization * np.eye(vectors.shape[1])
+    return vectors, gram, np.linalg.solve(gram, vectors.T).T
+
+
+def fitted(bought: sparse.csr_matrix, given: tuple[np.ndarray, ...], alpha: float) -> np.ndarray:
+    """For each row of `bought` the vector that fits its columns, all 1, best, given what `solved`
+    makes of the columns' vectors: the least squares step of implicit ALS, solved exactly. With
+    alpha 1 it is one product. Otherwise the rows of one length are solved together, by a system
+    of as many equations as they have columns or as a vector has factors, whichever is smaller."""
+    vectors, gram, folded = given
     factors = vectors.shape[1]
-    gram = vectors.T @ vectors + regularization * np.eye(factors)
-    folded = np.linalg.solve(gram, vectors.T).T
     if alpha == 1:
         return bought @ folded
     found, lengths = np.zeros((bought.shape[0], factors)), np.diff(bought.indptr)
@@ -205,8 +202,8 @@ def item_vectors(
     items = np.random.default_rng(SEED).random((shape[1], factors))
     buyers = bought.T.tocsr()
     for _ in range(rounds):
-        users = fitted(bought, items, regularization, alpha)
-        items = fitted(buyers, users, regularization, alpha)
+        users = fitted(bought, solved(items, regularization), alpha)
+        items = fitted(buyers, solved(users, regularization), alpha)
     return items
 
 
@@ -219,10 +216,11 @@ class ALS(_Baseline):
     def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
         super().__init__(cfg, train, device)
         self.items = item_vectors(train, **self.hparams)
+        self.given = solved(self.items, self.hparams["regularization"])
 
     def score(self, inputs: torch.Tensor) -> torch.Tensor:
         history = baskets(inputs, len(self.items))
-        users = fitted(history, self.items, self.hparams["regularization"], self.hparams["alpha"])
+        users = fitted(history, self.given, self.hparams["alpha"])
         return torch.from_numpy(users @ self.items.T).float().to(inputs.device)
 
 

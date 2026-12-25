@@ -58,7 +58,7 @@ GOES_BY = {
     "als": "a vector for each item and each customer, fitted to who bought what",
 }
 # The settings that these two are fitted with (D121). Validation keeps one of each, of equals the
-# first, and the first is taken where there is nothing to choose on (D122).
+# first, and the first is taken where there is nothing to choose on (D123).
 TRIED = {
     "bm25": [dict(k1=100, b=0.25, neighbours=math.inf), dict(k1=1.2, b=0, neighbours=math.inf)],
     "als": [dict(factors=256, regularization=200, alpha=100, rounds=15),
@@ -474,7 +474,7 @@ def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], list[
 def kept_setting(arm: str, events: Log, kind: str) -> tuple[dict, str]:
     """The setting of a simple model that `compare` keeps on these rows, and what to say of it.
     `seqrec lists` has no directory of a comparison, so it makes the same split, fits, scores and
-    choice again (D122). Where no user has three orders there is nothing to choose on."""
+    choice again (D123). Where no user has three orders there is nothing to choose on."""
     if arm not in TRIED:
         return {}, ""
     asked = kcore_mask(events.user, events.item, K_CORE).any()
@@ -674,11 +674,11 @@ def use(simple: str, chosen: str, lists: str) -> str:
         f"{ARM_NAMES[simple]} goes by {GOES_BY[simple]}. {with_}`{lists} {simple}` fits it to all "
         f"rows{again} and writes ten items for each customer. `--for-sale FILE` keeps the lists "
         "to what you still sell. To serve them live, build the default bundle of recserve, which "
-        "needs no training: it joins ALS with counts of items bought close together and with best "
-        "sellers. In a clone of https://github.com/sHyanorn/recserve, `make split CSV=orders.csv "
-        "DATA=shop` prints the commands that build and serve it. Its lists were not scored here. "
-        "From recserve 0.4.0 on, its `compare-bundles` says whether they beat the best sellers on "
-        "your orders: https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
+        "needs no training: it joins ALS, in a setting of its own, with counts of items bought "
+        "close together and with best sellers. In a clone of https://github.com/sHyanorn/recserve, "
+        "`make split CSV=orders.csv DATA=shop` prints the commands that build and serve it. Its "
+        "lists were not scored here. From recserve 0.4.0 on, its `compare-bundles` says whether "
+        "they beat the best sellers on your orders: https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
     )
 
 
@@ -695,7 +695,7 @@ def against_simple(
     """The shop's question: whether the best trained network beats the best of the simple
     models. Where that is not shown, also how to begin the sentence that names the latter."""
     begin = f"With {count_seeds(seeds)}, "
-    rival = f"{ARM_NAMES[simple]}, which is fitted in seconds"
+    rival = f"{ARM_NAMES[simple]}, which is fitted in minutes"
     if not whole(difference):
         return (f"{begin}there are too few hits {asked} to say whether a trained network beats "
                 f"{rival}.", "Until more is known,")  # fmt: skip

@@ -370,7 +370,7 @@ Added with D111 to D115:
 | Growth called a loss, a loss called growth, repeats counted, or rows from before the file's first called missing | `tests/test_lists.py::test_export_model_tells_growth_from_purchases_that_are_gone` | purchases counted by hand in files of the same name |
 | The printed line reads a Parquet file as a CSV, turns whole numbers with a gap into 7.0, or stops at a missing quantity | `tests/test_compare.py::test_the_line_that_takes_returns_out_of_a_parquet_file_runs` | the printed line run on such a file |
 | Quantities below 0 not counted | `tests/test_lists.py::test_the_three_commands_warn_of_returns_and_how_to_leave_them_out` | the three commands, and the printed line run |
-| Lists with items no longer for sale, cut to ten before these are taken out, or BM25's neighbours looked for among all items | `tests/test_lists.py::test_only_items_for_sale_are_listed_and_the_lists_stay_full` | two thirds of a catalogue for sale, and the lists by hand |
+| Lists with items no longer for sale, or cut to ten before these are taken out | `tests/test_lists.py::test_only_items_for_sale_are_listed_and_the_lists_stay_full` | two thirds of a catalogue for sale, and the lists by hand |
 | The verdict's customers counted after the 5-core | `tests/test_compare.py::test_the_first_lines_say_of_how_few_customers_the_verdict_speaks` | the customers in the file, read without the package |
 | Blanks around ids kept, or a time rounded to its millisecond | `tests/test_compare.py::test_ids_stay_the_text_they_are_without_blanks_around_them`, `test_times_in_seconds_milliseconds_and_iso_are_one_scale` | what recserve's split gives |
 
@@ -382,3 +382,19 @@ Added with D119, in the same way. The mutation "The first line ranked by the val
 | The chosen method set against the next on validation in place of the highest on the test items, or a network that wins not set against the highest simple model | `tests/test_compare.py::test_what_is_set_against_each_other_was_ahead_on_validation` | the other method named in the sentence |
 | "does not separate" said of every interval, or of none | `tests/test_compare.py::test_the_losses_are_compared_with_each_other` | two arms of equal skill, and two that never tie |
 | `export-model` taking the arm ahead on test data | `tests/test_export_model.py::test_the_arm_exported_is_the_one_ahead_on_validation` | an arm that is first on validation and last on test data |
+
+Added with D121 to D123. Each fault was planted alone in a copy of the repository, and the test named failed.
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| Every setting of BM25 and ALS reads test data, or the one with the lowest validation score is kept | `tests/test_lists.py::test_lists_take_the_setting_that_compare_kept` | the runs' own files, on four small shops that keep both settings |
+| `lists` chooses with models that saw the validation order, or `compare` names another setting than it kept | the same | the setting and the score that the two commands say |
+| `lists` fits the first setting whatever it says | `tests/test_lists.py::test_a_simple_models_lists_are_those_counted_by_hand` | the model written a second time, with the setting that `lists` says |
+| BM25 keeps 20 neighbours where all are asked for | the same | the same |
+| Of equal settings the last is kept | `tests/test_lists.py::test_of_equal_settings_both_commands_take_the_first` | three settings with K1 0, which leaves B without a part |
+| A setting taken without a choice, and this not said | `tests/test_lists.py::test_where_nothing_can_be_chosen_the_first_setting_is_taken_and_said` | customers with one order each |
+| Two settings share a run | `tests/test_compare.py::test_the_whole_comparison_goes_on_from_the_simple_models` | the plan refuses two runs of one name |
+| K1 without a part | `tests/test_baselines.py::test_item_item_is_the_bm25_model_of_implicit` | the formula written out, and similarities from implicit, for three settings |
+| Alpha left out of a step of the fit, or of the fit of a customer | `tests/test_baselines.py::test_als_fits_who_bought_what` | ridge regressions with weights, a row at a time |
+| Purchases that are gathered in parts and lose a part | `tests/test_baselines.py::test_als_gives_the_same_whatever_is_gathered_at_a_time` | parts of 7 against one part |
+| A setting with a misspelt name that the model passes over | `tests/test_baselines.py::test_a_setting_that_a_model_does_not_know_is_refused` | a wrong name for each kind of model |
