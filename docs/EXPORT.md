@@ -50,7 +50,7 @@ uv run seqrec export-model shop/Shop.train.csv.gz      # writes own/Shop.train/e
 - `--for-sale FILE` lists only the items in the item column of that CSV or Parquet file, as recserve's `make split` takes it. The next items fill the places. It says how many of them no order holds, which no list can have ([D117](DECISIONS.md)).
 - The files must hold all orders to date. What they lack was not bought, as far as the command knows.
 
-With `--model` and one of `bm25`, `als`, `transition` and `mostpop` the command takes no directory. It fits that model of the comparison to all rows of the files, which takes seconds and needs PyTorch installed, and writes the same columns. The scores there order the items of one customer and have no unit ([D113](DECISIONS.md)).
+With `--model` and one of `bm25`, `als`, `transition` and `mostpop` the command takes no directory. It fits that model of the comparison to all rows of the files, which takes seconds to minutes and needs PyTorch installed, and writes the same columns. For `bm25` and `als` it first chooses the setting as `compare` does, on the validation orders of these files, and says which one it took ([D123](DECISIONS.md)). The scores there order the items of one customer and have no unit ([D113](DECISIONS.md)).
 
 ## How long the encoder takes
 
