@@ -397,4 +397,8 @@ Added with D121 to D123. Each fault was planted alone in a copy of the repositor
 | K1 without a part | `tests/test_baselines.py::test_item_item_is_the_bm25_model_of_implicit` | the formula written out, and similarities from implicit, for three settings |
 | Alpha left out of a step of the fit, or of the fit of a customer | `tests/test_baselines.py::test_als_fits_who_bought_what` | ridge regressions with weights, a row at a time |
 | Purchases that are gathered in parts and lose a part | `tests/test_baselines.py::test_als_gives_the_same_whatever_is_gathered_at_a_time` | parts of 7 against one part |
+| The memory of BM25's table counted once and not twice, for a thousand items only, or as that of the scores alone | `tests/test_compare.py::test_the_memory_named_for_a_simple_model_covers_its_fit` | the peak that tracemalloc sees |
+| BM25 held against the memory of the GPU | `tests/test_compare.py::test_a_table_of_bm25_that_does_not_fit_stops_the_comparison` | a GPU without free memory |
+| The minutes of a simple model without its fit, or a clock that starts after it | `tests/test_compare.py::test_the_minutes_of_a_simple_model_hold_its_fit` | a fit that sleeps, and times written by hand |
+| One customer whose item bears a choice out or speaks against it | `tests/test_compare.py::test_the_simple_model_to_use_is_the_one_ahead_on_validation` | ranks of one user |
 | A setting with a misspelt name that the model passes over | `tests/test_baselines.py::test_a_setting_that_a_model_does_not_know_is_refused` | a wrong name for each kind of model |

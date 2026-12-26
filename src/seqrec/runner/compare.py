@@ -41,6 +41,7 @@ from seqrec.data.splits import EvalSplit, SplitSet, TrainSplit
 from seqrec.data.stats import preparation_lines
 from seqrec.data.store import K_CORE, build_splits, load_splits, log_path
 from seqrec.eval.ranking import NonFiniteScores, evaluate
+from seqrec.models.baselines import ROWS, shared_pairs
 from seqrec.models.trainer import BATCH_SIZE
 from seqrec.runner import run
 from seqrec.runner.batch import run_batch, test_batch
@@ -136,11 +137,27 @@ def check_reading(rows: int) -> None:
         )
 
 
+def simple_bytes(cfg: RunConfig, train: TrainSplit) -> float:
+    """About the most memory that fitting a simple model takes, or scoring 1,024 users with it.
+    The bytes per element are fitted to runs on made-up shops (D122)."""
+    users, n = len(train.seqs), train.n_items + 1
+    scores = 1024 * n
+    if cfg.arm == "bm25":  # its table, twice while it is joined, and then a part of it sorted or
+        pairs = shared_pairs(train)  # scores, for which the first copy may not be free yet
+        return 24 * pairs + max(100 * pairs * min(ROWS / n, 1), 44 * scores)
+    if cfg.arm == "als":  # the vectors of the customers and of the items, with copies
+        one = 8 * cfg.params["factors"]
+        return max(one * (3 * max(users, n) + min(users, n)), one * 2 * n + 21 * scores)
+    return (52 if cfg.arm == "transition" else 17) * scores
+
+
 def needed_bytes(cfg: RunConfig, splits: SplitSet) -> tuple[float, float]:
     """About the most memory training and scoring take, and the part of it that is full
     cross-entropy's scores, one per labelled position and item. The bytes per element are
     fitted to runs on a CPU (D103)."""
-    n, dim = splits.n_items, cfg.params.get("dim", 0)
+    if cfg.arm in SIMPLE:
+        return 0.3 * 2**30 + simple_bytes(cfg, splits.train), 0
+    n, dim = splits.n_items, cfg.params["dim"]
     lengths = np.minimum(splits.train.seqs.lengths() - 1, cfg.max_len)
     # Of a random batch: its mean and four standard deviations.
     positions = BATCH_SIZE * lengths.mean() + 4 * math.sqrt(BATCH_SIZE) * lengths.std()
@@ -158,14 +175,18 @@ def needed_bytes(cfg: RunConfig, splits: SplitSet) -> tuple[float, float]:
 
 
 def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device, log) -> None:
-    """Stops before any training when an arm will not fit, and names the flag that helps."""
-    free = free_bytes(device)
-    if free is None:
-        log("[compare] the free memory of this system is unknown; not checked")
-        return
+    """Stops before any training when an arm will not fit, and names the flag that helps. BM25
+    and ALS are fitted and scored on the CPU, whatever the device."""
+    most = {}
     for cfg in {(c.arm, c.tag): c for c in cfgs}.values():
+        where = torch.device("cpu") if cfg.arm in TRIED else device
+        free = free_bytes(where)
+        if free is None:
+            log("[compare] the free memory of this system is unknown; not checked")
+            return
         need, logits = needed_bytes(cfg, splits)
         if need <= free:
+            most[where.type] = max((need, free), most.get(where.type, (0, 0)))
             continue
         if cfg.arm == "sasrec-ce" and need - logits < free:
             chunk = int((free - need + logits) / 2 / (16 * splits.n_items))
@@ -175,8 +196,8 @@ def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device
             help_ = "leave the arm out with --arms, or give fewer rows with --since"
         raise Stop(f"{cfg.arm} may take {_gib(need)} for {splits.n_items:,} items, with "
                    f"{_gib(free)} free: {help_}")  # fmt: skip
-    largest = max(needed_bytes(c, splits)[0] for c in cfgs)
-    log(f"[compare] memory: at most about {_gib(largest)} of {_gib(free)} free")
+    for where, (need, free) in most.items():
+        log(f"[compare] memory ({where}): at most about {_gib(need)} of {_gib(free)} free")
 
 
 def epoch_seconds(
@@ -551,6 +572,7 @@ def result(
     test = {a: mean(x, "ndcg@10") for a, x in tests.items()}
     trained = [a for a in score if a not in SIMPLE]
     simple = [a for a in score if a in SIMPLE]
+    users = len(splits.validation)
     reference = next(iter(simple or [a for a in trained if a == REFERENCE] or trained))
     used = {c.arm: setting(c) for c in cfgs}
     seeds = [len(summaries[a]) for a in trained]
@@ -570,6 +592,8 @@ def result(
     if pairs:
         with np.errstate(divide="ignore", invalid="ignore"):
             rows = intervals({a: np.stack(x) for a, x in ranks.items()}, pairs)
+        if users == 1:  # each resample is that one user, so the interval has no width
+            rows = [(math.nan,) * 3] * len(pairs)
         found = {x: dict(zip(("estimate", "low", "high"), row, strict=True))
                  for x, row in zip(pairs, rows, strict=True)}  # fmt: skip
 
@@ -586,9 +610,10 @@ def result(
             f"{span([s['best_epoch'] + 1 for s in runs], 'd')} of "
             f"{span([s['epochs'] for s in runs], 'd')}")  # fmt: skip
         stops = "" if a in SIMPLE else ", ".join(dict.fromkeys(s["stop_reason"] for s in runs))
-        return [*cells, epochs, stops, f"{sum(s['wall_s'] for s in runs) / 60:.1f}"]
+        # A simple model is fitted before its one epoch, which only scores.
+        seconds = sum(s["wall_s"] + s.get("build_s", 0) for s in runs)
+        return [*cells, epochs, stops, f"{seconds / 60:.1f}"]
 
-    users = len(splits.validation)
     asked = f"on the test items of {users:,} users"
 
     def judged(arm: str, arms: list[str]) -> str:
@@ -672,9 +697,10 @@ def use(simple: str, chosen: str, lists: str) -> str:
     return (
         f"{ARM_NAMES[simple]} goes by {GOES_BY[simple]}. {with_}`{lists} {simple}` fits it to all "
         f"rows{again} and writes ten items for each customer. `--for-sale FILE` keeps the lists "
-        "to what you still sell. To serve them live, build the default bundle of recserve, which "
-        "needs no training: it joins ALS, in a setting of its own, with counts of items bought "
-        "close together and with best sellers. In a clone of https://github.com/sHyanorn/recserve, "
+        "to what you still sell. For a live server there is recserve, and its lists are others "
+        "than these. Its default bundle needs no training and joins ALS, in a setting of its own, "
+        "with counts of items bought close together and with best sellers. In a clone of "
+        "https://github.com/sHyanorn/recserve, "
         "`make split CSV=orders.csv DATA=shop` prints the commands that build and serve it. Its "
         "lists were not scored here. From recserve 0.4.0 on, its `compare-bundles` says whether "
         "they beat the best sellers on your orders: https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md."
