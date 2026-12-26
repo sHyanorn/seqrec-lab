@@ -1721,7 +1721,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - A simple model's validation score is now the best of two, so it is a little high, as a network's is (D119).
 - BM25 keeps every pair of items that share a customer, at 12 bytes a pair. 10,000 items that all share customers take 1.2 GB, and twice that for a moment.
 - The check of memory before the fits (D103) knew only the scores of a network. It now counts that table, for which it counts the pairs of a thousand items, the vectors of ALS, and the sorting of the scores of BM25 and Transition. On four made-up shops it names more than each of the four models took (`simple_settings.py memory`, `memory.csv`). With 3 million rows, 40,000 items and 60,000 customers BM25 took 4.3 GiB and the check names 5.3, where it named 0.9 before. BM25 and ALS are held against the memory of the host, also where the networks train on a GPU. `lists` has no such check.
-- The minutes in the table hold the fit of a simple model, which they left out until 0f2c118.
+- The minutes in the table hold the fit of a simple model, which they left out until 913315e.
 - With one customer to ask about, the interval had no width and the result said that the test items bear the choice out or speak against it. It now says that there are too few hits.
 - The ALS of the table was that of recserve's build until now (D111). It no longer is, and the advice for a server says that recserve's ALS has a setting of its own.
 - A comparison that was begun before goes on in its directory. The runs with the old settings stay there and are not read.
@@ -1752,10 +1752,10 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
   | | now | BM25 0.0262 | SASRec-CE 0.0190 | -27.5% (-40.6% to -11.8%) |
 
 - So `compare` did send one shop of three to train a network that a well-set simple model equals.
-- The whole texts are in `results/simple-settings/compare-<shop>-before.md` and `-after.md`, with the path of the file cut to its name. Those before are from 66961e2, which lets the settings be given and has the old ones, and whose scores of the simple models are those of 9c3752c.
+- The whole texts are in `results/simple-settings/compare-<shop>-before.md` and `-after.md`, with the path of the file cut to its name. Those before are from 7d4c0d3, which lets the settings be given and has the old ones, and whose scores of the simple models are those of 9c3752c.
 - The verdicts do not hang on the lists having been made from these shops. With the lists that the rule gives on the other three (D121), only the row of `uci` changes: the simple model ahead there is ALS with 0.0387, and the network's 0.0282 is 27% below it. That difference has no interval, since the ranks were not kept. The model to use stays the same at all three.
 - `video-games`: no network was trained on the split of `compare` there, for the time that takes on a CPU. The study's final runs ask about the last row and not the last order, so they only point: SASRec-CE has a test NDCG@10 of 0.0615 and SASRec-BCE 0.0440, and on the split of `compare` ALS goes from 0.0196 to 0.0446 (D121). A network with full cross-entropy probably still wins there, and one with BCE may not.
-- Time on four cores, `scripts/simple_settings.py time`, in seconds, at 9c3752c and at a0810ac. A part holds the customers with the lowest CRC-32 of their id, up to 100,000 rows:
+- Time on four cores, `scripts/simple_settings.py time`, in seconds, at 9c3752c and at 7e89cc1. A part holds the customers with the lowest CRC-32 of their id, up to 100,000 rows:
 
   | File | Rows | `compare`, four simple models | `lists --model bm25` | `lists --model als` |
   |---|---|---|---|---|

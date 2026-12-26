@@ -17,21 +17,21 @@ commit,command,file,cores,seconds
 9c3752ceb1af81e712a41f93fdaae82bc4db4a66,compare,cosmetics,4,33.7
 9c3752ceb1af81e712a41f93fdaae82bc4db4a66,lists --model bm25,cosmetics,4,66.7
 9c3752ceb1af81e712a41f93fdaae82bc4db4a66,lists --model als,cosmetics,4,117.4
-a0810ac93eb48ca34d6a090690eba63652fbd619,compare,uci-100000,4,21.0
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model bm25,uci-100000,4,9.5
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model als,uci-100000,4,17.7
-a0810ac93eb48ca34d6a090690eba63652fbd619,compare,uci,4,60.4
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model bm25,uci,4,21.1
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model als,uci,4,45.9
-a0810ac93eb48ca34d6a090690eba63652fbd619,compare,electronics-100000,4,5.0
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model bm25,electronics-100000,4,4.6
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model als,electronics-100000,4,4.7
-a0810ac93eb48ca34d6a090690eba63652fbd619,compare,electronics,4,28.0
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model bm25,electronics,4,63.3
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model als,electronics,4,110.7
-a0810ac93eb48ca34d6a090690eba63652fbd619,compare,cosmetics-100000,4,21.0
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model bm25,cosmetics-100000,4,10.1
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model als,cosmetics-100000,4,25.5
-a0810ac93eb48ca34d6a090690eba63652fbd619,compare,cosmetics,4,225.8
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model bm25,cosmetics,4,166.8
-a0810ac93eb48ca34d6a090690eba63652fbd619,lists --model als,cosmetics,4,413.8
+7e89cc13a0583a3bc48829e5a44077502c1b126c,compare,uci-100000,4,21.0
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model bm25,uci-100000,4,9.5
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model als,uci-100000,4,17.7
+7e89cc13a0583a3bc48829e5a44077502c1b126c,compare,uci,4,60.4
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model bm25,uci,4,21.1
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model als,uci,4,45.9
+7e89cc13a0583a3bc48829e5a44077502c1b126c,compare,electronics-100000,4,5.0
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model bm25,electronics-100000,4,4.6
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model als,electronics-100000,4,4.7
+7e89cc13a0583a3bc48829e5a44077502c1b126c,compare,electronics,4,28.0
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model bm25,electronics,4,63.3
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model als,electronics,4,110.7
+7e89cc13a0583a3bc48829e5a44077502c1b126c,compare,cosmetics-100000,4,21.0
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model bm25,cosmetics-100000,4,10.1
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model als,cosmetics-100000,4,25.5
+7e89cc13a0583a3bc48829e5a44077502c1b126c,compare,cosmetics,4,225.8
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model bm25,cosmetics,4,166.8
+7e89cc13a0583a3bc48829e5a44077502c1b126c,lists --model als,cosmetics,4,413.8

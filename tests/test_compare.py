@@ -1149,10 +1149,10 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
         return lines[0].removeprefix(begin), text
 
     next_step = (
-        "each customer. `--for-sale FILE` keeps the lists to what you still sell. For a live "
-        "server there is recserve, and its lists are others than these. Its default bundle needs "
-        "no training and joins ALS, in a setting of its own, with counts of items bought close "
-        "together and with best sellers. "
+        "each customer. `--for-sale FILE` keeps the lists to what you still sell. recserve "
+        "serves lists live, and they differ from these: its default bundle needs no training and "
+        "joins ALS, in a setting of its own, with counts of items bought close together and with "
+        "best sellers. "
     )
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
     first, text = told("up", **{"sasrec-ce": [2] * 200, "sasrec-ss": [1] * 200})

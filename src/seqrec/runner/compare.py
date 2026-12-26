@@ -697,9 +697,9 @@ def use(simple: str, chosen: str, lists: str) -> str:
     return (
         f"{ARM_NAMES[simple]} goes by {GOES_BY[simple]}. {with_}`{lists} {simple}` fits it to all "
         f"rows{again} and writes ten items for each customer. `--for-sale FILE` keeps the lists "
-        "to what you still sell. For a live server there is recserve, and its lists are others "
-        "than these. Its default bundle needs no training and joins ALS, in a setting of its own, "
-        "with counts of items bought close together and with best sellers. In a clone of "
+        "to what you still sell. recserve serves lists live, and they differ from these: its "
+        "default bundle needs no training and joins ALS, in a setting of its own, with counts of "
+        "items bought close together and with best sellers. In a clone of "
         "https://github.com/sHyanorn/recserve, "
         "`make split CSV=orders.csv DATA=shop` prints the commands that build and serve it. Its "
         "lists were not scored here. From recserve 0.4.0 on, its `compare-bundles` says whether "

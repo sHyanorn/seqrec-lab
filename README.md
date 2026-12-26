@@ -76,7 +76,7 @@ Files go to `own/`, which git ignores.
 
 ## On a server
 
-For a live server there is [recserve](https://github.com/sHyanorn/recserve), and its lists are others than those of `compare` and `lists`. Its default bundle needs no training and joins ALS, in a setting of its own, with counts of items bought close together and with best sellers. From recserve 0.4.0 on, its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether the bundle beats the best sellers on your orders.
+[recserve](https://github.com/sHyanorn/recserve) serves lists live. They differ from those of `compare` and `lists`: its default bundle needs no training and joins ALS, in a setting of its own, with counts of items bought close together and with best sellers. From recserve 0.4.0 on, its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether the bundle beats the best sellers on your orders.
 
 **On three shops a network trained here brought no more.** In recserve in place of its ALS vectors, with all else kept, it had 0.955 times the right new items on a gift shop (95% interval 0.912 to 0.998), 0.895 times on a cosmetics shop (0.856 to 0.935) and 1.031 times on an electronics shop (0.931 to 1.151), among customers with two orders or more, each side with its best of six settings ([record](https://github.com/sHyanorn/recserve/blob/main/docs/BENCHMARKS.md#a-sequence-model-gorse-implicit-and-the-best-sellers-on-three-shops-orders-2026-12-24)).
 

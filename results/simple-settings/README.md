@@ -10,8 +10,8 @@ The answers are D120 to D124 of [DECISIONS](../../docs/DECISIONS.md). `scripts/s
 
 `compare-<shop>-before.md`, `-after.md` and `-all.md` are the `result.md` of `seqrec compare`, with the path of the shop's file cut to its name:
 
-- `-before`: the code of 66961e2, which has the settings of main at 9c3752c.
-- `-after`: the code of d786048, which `src/` keeps until 0f2c118.
+- `-before`: the code of 7d4c0d3, which has the settings of main at 9c3752c.
+- `-after`: the code of c2153f9, which `src/` keeps until 913315e.
 - `-all`: the same code with `--settings all`.
 
 In all of them the column Minutes leaves out the fits of the simple models, which take up to minutes (`fit_s` in `grid.csv`). Later commits count them and word the advice for a server in another way.
