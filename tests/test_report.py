@@ -439,12 +439,20 @@ def typed_errors(root: Path) -> list[str]:
             f"{rq5[d, a, s] / rq5[d, A2, s]:.2f}" for s in ("time-small", "time-large")
         )
 
-    uci = (REPO / "results" / "simple-settings" / "compare-uci-after.md").read_text()
+    compared = {x: (REPO / "results" / "simple-settings" / f"compare-{x}.md").read_text()
+                for x in ("uci-after", "electronics-all", "cosmetics-after")}  # fmt: skip
     begins = ("This file does not separate ALS from BM25", "The comparison speaks of")
-    printed = " ".join(re.search(f"{x}.*", uci)[0] for x in begins)
-    d110 = (REPO / "docs" / "DECISIONS.md").read_text()
-    als, bm25 = re.search(r"`als` has ([\d.]+) and `bm25` ([\d.]+) \(D111\)", d110).groups()
-    ce = re.search(r"\| `row` \| ([\d.]+) \|", d110)[1]
+    printed = " ".join(re.search(f"{x}.*", compared["uci-after"])[0] for x in begins)
+
+    def shop(text: str) -> str:  # the first simple model and the first network, by validation
+        rows = [[c.strip() for c in x.split("|")[1:-1]] for x in text.splitlines() if "|" in x]
+        simple = next(r for r in rows if r[6:7] == ["reference"])
+        network = next(r for r in rows if r[0].startswith("SASRec"))
+        name = simple[0].removesuffix(" item-item")
+        return f"| {name} {simple[4]} | {network[4]} | {network[6]} |"
+
+    shops = [shop(x) for x in compared.values()]
+    known |= set(GROUP.findall(" ".join(shops)))
     st_ce = finite("steam", A2)
     data = root / "results" / "data"
     sources = {x["dataset"]: download(int(x["bytes"])) for x in report.read(data / "sources.csv")}
@@ -471,7 +479,7 @@ def typed_errors(root: Path) -> list[str]:
             f"Three datasets with {min(sizes):,} to {max(sizes):,} items",
             MEASURED,
             TIMED,
-            f"ALS scored {als}, BM25 {bm25} and the trained network {ce} in NDCG@10",
+            *shops,
             printed,
             SERVED,
             f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
@@ -625,6 +633,9 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "by 26.5% to 39.7%", "by 26.5% to 37.9%"),
         ("README.md", "2.9% to 22.8% above", "2.9% to 28.2% above"),
         ("README.md", "ends 1.8% to 4.8% below", "ends 1.8% to 4.1% below"),
+        ("README.md", "| BM25 0.0262 | 0.0259 |", "| BM25 0.0262 | 0.0295 |"),
+        ("README.md", "| -27.5% (-40.6% to", "| -25.7% (-40.6% to"),
+        ("README.md", "scores 0.5% lower in NDCG@10", "scores 5.0% lower in NDCG@10"),
         ("README.md", "with 3,416 to 25,612 items", "with 3,416 to 52,612 items"),
         ("README.md", "gSASRec scores 1.5% above", "gSASRec scores 1.9% above"),
         ("docs/REPORT.md", "gSASRec is 1.3% to 8.0% below", "gSASRec is 1.3% to 8.1% below"),
