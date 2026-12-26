@@ -1,0 +1,17 @@
+# The settings of BM25 and ALS in `seqrec compare`
+
+The answers are D120 to D124 of [DECISIONS](../../docs/DECISIONS.md). `scripts/simple_settings.py` writes the files:
+
+- `grid.csv` and `choose.txt`: `choose`, on the ranks that `count` leaves.
+- `left-out.txt`: what `left-out` prints.
+- `starts.csv`: `starts`, on the file of `uci`.
+- `memory.csv`: `memory`.
+- `times.csv`: `time`, at the commit in its first column.
+
+`compare-<shop>-before.md`, `-after.md` and `-all.md` are the `result.md` of `seqrec compare`, with the path of the shop's file cut to its name:
+
+- `-before`: the code of 66961e2, which has the settings of main at 9c3752c.
+- `-after`: the code of d786048, which `src/` keeps until 0f2c118.
+- `-all`: the same code with `--settings all`.
+
+In all of them the column Minutes leaves out the fits of the simple models, which take up to minutes (`fit_s` in `grid.csv`). Later commits count them and word the advice for a server in another way.

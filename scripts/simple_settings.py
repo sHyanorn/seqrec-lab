@@ -2,17 +2,24 @@
 
 usage: python scripts/simple_settings.py count WORK SHOP FILE [--jobs 4]
        python scripts/simple_settings.py choose WORK
+       python scripts/simple_settings.py left-out
+       python scripts/simple_settings.py starts WORK FILE
+       python scripts/simple_settings.py memory WORK
        python scripts/simple_settings.py time WORK CHECKOUT FILE...
 
-FILE is a shop's orders as `seqrec compare` takes them. `count` splits them as that command
-does and scores every setting of the grid on validation and test data. It keeps the ranks in
-WORK/SHOP, and the same command goes on after a stop. `choose` reads the ranks of all shops,
-writes the grid's scores to results/simple-settings/grid.csv and prints the lists of D120: on
-validation the best one of each length, and then what the test data say of it. `time` runs the
-four simple models of the seqrec in CHECKOUT, a clone at some commit, on each FILE and on the
-100,000 rows of its customers with the lowest CRC-32, and then writes the lists of BM25 and of
-ALS. It adds the seconds of each whole command to results/simple-settings/times.csv, and wants
-the machine for itself.
+FILE is a shop's orders as `seqrec compare` takes them. `count` splits them as that command does and
+scores every setting of the grid on validation and test data. It keeps the ranks in WORK/SHOP, and
+the same command goes on after a stop. `choose` reads the ranks of all shops, writes the grid's
+scores to results/simple-settings/grid.csv and prints the lists of D120: on validation the best one
+of each length, and then what the test data say of it. `left-out` reads grid.csv, makes the lists by
+the same rule from three shops and prints what they take at the fourth. `starts` fits ALS on FILE
+from nine random starts, the first of them that of `seqrec compare`, and writes the scores beside
+BM25's to results/simple-settings/starts.csv. `memory` makes up four shops and writes to memory.csv
+beside it what each simple model takes there, and what the check of `seqrec compare` names for it;
+it needs Linux and 8 GB. `time` runs the four simple models of the seqrec in CHECKOUT, a clone at
+some commit, on each FILE and on the 100,000 rows of its customers with the lowest CRC-32, and then
+writes the lists of BM25 and of ALS. It adds the seconds of each whole command to
+results/simple-settings/times.csv, and wants the machine for itself.
 """
 
 import argparse
@@ -25,6 +32,7 @@ import sys
 import time
 import zlib
 from collections import defaultdict
+from dataclasses import replace
 from itertools import combinations, product
 from multiprocessing import get_context
 from pathlib import Path
@@ -41,7 +49,8 @@ from seqrec.data.stats import write_csv
 from seqrec.data.store import load_splits
 from seqrec.eval.ranking import evaluate
 from seqrec.eval.test_access import read_test
-from seqrec.runner.compare import prepare
+from seqrec.models import baselines
+from seqrec.runner.compare import TRIED, needed_bytes, prepare
 from seqrec.runner.config import RunConfig
 from seqrec.runner.run import ARMS, REPO_ROOT, git_commit
 
@@ -157,14 +166,123 @@ def choose(work: Path) -> None:
             print(f"     within 1% on test data at every shop: {'yes' if passed else 'no'}")
             if passed:
                 break
-        for k, shop in enumerate(SHOPS):  # what the rule loses at a shop that it did not see
-            others = np.delete(validation, k, 0)
-            made = [x for x in best_lists(others / others.max(1, keepdims=True))
-                    if len(x) <= len(chosen)][-1]  # fmt: skip
+
+
+def left_out() -> None:
+    """The rule of D120 on three shops, and what its list takes at the fourth."""
+    with OUT.open(encoding="utf-8") as f:
+        found = {(r["shop"], r["setting"]): r for r in csv.DictReader(f)}
+    taken = defaultdict(list)
+    for arm, settings in GRID.items():
+        names = [name(arm, s) for s in settings]
+        now = names.index(name(arm, TODAY[arm]))
+        validation, test = (np.array([[float(found[s, n][k]) for n in names] for s in SHOPS])
+                            for k in ("validation_ndcg@10", "test_ndcg@10"))  # fmt: skip
+        for k, shop in enumerate(SHOPS):
+            seen, judge = np.delete(validation, k, 0), np.delete(test, k, 0)
+            for made in best_lists(seen / seen.max(1, keepdims=True)):
+                picks = [max(made, key=lambda i, v=v: v[i]) for v in seen]
+                if all(
+                    x[i] >= NEAR * x[v.argmax()] for x, v, i in zip(judge, seen, picks, strict=True)
+                ):
+                    break
             pick = max(made, key=lambda i, k=k: validation[k, i])
-            print(f"  without {shop}: {', '.join(names[i] for i in made)}; there {names[pick]}, "
-                  f"test {test[k, pick] / test[k, best[k]]:.3f} of the grid's best, "
-                  f"{test[k, pick] / test[k, now] - 1:+.1%} against today's")  # fmt: skip
+            taken[shop].append((validation[k, pick], names[pick], test[k, pick]))
+            share = test[k, pick] / test[k, validation[k].argmax()]
+            print(f"{arm} without {shop}: {', '.join(names[i] for i in made)}; there "
+                  f"{names[pick]}, validation {validation[k, pick]:.4f}, test {test[k, pick]:.4f}, "
+                  f"{share:.3f} of the grid's best, {test[k, pick] / test[k, now] - 1:+.1%} "
+                  "against today's")  # fmt: skip
+    for shop, both in taken.items():
+        print(f"{shop}: ahead on validation {max(both)[1]}, test {max(both)[2]:.4f}")
+
+
+def starts(work: Path, file: Path) -> None:
+    (work / "starts").mkdir(parents=True, exist_ok=True)
+    splits, _, _ = prepare(file, {}, work / "starts", None, 5, print)
+    test = read_test(splits.test, phase="final", log_path=work / "starts" / "test_access.jsonl",
+                     run_id="starts", git_commit=git_commit(), checkpoint_hash="",
+                     earlier_anchor_reads=0)  # fmt: skip
+    rows = []
+    for arm, start in [("bm25", 1), *(("als", s) for s in range(1, 10))]:
+        baselines.SEED, tried = start, []
+        for setting in TRIED[arm]:
+            cfg = RunConfig("starts", OWN, splits.kind, arm, 1, "final", params=setting)
+            longest = splits.meta["longest_input"] if arm == "bm25" else SPECS[OWN].max_len
+            model = ARMS[arm](cfg, splits.train, CPU)
+            score = evaluate(model.score, splits.validation, longest, CPU).metrics["ndcg@10"]
+            tried.append((score, name(arm, setting), model))
+        score, setting, model = max(tried, key=lambda x: x[0])
+        rows.append(
+            {
+                "model": arm,
+                "start": start,
+                "setting": setting,
+                "validation_ndcg@10": score,
+                "test_ndcg@10": evaluate(model.score, test, longest, CPU).metrics["ndcg@10"],
+            }
+        )
+        print(rows[-1], flush=True)
+    write_csv(OUT.with_name("starts.csv"), rows)
+
+
+def made_up(rows: int, items: int, users: int, file: Path) -> None:
+    """Orders of customers with five rows or more, on items of falling popularity."""
+    random = np.random.default_rng(0)
+    often, active = 1 / np.arange(1, items + 1) ** 0.8, random.pareto(2, users) + 1
+    more = random.choice(users, rows - 5 * users, p=active / active.sum())
+    item = random.permutation(items)[random.choice(items, rows, p=often / often.sum())]
+    day = random.integers(0, 300, rows)
+    with file.open("w", encoding="utf-8", newline="") as f:
+        out = csv.writer(f)
+        out.writerow(["user_id", "item_id", "timestamp"])
+        user = np.concatenate([np.repeat(np.arange(users), 5), more])
+        out.writerows(zip(user, item, 1_600_000_000 + 86_400 * day, strict=True))
+
+
+def resident(key: str) -> int:
+    lines = Path("/proc/self/status").read_text().splitlines()
+    return next(int(x.split()[1]) * 1024 for x in lines if x.startswith(key))
+
+
+def taken(job) -> tuple[float, ...]:
+    """The most memory of a fit, and of scoring 4,096 users after it, above that before the
+    fit, and the memory that `compare` names. Each in a process of its own."""
+    data, arm = job
+    splits, _ = load_splits(data, OWN, "orders5")
+    params = TRIED.get(arm, [{}])[0] | ({"rounds": 1} if arm == "als" else {})
+    cfg = RunConfig("memory", OWN, "orders5", arm, 1, "final", params=params)
+    asked, n = splits.validation, 4096
+    asked = replace(asked, inputs=replace(asked.inputs, indptr=asked.inputs.indptr[: n + 1]),
+                    targets=asked.targets[:n])  # fmt: skip
+    named, before, peaks = needed_bytes(cfg, splits)[0], resident("VmRSS"), []
+    model = None
+    for step in ("fit", "score"):
+        Path("/proc/self/clear_refs").write_text("5")  # the peak starts anew
+        if step == "fit":
+            model = ARMS[arm](cfg, splits.train, CPU)
+        else:
+            evaluate(model.score, asked, SPECS[OWN].max_len, CPU)
+        peaks.append(resident("VmHWM") - before)
+    return *peaks, named
+
+
+def memory(work: Path) -> None:
+    rows = []
+    for shop in ((1_000_000, 10_000, 100_000), (3_000_000, 40_000, 300_000),
+                 (3_000_000, 40_000, 60_000), (3_000_000, 100_000, 300_000)):  # fmt: skip
+        at = work / "-".join(map(str, shop))
+        at.mkdir(parents=True, exist_ok=True)
+        made_up(*shop, at / "orders.csv")
+        prepare(at / "orders.csv", {}, at, None, 5, print)
+        for arm in ("mostpop", "transition", "bm25", "als"):
+            with get_context("spawn").Pool(1) as pool:
+                found = pool.apply(taken, ((at / "data", arm),))
+            gib = {k: round(x / 2**30, 2) for k, x in
+                   zip(("fit_gib", "scoring_gib", "named_gib"), found, strict=True)}  # fmt: skip
+            rows.append(dict(zip(("rows", "items", "users"), shop, strict=True), model=arm) | gib)
+            print(rows[-1], flush=True)
+    write_csv(OUT.with_name("memory.csv"), rows)
 
 
 def sample(file: Path, out: Path, rows: int = 100_000) -> Path:
@@ -219,6 +337,11 @@ def main() -> None:
     sub.add_argument("file", type=Path)
     sub.add_argument("--jobs", type=int, default=4)
     commands.add_parser("choose").add_argument("work", type=Path)
+    commands.add_parser("left-out")
+    sub = commands.add_parser("starts")
+    sub.add_argument("work", type=Path)
+    sub.add_argument("file", type=Path)
+    commands.add_parser("memory").add_argument("work", type=Path)
     sub = commands.add_parser("time")
     sub.add_argument("work", type=Path)
     sub.add_argument("checkout", type=Path)
@@ -228,6 +351,12 @@ def main() -> None:
         count(args.work, args.shop, args.file, args.jobs)
     elif args.command == "time":
         time_all(args.work, args.checkout.resolve(), args.files)
+    elif args.command == "left-out":
+        left_out()
+    elif args.command == "starts":
+        starts(args.work, args.file)
+    elif args.command == "memory":
+        memory(args.work)
     else:
         choose(args.work)
 

@@ -2,7 +2,7 @@
 
 `seqrec compare` reads a shop's orders and says which model best predicts what a customer buys next: a simple one that is fitted in minutes, or a network that you have to train. It is for shops that recommend items, and for anyone who trains a sequential recommender such as SASRec or BERT4Rec.
 
-**Compare before you train.** On the orders of three real shops no trained network was shown to beat the best simple model ([D124](docs/DECISIONS.md)). The scores are NDCG@10 on customers' last orders, higher the nearer the item bought next stands to the top of a list of ten:
+**Compare before you train.** On the orders of three real shops no trained network was shown to beat the best simple model ([D124](docs/DECISIONS.md)). Each network was trained with one seed. The scores are NDCG@10 on customers' last orders, higher the nearer the item bought next stands to the top of a list of ten:
 
 | Shop | Simple model | Trained network | Difference (95% interval) |
 |---|---|---|---|
@@ -76,7 +76,7 @@ Files go to `own/`, which git ignores.
 
 ## On a server
 
-Build the default bundle of [recserve](https://github.com/sHyanorn/recserve). It needs no training: it joins ALS, in a setting of its own, with counts of items bought close together and with best sellers. From recserve 0.4.0 on, its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether the bundle beats the best sellers on your orders.
+For a live server there is [recserve](https://github.com/sHyanorn/recserve), and its lists are others than those of `compare` and `lists`. Its default bundle needs no training and joins ALS, in a setting of its own, with counts of items bought close together and with best sellers. From recserve 0.4.0 on, its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether the bundle beats the best sellers on your orders.
 
 **On three shops a network trained here brought no more.** In recserve in place of its ALS vectors, with all else kept, it had 0.955 times the right new items on a gift shop (95% interval 0.912 to 0.998), 0.895 times on a cosmetics shop (0.856 to 0.935) and 1.031 times on an electronics shop (0.931 to 1.151), among customers with two orders or more, each side with its best of six settings ([record](https://github.com/sHyanorn/recserve/blob/main/docs/BENCHMARKS.md#a-sequence-model-gorse-implicit-and-the-best-sellers-on-three-shops-orders-2026-12-24)).
 
@@ -128,7 +128,7 @@ The first rebuilds every test, and on Linux `git status` shows no change. The se
 
 ## Limits
 
-- The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. The settings of BM25 and ALS were found on these shops' validation data ([D121](docs/DECISIONS.md)).
+- The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. At the cosmetics shop they stopped at the limit of 80 epochs, so longer training may raise their scores. The settings of BM25 and ALS were found on these shops' validation data ([D121](docs/DECISIONS.md)).
 - Three datasets with 3,416 to 25,612 items; MovieLens-20M was dropped for cost ([D070](docs/DECISIONS.md)), and its tests count as not rejected.
 - MovieLens-1M's directional and equivalence comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there.
