@@ -1,6 +1,6 @@
 # seqrec-lab
 
-`seqrec compare` reads a shop's orders and says which model best predicts what a customer buys next: a simple one that is fitted in seconds, or a network that you have to train. It is for shops that recommend items, and for anyone who trains a sequential recommender such as SASRec or BERT4Rec.
+`seqrec compare` reads a shop's orders and says which model best predicts what a customer buys next: a simple one that is fitted in minutes, or a network that you have to train. It is for shops that recommend items, and for anyone who trains a sequential recommender such as SASRec or BERT4Rec.
 
 **Compare before you train.** On the orders of one real shop, UCI Online Retail II, a simple model won: ALS scored 0.0412, BM25 0.0394 and the trained network 0.0310 in NDCG@10 on validation data ([D110](docs/DECISIONS.md)). NDCG@10 is higher the nearer the item bought next stands to the top of a list of ten.
 
@@ -10,13 +10,13 @@ Try it on your own file, CSV or Parquet, with a user, an item and a time in each
 git clone "https://github.com/sHyanorn/seqrec-lab"
 cd seqrec-lab
 uv sync --locked --extra cpu    # Linux; --extra cu132 with an NVIDIA GPU; no extra on Windows or Apple silicon
-uv run seqrec compare orders.csv --arms mostpop transition bm25 als    # simple models, half a minute
+uv run seqrec compare orders.csv --arms mostpop transition bm25 als    # simple models, about a minute
 ```
 
 On that shop's orders from December 2009 to October 2010 it says:
 
 ```
-Use ALS: it was ahead on validation, the order before each customer's last. This file does not separate ALS from BM25 item-item: on the test items of 1,623 users ALS scores 0.0% lower in NDCG@10 (95% interval -18.9% to +23.3%). The comparison speaks of 1,623 of the 3,861 customers in the file.
+Use ALS: it was ahead on validation, the order before each customer's last. This file does not separate ALS from BM25 item-item: on the test items of 1,623 users ALS scores 0.5% lower in NDCG@10 (95% interval -12.6% to +13.7%). The comparison speaks of 1,623 of the 3,861 customers in the file.
 ...
 ```
 
@@ -58,7 +58,7 @@ uv run seqrec export-model orders.csv    # the best loss, trained on every row
 uv run seqrec lists own/orders/export/<version> orders.csv    # the network's ten items per customer
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four simple models: best sellers, what followed the last item, BM25 between items, and ALS. Validation data pick the best of each kind. Test data then say whether the network wins, and for how many customers. If it does not, run `lists` with the model named.
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four simple models: best sellers, what followed the last item, BM25 between items, and ALS. Validation data pick between two settings of BM25 and of ALS, then the best model of each kind. Test data then say whether the network wins, and for how many customers. If it does not, run `lists` with the model named, which takes the same setting.
 
 - **Rows.** Take out returns, postage and manual entries: each row counts as bought. Give `lists` all orders, or it repeats purchases.
 - **Measure.** One new item of a user's last order is ranked among all items new to them. HR@10 is the share with it in the first ten; NDCG@10 also counts its place. Repeat purchases are not judged.
@@ -70,7 +70,7 @@ Files go to `own/`, which git ignores.
 
 ## On a server
 
-Build the default bundle of [recserve](https://github.com/sHyanorn/recserve). It needs no training: it joins ALS with counts of items bought close together and with best sellers. From recserve 0.4.0 on, its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether the bundle beats the best sellers on your orders.
+Build the default bundle of [recserve](https://github.com/sHyanorn/recserve). It needs no training: it joins ALS, in a setting of its own, with counts of items bought close together and with best sellers. From recserve 0.4.0 on, its [`compare-bundles`](https://github.com/sHyanorn/recserve/blob/main/tools/bundle/README.md) says whether the bundle beats the best sellers on your orders.
 
 **On three shops a network trained here brought no more.** In recserve in place of its ALS vectors, with all else kept, it had 0.955 times the right new items on a gift shop (95% interval 0.912 to 0.998), 0.895 times on a cosmetics shop (0.856 to 0.935) and 1.031 times on an electronics shop (0.931 to 1.151), among customers with two orders or more, each side with its best of six settings ([record](https://github.com/sHyanorn/recserve/blob/main/docs/BENCHMARKS.md#a-sequence-model-gorse-implicit-and-the-best-sellers-on-three-shops-orders-2026-12-24)).
 

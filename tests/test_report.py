@@ -67,13 +67,6 @@ SIZE = re.compile(r"(?<![\d.])\d+(?:\.\d+)? [MG]B\b")
 MEASURED = "(509 MB, 93 of them ONNX and its runtime, against 1.3 GB with `--extra cpu`)"
 # One run of `seqrec compare` on a shop's file (D105).
 TIMED = "took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE"
-# What `seqrec compare` prints with the four simple models on the first file of D110, as D113
-# has it; no results file holds it.
-PRINTED = (
-    "This file does not separate ALS from BM25 item-item: on the test items of 1,623 users ALS "
-    "scores 0.0% lower in NDCG@10 (95% interval -18.9% to +23.3%). The comparison speaks of "
-    "1,623 of the 3,861 customers in the file."
-)
 # recserve's comparison of 2026-12-24, whose result is in recserve's docs/BENCHMARKS.md.
 SERVED = (
     "0.955 times the right new items on a gift shop (95% interval 0.912 to 0.998), 0.895 times "
@@ -446,6 +439,9 @@ def typed_errors(root: Path) -> list[str]:
             f"{rq5[d, a, s] / rq5[d, A2, s]:.2f}" for s in ("time-small", "time-large")
         )
 
+    uci = (REPO / "results" / "simple-settings" / "compare-uci-after.md").read_text()
+    begins = ("This file does not separate ALS from BM25", "The comparison speaks of")
+    printed = " ".join(re.search(f"{x}.*", uci)[0] for x in begins)
     d110 = (REPO / "docs" / "DECISIONS.md").read_text()
     als, bm25 = re.search(r"`als` has ([\d.]+) and `bm25` ([\d.]+) \(D111\)", d110).groups()
     ce = re.search(r"\| `row` \| ([\d.]+) \|", d110)[1]
@@ -476,7 +472,7 @@ def typed_errors(root: Path) -> list[str]:
             MEASURED,
             TIMED,
             f"ALS scored {als}, BM25 {bm25} and the trained network {ce} in NDCG@10",
-            PRINTED,
+            printed,
             SERVED,
             f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
             f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
