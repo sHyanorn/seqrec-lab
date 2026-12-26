@@ -4,16 +4,20 @@ import csv
 import gzip
 import json
 import math
+import shutil
 import time
+import tracemalloc
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
 import torch
 from conftest import random_frame
+from test_batches import train_split
 
 from seqrec import models  # noqa: F401  registers the arms
 from seqrec.cli import main as cli_main
@@ -974,6 +978,62 @@ def test_memory_is_checked_before_training_and_names_the_flag_that_helps(shop, m
     assert "--since YYYY-MM-DD" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("arm", ["bm25", "als"])
+def test_the_memory_named_for_a_simple_model_covers_its_fit(arm, monkeypatch):
+    """On a shop where almost all of 2,000 items share customers, so that BM25 with all
+    neighbours keeps nearly four million pairs. tracemalloc sees what NumPy and SciPy take."""
+    for module in (baselines, compare):
+        monkeypatch.setattr(module, "ROWS", 100)  # so that the table outweighs what is sorted
+    rng = np.random.default_rng(0)
+    rows = [rng.choice(np.arange(1, 2001), 100, replace=False).tolist() for _ in range(2000)]
+    splits = SimpleNamespace(train=train_split(rows, 2000), n_items=2000)
+    cfg = RunConfig("compare", OWN, "orders5", arm, 1, "final", params=compare.TRIED[arm][-1])
+    need = compare.needed_bytes(cfg, splits)[0]
+    tracemalloc.start()
+    model = baselines.ItemItem if arm == "bm25" else baselines.ALS
+    model = model(cfg, splits.train, torch.device("cpu"))
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < need
+    if arm == "bm25":
+        pairs, scores = model.near.nnz, 1024 * 2001
+        assert pairs > 3_900_000 and 24 * pairs < peak < 1.2 * 24 * pairs
+        assert baselines.shared_pairs(splits.train) == pytest.approx(pairs, rel=0.01)
+        # The scores come on top: what the fit took may not be free yet.
+        assert need == pytest.approx(0.3 * 2**30 + 24 * pairs + 44 * scores, rel=0.01)
+
+
+def test_a_table_of_bm25_that_does_not_fit_stops_the_comparison(shop, monkeypatch, capsys):
+    """On the memory of the host, which fits it, whatever the device of the networks."""
+    left = {"cpu": 2**30, "cuda": 0}
+    monkeypatch.setattr(compare, "free_bytes", lambda device: left[device.type])
+    assert _compare("--arms", "mostpop", "bm25") == 0
+    assert "memory (cpu): at most about 0.3 GiB of 1.0 GiB free" in capsys.readouterr().out
+    shutil.rmtree("own")
+    monkeypatch.setattr(compare, "shared_pairs", lambda train: 100_000_000)
+    assert _compare("--arms", "mostpop", "bm25") == 1 and not RUNS.exists()
+    said = capsys.readouterr().err
+    assert "bm25 may take" in said and "leave the arm out with --arms" in said
+    bm25 = RunConfig("compare", OWN, "orders5", "bm25", 1, "final", params=compare.TRIED["bm25"][0])
+    left["cpu"] = 2**40
+    splits = SimpleNamespace(train=train_split([[1, 2]], 2), n_items=2)
+    compare.check_training([bm25], splits, torch.device("cuda"), print)
+
+
+def test_the_minutes_of_a_simple_model_hold_its_fit(shop, monkeypatch):
+    real = baselines.item_vectors
+    monkeypatch.setattr(baselines, "item_vectors", lambda *a, **k: time.sleep(0.4) or real(*a, **k))
+    assert _compare("--arms", "als", "mostpop") == 0
+    path = _run("als", "s1*/test.json").parent / "summary.json"
+    summary = json.loads(path.read_text())
+    assert summary["build_s"] >= 0.4
+    path.write_text(json.dumps(summary | {"wall_s": 30, "build_s": 90}))
+    assert _compare("--arms", "als", "mostpop") == 0
+    rows = Path("own/secret-shop/result.md").read_text().splitlines()
+    (row,) = [x for x in rows if x.startswith("| ALS |")]
+    assert row.endswith("| 2.0 |")
+
+
 def test_the_studys_datasets_still_need_their_seed_record(tmp_path):
     """`require_seed_record` passes over a reader's own file and nothing else (METHODS 7.5)."""
     ours = RunConfig(batch="b", dataset=OWN, split="loo", arm="sasrec-ce", seed=1, phase="final")
@@ -1089,8 +1149,10 @@ def test_the_first_line_says_whether_a_network_beats_the_simple_models(tmp_path,
         return lines[0].removeprefix(begin), text
 
     next_step = (
-        "each customer. `--for-sale FILE` keeps the lists to what you still sell. To serve them "
-        "live, build the default bundle of recserve, which needs no training"
+        "each customer. `--for-sale FILE` keeps the lists to what you still sell. For a live "
+        "server there is recserve, and its lists are others than these. Its default bundle needs "
+        "no training and joins ALS, in a setting of its own, with counts of items bought close "
+        "together and with best sellers. "
     )
     luck = np.random.default_rng(0).integers(1, 21, (2, 200))  # two arms of equal skill
     first, text = told("up", **{"sasrec-ce": [2] * 200, "sasrec-ss": [1] * 200})
@@ -1165,6 +1227,11 @@ def test_the_simple_model_to_use_is_the_one_ahead_on_validation(tmp_path):
         assert first.startswith(f"Use BM25 item-item: {AHEAD}On the test items of 200 users ")
         assert "than Transition (95% interval" in first and says in first
         assert "does not separate" not in first
+
+    ranks = {"mostpop": [9], "transition": [2], "bm25": [4]}  # one customer proves nothing
+    lines = _result(tmp_path / "one", ranks, validation=validation)
+    assert "too few hits on the test items of 1 users to separate BM25 item-item from" in lines[0]
+    assert "speak against" not in lines[0] and "| no interval: too few hits |" in "".join(lines)
 
 
 def test_on_the_studys_leave_one_out_validation_chooses_what_test_data_would():

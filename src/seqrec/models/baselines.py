@@ -134,6 +134,17 @@ def item_neighbours(train: TrainSplit, k1: float, b: float, neighbours: float) -
     return sparse.vstack(parts, format="csr")
 
 
+def shared_pairs(train: TrainSplit) -> float:
+    """About how many pairs of items share a customer, those of an item with itself among them,
+    which is what `item_neighbours` keeps with all neighbours. It counts them for at most ROWS
+    items spread over the catalogue."""
+    seqs, n = train.seqs, train.n_items + 1
+    shape = len(seqs), n
+    bought = sparse.csr_matrix((np.ones(len(seqs.items)), seqs.items, seqs.indptr), shape=shape)
+    some = np.arange(n)[:: -(-n // ROWS)]
+    return (bought.T.tocsr()[some] @ bought).nnz * n / len(some)
+
+
 def baskets(inputs: torch.Tensor, n: int) -> sparse.csr_matrix:
     """1 at each input item of each user, a row, of `n` columns."""
     items = inputs.cpu().numpy()

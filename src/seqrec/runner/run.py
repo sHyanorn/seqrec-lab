@@ -445,7 +445,9 @@ def execute(
     if len(splits.validation) == 0:
         raise ValueError(f"{cfg.dataset}/{cfg.split}: empty validation split")
     max_len = max_len_of(cfg)
+    t0 = time.perf_counter()
     model = ARMS[cfg.arm](cfg, splits.train, device)
+    build_s = time.perf_counter() - t0
     if hasattr(model, "sample_positions"):
         checks = checks + check_batch_positions(splits, model.sample_positions())
     reference = popularity_reference(cfg, splits, device) if cfg.start_limit else None
@@ -590,6 +592,7 @@ def execute(
         "train_s": round(state["train_s"], 2),
         "wall_s": round(state["wall_s"], 2),
         "checkpoint_s": round(state["checkpoint_s"], 2),  # outside wall_s; kept for budgeting
+        "build_s": round(build_s, 2),  # outside wall_s; a simple model is fitted in it
     } | _epoch_times(metrics_path)
     summary |= _memory_peaks(metrics_path)
     if best_weights is not None:
