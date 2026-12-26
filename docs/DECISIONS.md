@@ -1728,3 +1728,35 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Where no customer has three orders nothing can be chosen. `lists` then takes the first setting of D121 and says why.
 - `--for-sale` looked for BM25's 20 neighbours among the items for sale (D117). All neighbours are kept now, those for sale among them, so that second fit is gone.
 - What ALS needs of all items is worked out once after the fit. It was worked out again for each customer, which 256 factors would have made slow.
+
+## D124 What the settings of D121 change in the verdict of `seqrec compare`
+
+- Date: 2026-12-26. Status: accepted. It changes nothing of the study.
+- Answer: at two of the three shops the verdict is another one. At `electronics` it was to train a network, and now BM25 is the model to use until a network is shown to beat it. At `cosmetics` it was MostPop until a network is shown to beat it, and now it is BM25, with the best network clearly below. At `uci` it stays ALS.
+- Compared: `compare FILE` as it was at 9c3752c and as it is now, on the first three files of D120, with the same trained networks: Video_Games' settings, seed 1. The network is the one ahead on validation, the simple model too. NDCG@10 on the test items, with the 95% interval of the difference:
+
+  | Shop, users asked | | Simple model | Network | Network against it |
+  |---|---|---|---|---|
+  | `uci`, 1,623 | before | ALS 0.0358 | SASRec-CE 0.0282 | -21.3% (-38.0% to -0.4%) |
+  | | now | ALS 0.0402 | SASRec-CE 0.0282 | -29.9% (-44.3% to -12.9%) |
+  | `electronics`, 6,216 | before | ALS 0.0190 | SASRec-SS 0.0259 | +36.4% (+17.1% to +60.0%) |
+  | | now | BM25 0.0262 | SASRec-SS 0.0259 | -1.1% (-12.3% to +11.6%) |
+  | `cosmetics`, 3,091 | before | MostPop 0.0183 | SASRec-CE 0.0190 | +3.7% (-18.8% to +33.6%) |
+  | | now | BM25 0.0262 | SASRec-CE 0.0190 | -27.5% (-40.6% to -11.8%) |
+
+- So `compare` did send one shop of three to train a network that a well-set simple model equals.
+- The whole texts are in `results/simple-settings/compare-<shop>-before.md` and `-after.md`, with the path of the file cut to its name. Those before are from 66961e2, which lets the settings be given and has the old ones, and whose scores of the simple models are those of 9c3752c.
+- `video-games`: no network was trained on the split of `compare` there, for the time that takes on a CPU. The study's final runs ask about the last row and not the last order, so they only point: SASRec-CE has a test NDCG@10 of 0.0615 and SASRec-BCE 0.0440, and on the split of `compare` ALS goes from 0.0196 to 0.0446 (D121). A network with full cross-entropy probably still wins there, and one with BCE may not.
+- Time on four cores, `scripts/simple_settings.py time`, in seconds, at 9c3752c and at a0810ac. A part holds the customers with the lowest CRC-32 of their id, up to 100,000 rows:
+
+  | File | Rows | `compare`, four simple models | `lists --model bm25` | `lists --model als` |
+  |---|---|---|---|---|
+  | `uci`, part | 100,000 | 7.6, 21.0 | 5.3, 9.5 | 4.1, 17.7 |
+  | `electronics`, part | 100,000 | 4.9, 5.0 | 4.8, 4.6 | 5.6, 4.7 |
+  | `cosmetics`, part | 100,000 | 6.3, 21.0 | 7.4, 10.1 | 7.6, 25.5 |
+  | `uci` | 314,907 | 15.5, 60.4 | 12.1, 21.1 | 7.5, 45.9 |
+  | `electronics` | 305,297 | 15.6, 28.0 | 49.7, 63.3 | 57.4, 110.7 |
+  | `cosmetics` | 635,827 | 33.7, 225.8 | 66.7, 166.8 | 117.4, 413.8 |
+
+- Registered here before any of its scores was seen: `electronics` once more with `--settings all`, seed 1, since each network had one setting above and the simple models have two. The README takes that shop's figures from it, whatever they say.
+- Limits: one seed. At `cosmetics` the three networks stopped at the limit of 80 epochs, SASRec-CE with its best at epoch 65, so more epochs might bring it nearer. The five seeds with `--settings all` that the README asks for before acting were not run, for the days they take on a CPU.
