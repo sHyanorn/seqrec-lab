@@ -791,7 +791,8 @@ def test_a_run_that_diverges_is_named_and_left_out(shop, monkeypatch):
     text = Path("own/secret-shop/result.md").read_text()
     assert "sasrec-bce-own-orders5-s1-video-games diverged and is left out." in text
     assert "| SASRec-BCE" not in text and "| SASRec-SS | Video_Games | 1 |" in text
-    assert "The settings are those the study tuned on Video_Games, which every file gets" in text
+    said = "The networks' settings are those the study tuned on Video_Games, which every file gets"
+    assert f"\n\n{said} without --settings." in text  # a paragraph of its own
 
 
 @pytest.mark.parametrize("flag", ["--seeds", "--max-epochs", "--ce-chunk"])

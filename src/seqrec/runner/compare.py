@@ -341,8 +341,8 @@ def settings(splits: SplitSet, dataset: str | None) -> tuple[tuple[str, ...], li
         used = (dataset or DEFAULT,)
         rule = "as --settings asks" if dataset else "which every file gets without --settings"
         said = [
-            f"the settings are those the study tuned on {DATASET_NAMES[used[0]]}, {rule}. That "
-            "they suit your file is a guess: nothing was tuned on it",
+            f"the networks' settings are those the study tuned on {DATASET_NAMES[used[0]]}, "
+            f"{rule}. That they suit your file is a guess: none of them was tuned on it",
             "every loss had the settings of this one dataset. On some of the four shops' files "
             "this was measured on, another choice turned the order of full cross-entropy and "
             f"sampled softmax round. `--settings {ALL}` gives each loss its own best of the "
@@ -460,10 +460,9 @@ def choose(cfgs: list[RunConfig], runs_dir: Path) -> tuple[dict[str, str], list[
         header = ["Validation NDCG@10", *(DATASET_NAMES[d] for d in STUDIED)]
         lines += ["", said, "", table(header, rows)]
     if limited:
-        lines.append(
-            "In brackets, for a run that stopped at a limit and not by patience: its best epoch "
-            "and its last. Where the two are close, more epochs may raise the score."
-        )
+        lines += ["", "In brackets, for a run that stopped at a limit and not by patience: its "
+                  "best epoch and its last. Where the two are close, more epochs may raise the "
+                  "score."]  # fmt: skip
     for arm in [a for a in arms if a in SIMPLE]:
         each = "; ".join(f"{cell((arm, c.tag))} with {setting(c)}" for c in arms[arm])
         lines += ["", f"{ARM_NAMES[arm]} kept the setting that scored highest for it on "
@@ -812,7 +811,7 @@ def compare(
     lines = result(cfgs, runs_dir, not validation_only, splits, lists, customers) + tried
     at = next(n for n, line in enumerate(lines) if line.startswith("|"))
     lines[at:at] = [question(splits), ""]
-    lines += [f"{line[0].upper()}{line[1:]}." for line in said]
+    lines += ["", *(f"{line[0].upper()}{line[1:]}." for line in said)]
     lines += ["", "What was read:", "", *(f"- {line[0].upper()}{line[1:]}." for line in facts)]
     text = "\n".join(lines) + "\n"
     (out / "result.md").write_text(text, encoding="utf-8")
