@@ -472,6 +472,8 @@ def typed_errors(root: Path) -> list[str]:
     bt, gs = tuning["steam", A5], tuning["ml-1m", A4]
     steam_truncated = sorted(int(x["truncated"]) for (d, a), x in tuning.items()
                              if d == "steam" and a != A5)  # fmt: skip
+    (example,) = report.read(REPO / "results" / "rerun" / "ce-bce.csv")
+    known.add(report.interval(example))
     traced = {
         "README.md": [
             f"{bt['truncated']} of its {bt['trials']} tuning trials were truncated",
@@ -486,6 +488,7 @@ def typed_errors(root: Path) -> list[str]:
             f"SASRec-CE, which scores {versus(A2, '[5]')} [5]'s value",
         ],
         "docs/RERUN.md": [
+            "          ".join(f"{float(example[f'test_ndcg@10_{x}']):.4f}" for x in "ab"),
             f"all but the {slow_tests()} marked slow",
             f"MovieLens-1M only, a {sources['ml-1m']} download",
             f"the three datasets of the analysis: {sources['ml-1m']}, {sources['video-games']} "
@@ -718,6 +721,7 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("docs/RESULTS.md", "| 0.02584 |", "| 0.02854 |"),
         ("README.md", "a catalogue 8% smaller", "a catalogue 18% smaller"),
         ("docs/REPORT.md", "our catalogue is 8% smaller", "our catalogue is 9% smaller"),
+        ("docs/RERUN.md", "0.1762          0.1312", "0.1762          0.1132"),
         ("docs/RERUN.md", "and 1.33 GB (Steam)", "and 1.03 GB (Steam)"),
         ("docs/RERUN.md", "a 5.9 MB download", "a 5.9 MB download of 1.2 GB"),
         ("docs/REPORT.md", "with 14 CPUs", "with 16 CPUs"),
