@@ -2,7 +2,7 @@
 
 `seqrec compare` reads a shop's orders and says which model best predicts what a customer buys next: a simple one that is fitted in minutes, or a network that you have to train. It is for shops that recommend items, and for anyone who trains a sequential recommender such as SASRec or BERT4Rec.
 
-**Compare before you train.** On the orders of three real shops no trained network was shown to beat the best simple model ([D124](docs/DECISIONS.md)). Each network was trained with one seed. The scores are NDCG@10 on customers' last orders, higher the nearer the item bought next stands to the top of a list of ten:
+**Compare before you train.** On the orders of three real shops no trained network was shown to beat the best simple model ([D124 and D127](docs/DECISIONS.md)). Each network was trained with one seed. The scores are NDCG@10 on customers' last orders, higher the nearer the item bought next stands to the top of a list of ten:
 
 | Shop | Simple model | Trained network | Difference (95% interval) |
 |---|---|---|---|
@@ -128,7 +128,7 @@ The first rebuilds every test, and on Linux `git status` shows no change. The se
 
 ## Limits
 
-- The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. At the cosmetics shop they stopped at the limit of 80 epochs, so longer training may raise their scores. The settings of BM25, ALS and EASE were found on these shops' validation data ([D121 and D127](docs/DECISIONS.md)).
+- The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. At the cosmetics shop they stopped at the limit of 80 epochs, so longer training may raise their scores. Trained once more there with the same seed, the network scored 0.0158 in place of 0.0190. The settings of BM25, ALS and EASE were found on these shops' validation data ([D121 and D127](docs/DECISIONS.md)).
 - Three datasets with 3,416 to 25,612 items; MovieLens-20M was dropped for cost ([D070](docs/DECISIONS.md)), and its tests count as not rejected.
 - MovieLens-1M's directional and equivalence comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there.
