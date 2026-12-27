@@ -1,0 +1,2 @@
+plan,dataset,split,shuffle,a,b,seeds_a,seeds_b,users,resamples,test_ndcg@10_a,test_ndcg@10_b,estimate,low,high
+free,ml-1m,loo,none,sasrec-ce,sasrec-bce,3,3,6040,10000,0.17622364059735451,0.13124167204302506,0.2947796039176136,0.2474049604020218,0.34310830142722126

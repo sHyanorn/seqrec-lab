@@ -1784,6 +1784,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - `seqrec bootstrap` gives a free plan its table: every pair of its arms on one dataset and split, the higher first, with both scores and the interval over users and seeds of METHODS 7.6. For the study it gives the families F1 and F2 as before.
 - `seqrec compare` writes free plans, so its exception for a reader's own file (D103) is now this rule.
 - Found on the way, 2026-12-27: `ca-certificates` 20261130ubuntu0.24.04.1 puts "emSign Root CA - G1" on Ubuntu's list of refused roots, and the chain of files.grouplens.org ends in it. A machine with that package cannot download MovieLens-1M, in Python or with curl. A GitHub runner with the package of August still could. RERUN says how to get the file otherwise, and the pinned SHA-256 checks it.
+- Tried, 2026-12-27: the commands of RERUN in a fresh clone at 3373b39, with the file from the copy that RERUN names. Nothing refused, and the table gives full cross-entropy +34.3% (+28.1% to +40.9%) over BCE (`results/rerun/ce-bce.csv`). The study has +34.3% (+32.4% to +36.2%) with larger models that were tuned, so the same first figure is partly chance.
 - Limit: whoever changes the program or rewrites the records of a run can make them say anything. The rule covers the plan and the directory it was run in.
 
 ## D126 Which settings of EASE `seqrec compare` should try
