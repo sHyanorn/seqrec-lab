@@ -47,12 +47,20 @@ uv run seqrec test own/ce-bce.toml
 uv run seqrec bootstrap runs/ce-bce --out own/ce-bce.csv
 ```
 
+The table of our own run of these lines ([record](../results/rerun)), without the columns that name the plan and the split:
+
+```
+a          b           seeds_a  seeds_b  users  test_ndcg@10_a  test_ndcg@10_b  a over b (95% interval)
+sasrec-ce  sasrec-bce  3        3        6040   0.1762          0.1312          +34.3% (+28.1% to +40.9%)
+```
+
 On an updated Ubuntu `data prepare` stops at the certificate of files.grouplens.org. Since 30 November 2026 Ubuntu does not trust the root that it ends in. Leave the check of certificates on, and get the file another way: with a browser, or as the copy below. Put it at this path and run the `data prepare` line again, which compares it with the study's SHA-256:
 
 ```
 curl -L --fail -o data/raw/ml-1m/ml-1m.zip "https://huggingface.co/datasets/Recommenders/MovieLens/resolve/main/ml-1m.zip"
 ```
 
+- **Time.** The six runs took 2.4 hours of training on four 2.3 GHz cores, two of them partly beside other work. On an RTX 4090 one run of each arm with these settings took about 20 seconds (`gpu_hours` in `results/volume-g2f1edjgjj/m2-anchor.csv`). There use `--extra cu132` in place of `--extra cpu`.
 - **Settings.** They are those of the study's anchor runs (`configs/plans/m2-anchor.toml`), a small model for both losses. The study's own settings for this dataset are in `configs/plans/m3-final-ml-1m.toml` and are for a GPU: 256 dimensions and three blocks for full cross-entropy.
 - **A plan of your own.** Every arm of the study can stand in it, on its datasets and both splits, `loo` and `gts`. Two settings of one arm are two arms if each `[[runs]]` has a `tag`. After a stop the same command goes on.
 - **What is the study's.** A batch whose name begins with `m2-`, `m3-`, `rq3-`, `rq4-` or `rq5-` is held to the study's seeds and test reads. Under any other name a plan is free, and its test files, tables and exports say so ([D125](DECISIONS.md)).
