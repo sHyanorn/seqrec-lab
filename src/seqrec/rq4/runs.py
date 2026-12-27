@@ -23,6 +23,7 @@ import faiss
 import numpy as np
 import torch
 
+from seqrec.data.registry import label
 from seqrec.data.splits import EvalSplit, SealedOff
 from seqrec.data.stats import write_csv
 from seqrec.data.store import load_log, load_splits
@@ -130,6 +131,7 @@ def verify(run: Run, committed: dict, prepared: dict) -> tuple[dict, np.ndarray]
         "dataset": ds,
         "arm": run.cfg.arm,
         "seed": run.cfg.seed,
+        **label(run.cfg.batch),
         "checkpoint_hash": run.checkpoint_hash,
         "data": committed.get((ds, "log")) == run.log_fingerprint
         and all(
@@ -190,7 +192,7 @@ def measure_run(
         "seed": run.cfg.seed,
         "dim": int(items.shape[1]),
         "items": int(items.shape[0]),
-    }
+    } | label(run.cfg.batch)
     extra = {"exact_ndcg@10": exact_ndcg, "score_gap": gap}
     out = [head | r | extra | {"delta_ndcg@10": r["ndcg@10"] - exact_ndcg} for r in rows]
     if save_dir is not None:

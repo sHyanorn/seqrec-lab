@@ -88,6 +88,11 @@ EXTENSION_CAP_USD = 22.20
 EXTENSION_REGISTERED_CAP_USD = 93.73
 # A6 and A7 (D087): RQ5 only, outside every RQ1 and RQ2 family and RQ4.
 RQ5_ARMS = ("hstu", "esasrec")
+# How the name of each of the study's batches begins. METHODS' limits on seeds and test reads
+# hold for these. A plan with any other name is free: both are its owner's choice, and its results
+# say that it is one (D125).
+STUDY_BATCHES = ("m2-", "m3-", "rq3-", "rq4-", "rq5-")
+FREE = "free"  # the column `plan` of a free plan's runs in every table; the study's have none
 # RQ5's datasets with the number of A2's final seeds on each (D053, D062, D067), which the
 # two arms' final runs take (docs/RQ5-NEW-ARMS.md, section 4.4).
 RQ5_SEEDS = {"ml-1m": 10, "video-games": 6, "steam": 5}
@@ -96,6 +101,15 @@ RQ5_SEEDS = {"ml-1m": 10, "video-games": 6, "steam": 5}
 # aside as D045 says; results/runs holds those of the volume in use.
 FIRST_VOLUME_EXPORTS = "results/volume-g2f1edjgjj"
 _SECONDS = {"s": (1, 1), "d": (86_400, 1), "ms": (1, 1000)}  # multiply, then divide
+
+
+def is_free(batch: str) -> bool:
+    return not batch.lower().startswith(STUDY_BATCHES)
+
+
+def label(batch: str) -> dict:
+    """What a row on a run of this batch has beside its results: nothing for the study's."""
+    return {"plan": FREE} if is_free(batch) else {}
 
 
 def to_seconds(ts, dataset: str):

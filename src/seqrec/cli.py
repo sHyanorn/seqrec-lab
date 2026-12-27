@@ -405,7 +405,7 @@ def main(argv=None) -> int:
         from seqrec.analysis.power import IncompleteRerun
 
         try:
-            print(_analysis(args))
+            print(_analysis(args) + _free_plans(args))
         except IncompleteRerun as e:
             print(f"[{args.command}] {e}", file=sys.stderr)
             return 1
@@ -639,6 +639,15 @@ def _earlier(args) -> list[Path]:
     from seqrec.runner.export import earlier_exports
 
     return earlier_exports() if args.earlier_exports is None else args.earlier_exports
+
+
+def _free_plans(args) -> str:
+    """A line on the free plans among the exports that `seeds`, `anchors` or `budget` read."""
+    from seqrec.analysis.confirm import read_runs
+
+    paths = args.csv if isinstance(args.csv, list) else [args.csv, *(args.pilot or [])]
+    free = sorted({r["batch"] for r in read_runs(paths) if r.get("plan")})
+    return f"\n{', '.join(free)}: a free plan, none of the study's (D125)" if free else ""
 
 
 def _analysis(args) -> str:

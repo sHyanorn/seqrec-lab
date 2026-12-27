@@ -101,7 +101,7 @@ def test_the_interval_runs_from_the_2_5th_to_the_97_5th_percentile_of_the_resamp
 def write_run(batch_dir, arm, seed, ranks, split="loo", shuffle="none", state="tested"):
     """A final run directory as training and the test read leave it. The ranks of the read
     with shuffled inputs are one place worse."""
-    cfg = RunConfig("b", "ml-1m", split, arm, seed, "final", shuffle=shuffle)
+    cfg = RunConfig("m3-b", "ml-1m", split, arm, seed, "final", shuffle=shuffle)
     run_dir = batch_dir / cfg.run_id
     run_dir.mkdir(parents=True)
     (run_dir / "config.json").write_text(cfg.to_json(), encoding="utf-8")
@@ -117,7 +117,7 @@ def write_run(batch_dir, arm, seed, ranks, split="loo", shuffle="none", state="t
 
 def batch_of_tested_runs(root):
     """Arm i ranks the three users 1, s + i and 4 in seed s, for seeds 1 and 2."""
-    batch = root / "runs" / "b"
+    batch = root / "runs" / "m3-b"
     for i, arm in enumerate(ARMS):
         for seed in (1, 2):
             write_run(batch, arm, seed, [1, seed + i, 4])

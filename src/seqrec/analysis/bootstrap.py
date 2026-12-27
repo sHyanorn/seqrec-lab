@@ -12,15 +12,17 @@ decide. With five to ten seeds the draw over seeds understates the variation bet
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
 
 from seqrec.analysis import families
 from seqrec.analysis.table import format_table
-from seqrec.data.registry import EXTENSION, RQ5_ARMS
+from seqrec.data.registry import EXTENSION, FREE, RQ5_ARMS
 from seqrec.data.stats import write_csv
 from seqrec.runner.export import run_row
 
@@ -87,9 +89,56 @@ def read_runs(batch_dir: Path) -> dict[tuple[str, str], np.ndarray]:
     return {key: np.stack([by_seed[s] for s in sorted(by_seed)]) for key, by_seed in found.items()}
 
 
+def free_report(rows: list[tuple[Path, dict]], out: Path, resamples: int) -> str:
+    """The table of a free plan (D125): every pair of its tested arms on one dataset, split and
+    order, the higher first, written to `out` and returned as text. Runs of one arm with other
+    tags are other arms."""
+    found = defaultdict(lambda: defaultdict(list))
+    for run_dir, row in rows:
+        if row["phase"] == "tune":
+            continue
+        if row["status"] in ("trained", "unfinished", "test_failed"):
+            raise ValueError(f"{row['run_id']} is {row['status']}, not tested")
+        if row["status"] == "tested":
+            arm = "-".join(filter(None, (row["arm"], row["tag"])))
+            with np.load(run_dir / "test_ranks.npz") as ranks:
+                found[row["dataset"], row["split"], row["shuffle"]][arm].append(ndcg(ranks["test"]))
+    table = []
+    for (dataset, split, shuffle), runs in sorted(found.items()):
+        arms = {arm: np.stack(x) for arm, x in runs.items()}
+        pairs = list(combinations(sorted(arms, key=lambda a: -arms[a].mean()), 2))
+        for (a, b), (estimate, low, high) in zip(
+            pairs, intervals(arms, pairs, resamples) if pairs else [], strict=True
+        ):
+            table.append(
+                {
+                    "plan": FREE, "dataset": dataset, "split": split, "shuffle": shuffle,
+                    "a": a, "b": b, "seeds_a": len(arms[a]), "seeds_b": len(arms[b]),
+                    "users": arms[a].shape[1], "resamples": resamples,
+                    "test_ndcg@10_a": arms[a].mean(), "test_ndcg@10_b": arms[b].mean(),
+                    "estimate": estimate, "low": low, "high": high,
+                }
+            )  # fmt: skip
+    if not table:
+        raise ValueError("no two arms with a tested run on one dataset and split")
+    write_csv(out, table)
+    for row in table:
+        of = [f"{100 * math.expm1(row[k]):+.1f}%" for k in ("estimate", "low", "high")]
+        row["a over b (95% interval)"] = f"{of[0]} ({of[1]} to {of[2]})"
+    shown = [k for k in table[0] if k not in ("resamples", "estimate", "low", "high")]
+    return format_table(table, shown) + (
+        "\n\nA free plan: its seeds and its test reads are its owner's choice, and none of this is "
+        "a result of the study (D125).\nThe intervals draw the test users and each arm's seeds "
+        "anew. Fewer than five seeds understate how much training varies (METHODS 7.6)."
+    )
+
+
 def report(batch_dir: Path, out: Path, resamples: int = RESAMPLES) -> str:
     """The interval of every F1 and F2 difference (METHODS 7.4) of each dataset in a batch,
-    written to `out` and returned as text."""
+    written to `out` and returned as text. A free plan has a table of its own."""
+    every = [(p.parent, run_row(p.parent)) for p in sorted(batch_dir.glob("*/config.json"))]
+    if any(row.get("plan") for _, row in every):
+        return free_report(every, out, resamples)
     runs = read_runs(batch_dir)
     rows = []
     for dataset in sorted({d for d, _ in runs}):

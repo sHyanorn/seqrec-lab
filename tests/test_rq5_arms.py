@@ -37,7 +37,7 @@ def train():
 
 
 def cfg(arm, dataset="ml-1m", **params):
-    return RunConfig("b", dataset, "loo", arm, 1, "tune", params=params, max_len=8)
+    return RunConfig("rq5-b", dataset, "loo", arm, 1, "tune", params=params, max_len=8)
 
 
 def inputs_and_times(train, rows=3, length=8):
@@ -315,12 +315,12 @@ def test_the_earlier_registrations_do_not_name_the_new_arms():
     assert power.NEURAL_ARMS == (*EXTENSION_ARMS, "bert4rec")
     for arm, dataset, phase in itertools.product(RQ5_ARMS, EXTENSION, ("tune", "final")):
         with pytest.raises(ValueError, match="RQ4's large catalogue"):
-            RunConfig("b", dataset, "loo", arm, 1, phase)
+            RunConfig("rq5-b", dataset, "loo", arm, 1, phase)
 
 
 def _finals(dataset, seeds, more=()):
-    runs = [RunConfig("rq5", dataset, "loo", arm, s, "final") for arm, s in seeds]
-    return Plan("rq5", 0.0, runs + list(more))
+    runs = [RunConfig("rq5-b", dataset, "loo", arm, s, "final") for arm, s in seeds]
+    return Plan("rq5-b", 0.0, runs + list(more))
 
 
 def test_a_final_plan_of_the_new_arms_needs_the_comparators_seeds(tmp_path):
@@ -339,10 +339,10 @@ def test_a_final_plan_of_the_new_arms_needs_the_comparators_seeds(tmp_path):
             _finals("ml-1m", [(a, s) for a, s in full if s in (3, 7)]), tmp_path, None
         )
     for more in (
-        RunConfig("rq5", "ml-1m", "loo", "sasrec-ce", 1, "final"),  # A2 is not trained again
-        RunConfig("rq5", "ml-1m", "gts", "hstu", 1, "final"),
-        RunConfig("rq5", "ml-1m", "loo", "hstu", 1, "final", shuffle="train_eval"),
-        RunConfig("rq5", "ml-20m", "loo", "hstu", 1, "final"),
+        RunConfig("rq5-b", "ml-1m", "loo", "sasrec-ce", 1, "final"),  # A2 is not trained again
+        RunConfig("rq5-b", "ml-1m", "gts", "hstu", 1, "final"),
+        RunConfig("rq5-b", "ml-1m", "loo", "hstu", 1, "final", shuffle="train_eval"),
+        RunConfig("rq5-b", "ml-20m", "loo", "hstu", 1, "final"),
     ):
         with pytest.raises(SeedCountRefused, match="RQ5"):
             require_seed_record(_finals("ml-1m", full, more=[more]), tmp_path, None)
@@ -353,18 +353,18 @@ def test_a_final_plan_of_the_new_arms_holds_each_seed_once(tmp_path):
     run of a seed another run id, and with other parameters a second read of the test split."""
     full = [(arm, s) for arm in RQ5_ARMS for s in range(1, 11)]
     for more in (
-        [RunConfig("rq5", "ml-1m", "loo", "hstu", 1, "final", tag="b")],
-        [RunConfig("rq5", "ml-1m", "loo", "esasrec", 10, "final", tag="x", params={"dim": 256})],
-        [RunConfig("rq5", "ml-1m", "loo", a, s, "final", tag="b") for a, s in full],
+        [RunConfig("rq5-b", "ml-1m", "loo", "hstu", 1, "final", tag="b")],
+        [RunConfig("rq5-b", "ml-1m", "loo", "esasrec", 10, "final", tag="x", params={"dim": 256})],
+        [RunConfig("rq5-b", "ml-1m", "loo", a, s, "final", tag="b") for a, s in full],
     ):
         with pytest.raises(SeedCountRefused, match="one final run"):
             require_seed_record(_finals("ml-1m", full, more=more), tmp_path, None)
     tagged = [
-        RunConfig("rq5", "steam", "loo", a, s, "final", tag="a")
+        RunConfig("rq5-b", "steam", "loo", a, s, "final", tag="a")
         for a in RQ5_ARMS
         for s in range(1, 6)
     ]
-    require_seed_record(Plan("rq5", 0.0, tagged), tmp_path, None)  # a tag alone is allowed
+    require_seed_record(Plan("rq5-b", 0.0, tagged), tmp_path, None)  # a tag alone is allowed
 
 
 # --- through the runner, and the analysis -----------------------------------------------------
@@ -380,7 +380,7 @@ def tested(tmp_path_factory):
     load_splits.cache_clear()
     results = {}
     for arm in RQ5_ARMS:
-        run = RunConfig("rq5", "ml-1m", "loo", arm, 1, "final", params={"dim": 16},
+        run = RunConfig("rq5-b", "ml-1m", "loo", arm, 1, "final", params={"dim": 16},
                         max_epochs=2, max_len=8)  # fmt: skip
         run_mod.execute(run, runs, data, CPU, **QUIET)
         results[arm] = run_mod.test_run(run, runs, data, CPU, **QUIET)
@@ -391,7 +391,7 @@ def tested(tmp_path_factory):
 
 def test_both_arms_pass_training_one_test_read_and_export(tested):
     runs, out, results = tested
-    with (out / "rq5.csv").open(encoding="utf-8", newline="") as f:
+    with (out / "rq5-b.csv").open(encoding="utf-8", newline="") as f:
         exported = list(csv.DictReader(f))
     assert [(r["arm"], r["status"]) for r in exported] == [(a, "tested") for a in sorted(RQ5_ARMS)]
     for arm in RQ5_ARMS:
@@ -407,7 +407,7 @@ def test_the_analysis_and_the_bootstrap_refuse_their_runs(tested, tmp_path):
     m3 = [REPO / "results" / "volume-g2f1edjgjj" / f"m3-{p}-{d}.csv"
           for d in ("ml-1m", "video-games", "steam") for p in ("tune", "final")]  # fmt: skip
     with pytest.raises(ValueError, match="esasrec, hstu, RQ5's arms"):
-        confirm.report([*m3, out / "rq5.csv"], tmp_path)
+        confirm.report([*m3, out / "rq5-b.csv"], tmp_path)
     assert not list(tmp_path.iterdir())
     with pytest.raises(ValueError, match="RQ5's arms have no F1 or F2"):
-        bootstrap.read_runs(runs / "rq5")
+        bootstrap.read_runs(runs / "rq5-b")

@@ -1035,11 +1035,11 @@ def test_the_minutes_of_a_simple_model_hold_its_fit(shop, monkeypatch):
 
 
 def test_the_studys_datasets_still_need_their_seed_record(tmp_path):
-    """`require_seed_record` passes over a reader's own file and nothing else (METHODS 7.5)."""
+    """`require_seed_record` passes over the batch of `compare` and none of the study's."""
     ours = RunConfig(batch="b", dataset=OWN, split="loo", arm="sasrec-ce", seed=1, phase="final")
-    batch.require_seed_record(Plan("b", 0, [ours]), tmp_path, None)
+    batch.require_seed_record(Plan(compare.BATCH, 0, [ours]), tmp_path, None)
     for dataset in ("ml-1m", "video-games", "steam"):
-        plan = Plan("b", 0, [ours, replace(ours, dataset=dataset)])
+        plan = Plan("m3-b", 0, [replace(ours, dataset=dataset)])
         with pytest.raises(batch.SeedCountRefused, match=f"{dataset}: no seeds-{dataset}.json"):
             batch.require_seed_record(plan, tmp_path, None)
 

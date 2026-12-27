@@ -27,14 +27,14 @@ def _final_export(path, seeds=range(1, 8)):
     """Final runs of five arms on leave-one-out, as the export writes them."""
     lines = ["run_id,arm,seed,tag,dataset,split,shuffle,status,validation_ndcg@10"]
     for (a, arm), seed in product(enumerate(ARMS), seeds):
-        run_id = RunConfig("b", "ml-1m", "loo", arm, seed, "final").run_id
+        run_id = RunConfig("m3-b", "ml-1m", "loo", arm, seed, "final").run_id
         lines.append(f"{run_id},{arm},{seed},,ml-1m,loo,none,trained,{_value(a, seed)}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
 def test_the_record_holds_the_estimate_and_the_runs_it_rests_on(tmp_path):
-    path = _final_export(tmp_path / "b.csv")
+    path = _final_export(tmp_path / "m3-b.csv")
     record = power.seed_record(path, "ml-1m", range(1, 6))
     sigma, _ = power.sigma_from_export(path, "", "ml-1m", seeds=range(1, 6))
     n = power.seed_count(sigma)
@@ -49,7 +49,7 @@ def test_the_record_holds_the_estimate_and_the_runs_it_rests_on(tmp_path):
 
 
 def test_seeds_writes_the_record_it_prints(tmp_path, capsys):
-    path = _final_export(tmp_path / "b.csv")
+    path = _final_export(tmp_path / "m3-b.csv")
     out = tmp_path / "seeds-ml-1m.json"
     args = ["seeds", str(path), "--tag", "", "--dataset", "ml-1m", "--seeds", "1", "2", "3", "4"]
     assert cli_main([*args, "5", "--write", str(out)]) == 0
@@ -62,7 +62,7 @@ def test_seeds_writes_the_record_it_prints(tmp_path, capsys):
 @pytest.mark.parametrize("args", [["--tag", "sigma"], []])
 def test_a_record_is_written_only_for_the_first_final_seeds(tmp_path, args):
     """The record is the estimate after the first five final seeds (METHODS 7.5)."""
-    path = _final_export(tmp_path / "b.csv")
+    path = _final_export(tmp_path / "m3-b.csv")
     out = tmp_path / "seeds.json"
     seeds = ["--seeds", "1", "2", "3", "4", "5"] if args else []
     with pytest.raises(SystemExit):
@@ -92,7 +92,7 @@ def volume(tmp_path, monkeypatch):
 def _plan(root, seeds=6, controls=6, phase="final"):
     """Five neural arms with `seeds` leave-one-out seeds, the shuffle control with
     `controls`, and the temporal split with five."""
-    text = f'batch = "b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "{phase}"\n'
+    text = f'batch = "m3-b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "{phase}"\n'
     for arm in ARMS:
         text += f'[[runs]]\narm = "{arm}"\nseeds = {list(range(1, seeds + 1))}\n'
         text += f'[[runs]]\narm = "{arm}"\nsplit = "gts"\nseeds = [1, 2, 3, 4, 5]\n'
@@ -117,7 +117,7 @@ def _train(runs, plan, value=_value):
 
 
 def _record(committed, root, n=6, **change):
-    record = power.seed_record(_final_export(root / "b.csv"), "ml-1m", range(1, 6))
+    record = power.seed_record(_final_export(root / "m3-b.csv"), "ml-1m", range(1, 6))
     record |= {"n": n} | change
     (committed / "seeds-ml-1m.json").write_text(json.dumps(record), encoding="utf-8")
     return record
@@ -186,7 +186,7 @@ def test_a_record_of_another_dataset_or_other_runs_is_refused(volume):
 def _point(entries, which, arm, seed):
     """Entries `which` name the run of `arm` and `seed`, with that run's value on the volume,
     and keep their own arm and seed."""
-    run_id = RunConfig("b", "ml-1m", "loo", arm, seed, "final").run_id
+    run_id = RunConfig("m3-b", "ml-1m", "loo", arm, seed, "final").run_id
     value = _value(ARMS.index(arm), seed)
     return [
         e | {"run_id": run_id, "validation_ndcg@10": value} if i in which else e

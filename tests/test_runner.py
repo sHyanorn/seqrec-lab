@@ -73,7 +73,7 @@ def workspace(tmp_path, monkeypatch):
 
 
 def _cfg(phase="final", **kw):
-    base = dict(batch="b", dataset="ml-1m", split="loo", arm="pop", seed=1, phase=phase)
+    base = dict(batch="m3-b", dataset="ml-1m", split="loo", arm="pop", seed=1, phase=phase)
     return RunConfig(**(base | {"max_epochs": 50, "patience": 3} | kw))
 
 
@@ -81,7 +81,7 @@ def test_training_reads_no_test_data_and_testing_reads_once(workspace):
     runs, data = workspace
     summary = run_mod.execute(_cfg(), runs, data, CPU, **QUIET)
     assert summary["stop_reason"] == "patience" and summary["epochs"] == 4
-    run_dir = runs / "b" / _cfg().run_id
+    run_dir = runs / "m3-b" / _cfg().run_id
     assert not (run_dir / "test_access.jsonl").exists()
     out = run_mod.test_run(_cfg(), runs, data, CPU, **QUIET)
     assert 0 <= out["test"]["ndcg@10"] <= 1 and "ndcg@10" in out["test_inputs_shuffled"]
@@ -96,7 +96,7 @@ def test_best_checkpoint_is_the_one_scored(workspace):
     PopularityModel.peak = 1
     summary = run_mod.execute(_cfg(), runs, data, CPU, **QUIET)
     assert summary["best_epoch"] == 1
-    lines = (runs / "b" / _cfg().run_id / "metrics.jsonl").read_text().splitlines()
+    lines = (runs / "m3-b" / _cfg().run_id / "metrics.jsonl").read_text().splitlines()
     best = max(json.loads(x)["val_ndcg@10"] for x in lines)
     assert summary["validation"]["ndcg@10"] == pytest.approx(best)
 
@@ -111,9 +111,9 @@ def test_export_lists_the_epochs_that_set_a_new_best_for_final_runs(workspace):
     for cfg in (final, trial):
         run_mod.execute(cfg, runs, data, CPU, **QUIET)
     export(runs, runs.parent / "out")
-    rows = {r["run_id"]: r for r in _read_csv(runs.parent / "out" / "b.csv")}
+    rows = {r["run_id"]: r for r in _read_csv(runs.parent / "out" / "m3-b.csv")}
     assert rows[trial.run_id]["validation_records"] == ""  # final runs only
-    lines = (runs / "b" / final.run_id / "metrics.jsonl").read_text().splitlines()
+    lines = (runs / "m3-b" / final.run_id / "metrics.jsonl").read_text().splitlines()
     epochs = [json.loads(x) for x in lines]
     assert len(epochs) > 2 and epochs[1]["val_ndcg@10"] > epochs[0]["val_ndcg@10"]
     records = json.loads(rows[final.run_id]["validation_records"])
@@ -147,7 +147,7 @@ def test_interrupted_run_resumes_without_duplicate_epochs(workspace):
     messages = []
     summary = run_mod.execute(_cfg(), runs, data, CPU, log=messages.append)
     assert any("resuming at epoch 2" in m for m in messages)
-    lines = (runs / "b" / _cfg().run_id / "metrics.jsonl").read_text().splitlines()
+    lines = (runs / "m3-b" / _cfg().run_id / "metrics.jsonl").read_text().splitlines()
     assert [json.loads(x)["epoch"] for x in lines] == [0, 1, 2, 3]
     assert summary["epochs"] == 4
 
@@ -244,7 +244,7 @@ def test_the_reader_itself_refuses_a_fourth_anchor_read(workspace):
         run_mod.test_run(cfg, runs, data, CPU, **QUIET)
     third = _cfg("anchor", tag="c")
     run_mod.execute(third, runs, data, CPU, **QUIET)
-    log = runs / "b" / third.run_id / "test_access.jsonl"
+    log = runs / "m3-b" / third.run_id / "test_access.jsonl"
 
     def read(earlier_anchor_reads):
         return test_access.read_test(
@@ -271,17 +271,17 @@ def test_a_final_read_keeps_every_users_rank_in_the_run_directory(workspace):
         run_mod.execute(cfg, runs, data, CPU, **QUIET)
     out = run_mod.test_run(final, runs, data, CPU, **QUIET)
     run_mod.test_run(anchor, runs, data, CPU, **QUIET)
-    with np.load(runs / "b" / final.run_id / "test_ranks.npz") as ranks:
+    with np.load(runs / "m3-b" / final.run_id / "test_ranks.npz") as ranks:
         assert sorted(ranks) == ["test", "test_inputs_shuffled"]
         assert len(ranks["test"]) == len(ranks["test_inputs_shuffled"]) == out["test"]["users"]
         for part in ("test", "test_inputs_shuffled"):
             recomputed = metrics_from_ranks(ranks[part])
             assert all(recomputed[k] == pytest.approx(out[part][k]) for k in recomputed)
-    assert not (runs / "b" / anchor.run_id / "test_ranks.npz").exists()  # final runs only
+    assert not (runs / "m3-b" / anchor.run_id / "test_ranks.npz").exists()  # final runs only
     exported = runs.parent / "out"
     assert export(runs, exported) == []
-    assert sorted(p.name for p in exported.iterdir()) == ["b.csv", "overview.csv"]
-    assert not any("rank" in column for column in _read_csv(exported / "b.csv")[0])
+    assert sorted(p.name for p in exported.iterdir()) == ["m3-b.csv", "overview.csv"]
+    assert not any("rank" in column for column in _read_csv(exported / "m3-b.csv")[0])
 
 
 def test_a_read_whose_ranks_cannot_be_written_is_an_incomplete_read(workspace, monkeypatch):
@@ -297,7 +297,7 @@ def test_a_read_whose_ranks_cannot_be_written_is_an_incomplete_read(workspace, m
     with pytest.raises(OSError, match="no space"):
         run_mod.test_run(cfg, runs, data, CPU, **QUIET)
     monkeypatch.undo()
-    run_dir = runs / "b" / cfg.run_id
+    run_dir = runs / "m3-b" / cfg.run_id
     assert not (run_dir / "test.json").exists() and not (run_dir / "test_ranks.npz").exists()
     assert test_access.count_reads(run_dir / "test_access.jsonl") == {
         "final": 1, "anchor": 0, "completed": 0,
@@ -317,7 +317,7 @@ def test_the_read_record_is_on_disk_before_any_data_are_returned(tmp_path, monke
             assert synced, "data returned before the record was synced"
             return "data"
 
-    log = tmp_path / "b" / "r" / "test_access.jsonl"
+    log = tmp_path / "m3-b" / "r" / "test_access.jsonl"
     data = test_access.read_test(
         Handle(), phase="final", log_path=log, run_id="r", git_commit="c", checkpoint_hash="h",
         earlier_anchor_reads=0,
@@ -332,7 +332,7 @@ def test_export_reports_test_scores_without_a_record_of_their_read(workspace):
     run_mod.execute(cfg, runs, data, CPU, **QUIET)
     run_mod.test_run(cfg, runs, data, CPU, **QUIET)
     assert export(runs, runs.parent / "out") == []
-    (runs / "b" / cfg.run_id / "test_access.jsonl").unlink()
+    (runs / "m3-b" / cfg.run_id / "test_access.jsonl").unlink()
     assert export(runs, runs.parent / "out2") == [
         f"{cfg.run_id}: test scores without a record of the read"
     ]
@@ -345,7 +345,7 @@ def test_export_reports_a_final_run_that_read_test_data_twice(workspace):
     cfg = _cfg()
     run_mod.execute(cfg, runs, data, CPU, **QUIET)
     run_mod.test_run(cfg, runs, data, CPU, **QUIET)
-    log = runs / "b" / cfg.run_id / "test_access.jsonl"
+    log = runs / "m3-b" / cfg.run_id / "test_access.jsonl"
     log.write_text(log.read_text(encoding="utf-8") * 2, encoding="utf-8")
     assert export(runs, runs.parent / "out") == [
         f"{cfg.run_id}: final run read test data more than once"
@@ -359,7 +359,7 @@ def test_export_reports_an_anchor_run_that_used_a_final_read(workspace):
     cfg = _cfg("anchor", tag="a")
     run_mod.execute(cfg, runs, data, CPU, **QUIET)
     run_mod.test_run(cfg, runs, data, CPU, **QUIET)
-    log = runs / "b" / cfg.run_id / "test_access.jsonl"
+    log = runs / "m3-b" / cfg.run_id / "test_access.jsonl"
     records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     final = [r | {"phase": "final"} if r.get("phase") == "anchor" else r for r in records]
     log.write_text("".join(json.dumps(r) + "\n" for r in records + final), encoding="utf-8")
@@ -379,7 +379,7 @@ def test_batches_through_cli(workspace):
     runs, data = workspace
     plan = runs.parent / "plan.toml"
     plan.write_text(
-        '﻿batch = "b"\norder = "shuffled"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\n'
+        '﻿batch = "m3-b"\norder = "shuffled"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\n'
         'phase = "final"\nmax_epochs = 10\npatience = 2\n'
         '[[runs]]\narm = "pop"\nseeds = [1, 2]\n'
         '[[runs]]\narm = "pop"\nsplit = "gts"\nseeds = [1]\n'
@@ -394,10 +394,10 @@ def test_batches_through_cli(workspace):
     assert cli_main(["test", *args]) == 0
     out = runs.parent / "results"
     assert cli_main(["export", "--runs-dir", str(runs), "--out-dir", str(out)]) == 0
-    assert len((out / "b.csv").read_text().splitlines()) == 1 + 5
+    assert len((out / "m3-b.csv").read_text().splitlines()) == 1 + 5
     assert (out / "overview.csv").exists()
 
-    tune_dir = next((runs / "b").glob("*s3*"))
+    tune_dir = next((runs / "m3-b").glob("*s3*"))
     (tune_dir / "test_access.jsonl").write_text(json.dumps({"phase": "final"}) + "\n")
     assert any("tuning run read test data" in p for p in export(runs, out))
 
@@ -418,9 +418,9 @@ def test_crash_after_a_checkpoint_keeps_every_epoch_logged(workspace, monkeypatc
     with pytest.raises(RuntimeError):
         run_mod.execute(_cfg(), runs, data, CPU, **QUIET)
     summary = run_mod.execute(_cfg(), runs, data, CPU, **QUIET)
-    lines = (runs / "b" / _cfg().run_id / "metrics.jsonl").read_text().splitlines()
+    lines = (runs / "m3-b" / _cfg().run_id / "metrics.jsonl").read_text().splitlines()
     assert [json.loads(x)["epoch"] for x in lines] == list(range(summary["epochs"]))
-    assert not (runs / "b" / _cfg().run_id / "last.pt").exists()
+    assert not (runs / "m3-b" / _cfg().run_id / "last.pt").exists()
 
 
 def _trial_row(tag, ndcg, stop="patience", status="trained", truncated=False):
@@ -488,7 +488,7 @@ def test_the_overview_keeps_a_shuffled_control_apart_from_its_arm(tmp_path):
 def _plan(root, seeds=(1,), phase="tune"):
     plan = root / "plan.toml"
     plan.write_text(
-        f'batch = "b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "{phase}"\n'
+        f'batch = "m3-b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "{phase}"\n'
         f'max_epochs = 6\npatience = 2\n[[runs]]\narm = "pop"\nseeds = {list(seeds)}\n',
         encoding="utf-8",
     )
@@ -499,7 +499,7 @@ def _exported(runs, root):
     import csv
 
     export(runs, root / "results")
-    with (root / "results" / "b.csv").open(encoding="utf-8") as f:
+    with (root / "results" / "m3-b.csv").open(encoding="utf-8") as f:
         return {r["run_id"]: r for r in csv.DictReader(f)}
 
 
@@ -515,7 +515,7 @@ def test_a_failed_run_is_retried_once_and_exported_as_trained(workspace):
     runs, data = workspace
     PopularityModel.crash = "train@1"
     assert run_batch(_plan(runs.parent), runs, data, CPU, **QUIET) == []
-    run_dir = runs / "b" / _cfg("tune").run_id
+    run_dir = runs / "m3-b" / _cfg("tune").run_id
     assert [f["step"] for f in _failures(run_dir)] == ["train"]
     assert "simulated crash" in _failures(run_dir)[0]["error"]
     row = _exported(runs, runs.parent)[_cfg("tune").run_id]
@@ -535,7 +535,7 @@ def test_a_run_that_fails_twice_is_not_retried_again(workspace, monkeypatch):
     plan = _plan(runs.parent)
     assert run_batch(plan, runs, data, CPU, **QUIET) == [run_id]
     assert run_batch(plan, runs, data, CPU, **QUIET) == [run_id]  # rerun: skipped
-    assert len(_failures(runs / "b" / run_id)) == 2
+    assert len(_failures(runs / "m3-b" / run_id)) == 2
     row = _exported(runs, runs.parent)[run_id]
     assert row["status"] == "failed" and row["failures"] == "2"
 
@@ -550,8 +550,8 @@ def test_a_lost_device_stops_the_batch_and_the_rerun_retries(workspace, monkeypa
     plan = _plan(runs.parent, seeds=(1, 2))
     first, second = (_cfg("tune", seed=s).run_id for s in (1, 2))
     assert run_batch(plan, runs, data, CPU, **QUIET) == [first]
-    assert not (runs / "b" / first / "summary.json").exists()
-    assert not (runs / "b" / second).exists()  # the batch stopped
+    assert not (runs / "m3-b" / first / "summary.json").exists()
+    assert not (runs / "m3-b" / second).exists()  # the batch stopped
     monkeypatch.setattr(attempts, "device_usable", lambda device: True)
     assert run_batch(plan, runs, data, CPU, **QUIET) == []
     rows = _exported(runs, runs.parent)
@@ -576,7 +576,7 @@ def test_a_final_run_whose_test_read_failed_is_not_read_again(workspace, monkeyp
         monkeypatch.setattr(run_mod, "evaluate", original)
     with pytest.raises(PermissionError, match="did not complete"):
         run_mod.test_run(final, runs, data, CPU, **QUIET)
-    log = runs / "b" / final.run_id / "test_access.jsonl"
+    log = runs / "m3-b" / final.run_id / "test_access.jsonl"
     assert test_access.count_reads(log) == {"final": 1, "anchor": 0, "completed": 0}
     run_mod.test_run(anchor, runs, data, CPU, **QUIET)  # anchor: counted, allowed
     problems = export(runs, runs.parent / "results")
@@ -640,12 +640,12 @@ def test_a_config_conflict_is_not_a_failed_attempt(workspace):
     from seqrec.runner.batch import run_batch
 
     runs, data = workspace
-    run_mod._claim(_cfg("tune"), runs / "b" / _cfg("tune").run_id)
+    run_mod._claim(_cfg("tune"), runs / "m3-b" / _cfg("tune").run_id)
     plan = _plan(runs.parent)
     plan.write_text(plan.read_text().replace('arm = "pop"', 'arm = "pop"\npatience = 3'))
     with pytest.raises(run_mod.RunConflict, match="differs from 1 existing run"):
         run_batch(plan, runs, data, CPU, **QUIET)
-    assert _failures(runs / "b" / _cfg("tune").run_id) == []
+    assert _failures(runs / "m3-b" / _cfg("tune").run_id) == []
 
 
 def test_an_edited_plan_is_refused_before_any_test_read(workspace):
@@ -709,7 +709,7 @@ def test_a_file_error_after_the_test_read_started_is_recorded(workspace, monkeyp
 
     monkeypatch.setattr(run_mod, "mark_completed", locked)
     assert test_batch(plan, runs, data, CPU, **QUIET) == [_cfg().run_id]
-    assert [f["step"] for f in _failures(runs / "b" / _cfg().run_id)] == ["test"]
+    assert [f["step"] for f in _failures(runs / "m3-b" / _cfg().run_id)] == ["test"]
 
 
 def test_a_new_failure_after_a_torn_record_is_kept(tmp_path):
@@ -771,7 +771,7 @@ def test_without_a_git_commit_no_run_starts_and_no_test_data_are_read(workspace,
     runs, data = workspace
     trained, fresh = _cfg(), _cfg(seed=2)
     run_mod.execute(trained, runs, data, CPU, **QUIET)
-    trained_dir = runs / "b" / trained.run_id
+    trained_dir = runs / "m3-b" / trained.run_id
     before = sorted(p.name for p in trained_dir.iterdir())
     built, prepared = [], []
     prepare = run_mod._prepare_splits
@@ -792,7 +792,7 @@ def test_without_a_git_commit_no_run_starts_and_no_test_data_are_read(workspace,
     monkeypatch.setitem(run_mod.ARMS, "pop", watch_build)
     with pytest.raises(RuntimeError, match="cannot read the git commit"):
         run_mod.execute(fresh, runs, data, CPU, **QUIET)
-    assert not (runs / "b" / fresh.run_id).exists()  # no claim, so no metrics or checkpoint
+    assert not (runs / "m3-b" / fresh.run_id).exists()  # no claim, so no metrics or checkpoint
     with pytest.raises(RuntimeError, match="cannot read the git commit"):
         run_mod.test_run(trained, runs, data, CPU, **QUIET)
     after = sorted(p.name for p in trained_dir.iterdir())
@@ -931,8 +931,8 @@ def test_a_lost_device_after_the_final_failure_still_stops_the_batch(workspace, 
     monkeypatch.setattr(attempts, "device_usable", lambda device: next(checks))
     first, second = (_cfg("tune", seed=s).run_id for s in (1, 2))
     assert run_batch(_plan(runs.parent, seeds=(1, 2)), runs, data, CPU, **QUIET) == [first]
-    assert len(_failures(runs / "b" / first)) == 2
-    assert not (runs / "b" / second).exists()
+    assert len(_failures(runs / "m3-b" / first)) == 2
+    assert not (runs / "m3-b" / second).exists()
 
 
 def test_testing_skips_runs_that_failed_twice_or_diverged(workspace, monkeypatch):
@@ -940,7 +940,7 @@ def test_testing_skips_runs_that_failed_twice_or_diverged(workspace, monkeypatch
 
     runs, data = workspace
     plan = _plan(runs.parent, seeds=(1, 2, 3), phase="final")
-    failed, diverged = (runs / "b" / _cfg(seed=s).run_id for s in (1, 3))
+    failed, diverged = (runs / "m3-b" / _cfg(seed=s).run_id for s in (1, 3))
     run_mod._claim(_cfg(seed=1, max_epochs=6, patience=2), failed)  # as in the plan
     (failed / "failures.jsonl").write_text('{"step": "train"}\n{"step": "train"}\n')
     original = PopularityModel.score
@@ -977,13 +977,13 @@ def test_a_refused_test_read_is_not_recorded_as_a_failure(workspace):
         run_mod.test_run(cfg, runs, data, CPU, **QUIET)
     plan = runs.parent / "anchor.toml"
     plan.write_text(
-        'batch = "b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "anchor"\n'
+        'batch = "m3-b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "anchor"\n'
         'max_epochs = 50\npatience = 3\n[[runs]]\narm = "pop"\nseeds = [1]\ntag = "d"\n',
         encoding="utf-8",
     )
     run_mod.execute(_cfg("anchor", tag="d"), runs, data, CPU, **QUIET)
     assert test_batch(plan, runs, data, CPU, **QUIET) == [_cfg("anchor", tag="d").run_id]
-    assert _failures(runs / "b" / _cfg("anchor", tag="d").run_id) == []
+    assert _failures(runs / "m3-b" / _cfg("anchor", tag="d").run_id) == []
     assert _exported(runs, runs.parent)[_cfg("anchor", tag="d").run_id]["status"] == "trained"
 
 
@@ -1041,7 +1041,7 @@ def test_the_guard_counts_training_and_validation_time_only(workspace, monkeypat
 def _timed_row(seed, train_s, tag="sigma", params="{}", eval_s=0.1, pod="a"):
     return {
         "host": "one signature", "pod": pod,
-        "batch": "b", "dataset": "ml-1m", "split": "loo", "shuffle": "none", "arm": "sasrec-ce",
+        "batch": "m3-b", "dataset": "ml-1m", "split": "loo", "shuffle": "none", "arm": "sasrec-ce",
         "tag": tag, "params": params, "seed": seed, "run_id": f"r{seed}-{tag}-{params}",
         "epoch_train_s_median": train_s, "epoch_eval_s_median": eval_s,
     }  # fmt: skip
@@ -1100,9 +1100,9 @@ def test_one_hardware_event_flags_a_run(workspace, samples, flagged):
     runs, data = workspace
     run_mod.execute(_cfg(), runs, data, CPU, **QUIET)
     if samples is not None:
-        _with_samples(runs / "b" / _cfg().run_id, samples)
+        _with_samples(runs / "m3-b" / _cfg().run_id, samples)
     assert export(runs, runs.parent / "out") == []
-    [row] = _read_csv(runs.parent / "out" / "b.csv")
+    [row] = _read_csv(runs.parent / "out" / "m3-b.csv")
     assert row["hardware_slowdown"] == str(flagged)
 
 
@@ -1112,7 +1112,7 @@ def test_a_run_whose_samples_cannot_be_read_is_reported(workspace, damage):
     nvml.jsonl is gone or damaged: the export lists it as a problem and leaves the flag empty."""
     runs, data = workspace
     run_mod.execute(_cfg(), runs, data, CPU, **QUIET)
-    run_dir = runs / "b" / _cfg().run_id
+    run_dir = runs / "m3-b" / _cfg().run_id
     _with_samples(run_dir, 10 * [0])
     if damage == "missing":
         (run_dir / "nvml.jsonl").unlink()
@@ -1121,7 +1121,7 @@ def test_a_run_whose_samples_cannot_be_read_is_reported(workspace, damage):
             f.write('{"t_s": 10.0, "reasons"')
     problems = export(runs, runs.parent / "out")
     assert problems == [f"{_cfg().run_id}: NVML samples missing or unreadable"]
-    [row] = _read_csv(runs.parent / "out" / "b.csv")
+    [row] = _read_csv(runs.parent / "out" / "m3-b.csv")
     assert row["hardware_slowdown"] == ""
 
 
@@ -1136,7 +1136,7 @@ def test_patience_waits_until_a_run_beats_popularity(workspace):
     assert summary["start_epoch"] == 6 and summary["best_epoch"] == 6
     floor = run_mod.execute(_cfg(arm="mostpop", tag="floor"), runs, data, CPU, **QUIET)
     assert summary["start_reference"] == pytest.approx(floor["validation"]["ndcg@10"])
-    manifest = json.loads((runs / "b" / _cfg().run_id / "manifest.json").read_text())
+    manifest = json.loads((runs / "m3-b" / _cfg().run_id / "manifest.json").read_text())
     assert manifest["start_reference"] == summary["start_reference"]
     assert floor["start_reference"] is None and floor["stop_reason"] == "converged"
 
@@ -1358,7 +1358,7 @@ def test_a_checkpoint_without_its_start_record_is_refused(workspace):
 def test_export_lists_peak_device_memory(workspace):
     runs, data = workspace
     run_mod.execute(_cfg("tune"), runs, data, CPU, **QUIET)
-    path = runs / "b" / _cfg("tune").run_id / "summary.json"
+    path = runs / "m3-b" / _cfg("tune").run_id / "summary.json"
     summary = json.loads(path.read_text())
     path.write_text(json.dumps(summary | {"nvml": {"mem_used_mib": {"max": 15500}}}))
     assert _exported(runs, runs.parent)[_cfg().run_id]["nvml_mem_used_mib_max"] == "15500"
@@ -1369,7 +1369,7 @@ def test_a_run_is_not_tested_on_data_other_than_it_trained_on(workspace, field):
     """METHODS 11.6: the test read uses the data recorded in the manifest, or none."""
     runs, data = workspace
     run_mod.execute(_cfg(), runs, data, CPU, **QUIET)
-    path = runs / "b" / _cfg().run_id / "manifest.json"
+    path = runs / "m3-b" / _cfg().run_id / "manifest.json"
     manifest = json.loads(path.read_text())
     path.write_text(json.dumps(manifest | {field: "0" * 16}))
     with pytest.raises(run_mod.TestRefused, match="data differ"):
@@ -1467,7 +1467,7 @@ def test_a_resumed_run_refuses_changed_evaluation_data(workspace):
     runs, data = workspace
 
     def other_full_data():
-        path = runs / "b" / _cfg().run_id / "manifest.json"
+        path = runs / "m3-b" / _cfg().run_id / "manifest.json"
         manifest = json.loads(path.read_text())
         path.write_text(json.dumps(manifest | {"full_fingerprint": "0" * 16}))
 
@@ -1561,10 +1561,10 @@ def test_summaries_cover_batch_files_exported_from_another_volume(workspace):
     run_mod.execute(_cfg("tune", tag="sigma"), runs, data, CPU, **QUIET)
     assert export(runs, out) == []
     other = runs.parent / "other-volume"
-    run_mod.execute(_cfg("tune", batch="c", tag="sigma"), other, data, CPU, **QUIET)
+    run_mod.execute(_cfg("tune", batch="m3-c", tag="sigma"), other, data, CPU, **QUIET)
     assert export(other, out) == []
-    assert [r["batch"] for r in _read_csv(out / "overview.csv")] == ["b", "c"]
-    assert len(_read_csv(out / "b.csv")) == 1  # left as the first export wrote it
+    assert [r["batch"] for r in _read_csv(out / "overview.csv")] == ["m3-b", "m3-c"]
+    assert len(_read_csv(out / "m3-b.csv")) == 1  # left as the first export wrote it
 
 
 def test_summaries_from_files_equal_summaries_from_the_rows_written(tmp_path):
@@ -1623,7 +1623,7 @@ def test_anchor_reads_exported_from_another_machine_count_toward_the_limit(works
     earlier = _anchor_export(runs.parent / "laptop", 1)
     plan = runs.parent / "anchor.toml"
     plan.write_text(
-        'batch = "b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "anchor"\n'
+        'batch = "m3-b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "anchor"\n'
         "max_epochs = 50\npatience = 3\n"
         '[[runs]]\narm = "pop"\nseeds = [1]\ntag = "a"\n'
         '[[runs]]\narm = "pop"\nseeds = [1]\ntag = "b"\n'
@@ -1634,7 +1634,7 @@ def test_anchor_reads_exported_from_another_machine_count_toward_the_limit(works
         run_mod.execute(_cfg("anchor", tag=tag), runs, data, CPU, **QUIET)
     refused = test_batch(plan, runs, data, CPU, earlier=[earlier], **QUIET)
     assert refused == [_cfg("anchor", tag="c").run_id]  # the laptop's read and two here
-    assert not (runs / "b" / _cfg("anchor", tag="c").run_id / "test_access.jsonl").exists()
+    assert not (runs / "m3-b" / _cfg("anchor", tag="c").run_id / "test_access.jsonl").exists()
     assert export(runs, runs.parent / "results", earlier=[earlier]) == []
     other_arm = _anchor_export(runs.parent / "other", 3, arm="sasrec-ce")
     assert test_batch(plan, runs, data, CPU, earlier=[other_arm], **QUIET) == []
@@ -1660,14 +1660,14 @@ def test_a_missing_directory_of_earlier_exports_stops_before_any_read(workspace)
     run_mod.execute(_cfg("anchor", tag="a"), runs, data, CPU, **QUIET)
     plan = runs.parent / "anchor.toml"
     plan.write_text(
-        'batch = "b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "anchor"\n'
+        'batch = "m3-b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "anchor"\n'
         'max_epochs = 50\npatience = 3\n[[runs]]\narm = "pop"\nseeds = [1]\ntag = "a"\n',
         encoding="utf-8",
     )
     missing = runs.parent / "nowhere"
     with pytest.raises(FileNotFoundError, match="nowhere"):
         test_batch(plan, runs, data, CPU, earlier=[missing], **QUIET)
-    assert not (runs / "b" / _cfg("anchor", tag="a").run_id / "test_access.jsonl").exists()
+    assert not (runs / "m3-b" / _cfg("anchor", tag="a").run_id / "test_access.jsonl").exists()
     with pytest.raises(FileNotFoundError, match="nowhere"):
         export(runs, runs.parent / "results", earlier=[missing])
     args = ["--runs-dir", str(runs), "--data-dir", str(data), "--device", "cpu"]
@@ -1797,7 +1797,7 @@ def test_a_plan_without_a_run_is_refused_not_finished(tmp_path, runs):
     from seqrec.runner.config import load_plan
 
     plan = tmp_path / "plan.toml"
-    plan.write_text(f'batch = "b"\n{runs}', encoding="utf-8")
+    plan.write_text(f'batch = "m3-b"\n{runs}', encoding="utf-8")
     with pytest.raises(ValueError, match="no run and no study"):
         load_plan(plan)
     export_plan = ["export", "--runs-dir", str(tmp_path / "runs"), "--plan", str(plan)]
@@ -1820,7 +1820,7 @@ def test_an_earlier_export_without_runs_is_an_error_not_zero_reads(workspace, tm
     with pytest.raises(FileNotFoundError, match="no exported run"):
         cli_main(["test", *args, "--earlier-exports", str(empty)])
     for truncated in ("", "\n", "run_id,batch\n"):  # a file cut short, down to its header
-        (empty / "b.csv").write_text(truncated, encoding="utf-8")
+        (empty / "m3-b.csv").write_text(truncated, encoding="utf-8")
         with pytest.raises(ValueError, match="no run"):
             read_batch_files(empty)
 
@@ -1845,7 +1845,7 @@ def test_export_reads_the_earlier_exports_it_is_given_and_the_laptop_by_default(
 def _read_plan(root, tags="a", phase="anchor"):
     plan = root / "b.toml"
     plan.write_text(
-        f'batch = "b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "{phase}"\n'
+        f'batch = "m3-b"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "{phase}"\n'
         "max_epochs = 50\npatience = 3\n"
         + "".join(f'[[runs]]\narm = "pop"\nseeds = [1]\ntag = "{t}"\n' for t in tags),
         encoding="utf-8",
@@ -1871,9 +1871,9 @@ def test_a_read_main_records_and_this_volume_lacks_stops_the_test_task(workspace
     committed = _read_on_another_volume(runs.parent, data, cfg)
     plan = _read_plan(runs.parent, phase=phase)
     run_mod.execute(cfg, runs, data, CPU, **QUIET)  # trained again on a new volume
-    with pytest.raises(run_mod.TestRefused, match=r"b/.*results/<name>/"):
+    with pytest.raises(run_mod.TestRefused, match=r"m3-b/.*results/<name>/"):
         test_batch(plan, runs, data, CPU, committed=committed, **QUIET)
-    assert not (runs / "b" / cfg.run_id / "test_access.jsonl").exists()
+    assert not (runs / "m3-b" / cfg.run_id / "test_access.jsonl").exists()
     same_volume = runs.parent / "old-volume"
     assert test_batch(plan, same_volume, data, CPU, committed=committed, **QUIET) == []
     nothing_committed = runs.parent / "absent"
@@ -1885,13 +1885,13 @@ def test_a_read_recorded_for_another_batch_is_missed_just_the_same(workspace):
     from seqrec.runner.batch import test_batch
 
     runs, data = workspace
-    other_batch = _cfg("anchor", batch="earlier", tag="a")
+    other_batch = _cfg("anchor", batch="m2-earlier", tag="a")
     committed = _read_on_another_volume(runs.parent, data, other_batch)
     cfg = _cfg("anchor", tag="a")
     run_mod.execute(cfg, runs, data, CPU, **QUIET)
     with pytest.raises(run_mod.TestRefused, match=f"earlier/{other_batch.run_id}"):
         test_batch(_read_plan(runs.parent), runs, data, CPU, committed=committed, **QUIET)
-    assert not (runs / "b" / cfg.run_id / "test_access.jsonl").exists()
+    assert not (runs / "m3-b" / cfg.run_id / "test_access.jsonl").exists()
 
 
 def test_export_keeps_a_batch_file_whose_reads_this_volume_lacks(workspace, capsys):
@@ -1933,7 +1933,7 @@ def test_the_test_task_checks_results_runs_unless_told_otherwise(workspace, monk
     assert cli_main(["run", *args]) == 0
     with pytest.raises(run_mod.TestRefused):
         cli_main(["test", *args])
-    assert not (runs / "b" / cfg.run_id / "test_access.jsonl").exists()
+    assert not (runs / "m3-b" / cfg.run_id / "test_access.jsonl").exists()
     assert cli_main(["test", *args, "--committed", str(root / "absent")]) == 0
 
 
@@ -1950,7 +1950,7 @@ def test_exports_set_aside_under_results_count_without_being_named(workspace, mo
     args += ["--device", "cpu"]
     assert cli_main(["run", *args]) == 0
     assert cli_main(["test", *args]) == 1  # the laptop's read, the old pod's and one here
-    first, second = (runs / "b" / _cfg("anchor", tag=t).run_id for t in "ab")
+    first, second = (runs / "m3-b" / _cfg("anchor", tag=t).run_id for t in "ab")
     assert (first / "test_access.jsonl").exists()
     assert not (second / "test_access.jsonl").exists()
     assert cli_main(["export", "--runs-dir", str(runs)]) == 0
@@ -1973,7 +1973,7 @@ def test_export_lists_the_batch_files_it_wrote(workspace):
     assert written.read_text(encoding="utf-8") == ""
     run_mod.execute(_cfg("tune"), runs, data, CPU, **QUIET)
     assert cli_main([*export_here, "--runs-dir", str(runs)]) == 0
-    assert written.read_text(encoding="utf-8") == "b.csv\n"
+    assert written.read_text(encoding="utf-8") == "m3-b.csv\n"
 
 
 def test_a_final_read_set_aside_with_an_earlier_export_is_not_made_again(workspace):
@@ -1986,7 +1986,7 @@ def test_a_final_read_set_aside_with_an_earlier_export_is_not_made_again(workspa
     plan = _read_plan(runs.parent, phase="final")
     run_mod.execute(cfg, runs, data, CPU, **QUIET)
     assert test_batch(plan, runs, data, CPU, earlier=[earlier], **QUIET) == [cfg.run_id]
-    assert not (runs / "b" / cfg.run_id / "test_access.jsonl").exists()
+    assert not (runs / "m3-b" / cfg.run_id / "test_access.jsonl").exists()
     run_mod.test_run(cfg, runs, data, CPU, **QUIET)  # made all the same: the export says so
     problems = export(runs, runs.parent / "results", earlier=[earlier])
     assert problems == [f"{cfg.run_id}: final run read test data on another machine too"]
@@ -2001,7 +2001,132 @@ def test_reads_are_unbacked_when_the_volume_has_fewer_not_only_none(workspace):
     run_mod.test_run(cfg, runs, data, CPU, **QUIET)
     row = _trial_row("a", 0.2) | {"run_id": cfg.run_id, "arm": "pop", "phase": "anchor"}
     committed = runs.parent / "committed"
-    _batch_file(committed, "b", [row | {"reads_anchor": 2, "reads_completed": 2}])
+    _batch_file(committed, "m3-b", [row | {"reads_anchor": 2, "reads_completed": 2}])
     assert len(unbacked_reads(committed, runs)) == 1
-    _batch_file(committed, "b", [row | {"reads_anchor": 1, "reads_completed": 1}])
+    _batch_file(committed, "m3-b", [row | {"reads_anchor": 1, "reads_completed": 1}])
     assert unbacked_reads(committed, runs) == []
+
+
+# --- a plan of one's own (D125) -----------------------------------------------------------
+
+
+def _own_plan(root, batch, phase="final"):
+    """Two arms with three seeds each."""
+    plan = root / f"{batch}.toml"
+    plan.write_text(
+        f'batch = "{batch}"\n[defaults]\ndataset = "ml-1m"\nsplit = "loo"\nphase = "{phase}"\n'
+        "seeds = [1, 2, 3]\nmax_epochs = 6\npatience = 2\n"
+        '[[runs]]\narm = "pop"\n[[runs]]\narm = "mostpop"\n',
+        encoding="utf-8",
+    )
+    return plan
+
+
+def _clone_with_the_studys_reads(root, phase):
+    """results/ as a clone has it: the study read the same runs and used up an anchor limit."""
+    read = {"arm": "pop", "phase": phase, "status": "tested", "reads_completed": 3}
+    row = _trial_row("r1", 0.2) | read | {f"reads_{phase}": 3, "run_id": "pop-ml-1m-loo-s1"}
+    _batch_file(root / "results" / "volume", "m3-final", [row])
+
+
+@pytest.mark.parametrize("phase", ["final", "anchor"])
+def test_a_free_plan_goes_from_the_command_line_to_its_table(workspace, capsys, phase):
+    runs, data = workspace
+    root = runs.parent
+    _clone_with_the_studys_reads(root, phase)
+    plan = str(_own_plan(root, "mine", phase))
+    where = ["--runs-dir", str(runs), "--data-dir", str(data), "--device", "cpu"]
+    assert cli_main(["run", plan, *where]) == 0
+    assert "mine, a free plan: 6 of 6 runs pending" in capsys.readouterr().out
+    assert cli_main(["test", plan, *where]) == 0
+    said = [x for x in capsys.readouterr().out.splitlines() if x.startswith("[test]")]
+    assert len(said) == 6 and all(x.endswith("(free plan)") for x in said)
+    assert cli_main(["bootstrap", str(runs / "mine"), "--out", str(root / "table.csv")]) == 0
+    shown = capsys.readouterr().out
+    assert "A free plan" in shown and "none of this is a result of the study" in shown
+    (row,) = _read_csv(root / "table.csv")
+    score = {
+        arm: np.mean([_test_ndcg(runs / "mine" / f"{arm}-ml-1m-loo-s{s}") for s in (1, 2, 3)])
+        for arm in ("pop", "mostpop")
+    }
+    high, low = sorted(score, key=score.get, reverse=True)
+    assert [row[k] for k in ("plan", "a", "b", "seeds_a", "seeds_b")] == [
+        "free", high, low, "3", "3"
+    ]  # fmt: skip
+    assert float(row["test_ndcg@10_a"]) == pytest.approx(score[high])
+    assert float(row["test_ndcg@10_b"]) == pytest.approx(score[low])
+    assert float(row["low"]) <= float(row["estimate"]) <= float(row["high"])
+    assert cli_main(["export", "--runs-dir", str(runs)]) == 0
+    out = root / "results" / "runs"
+    for name in ("mine.csv", "overview.csv"):
+        assert {r["plan"] for r in _read_csv(out / name)} == {"free"}
+    capsys.readouterr()
+    assert cli_main(["anchors", str(out / "mine.csv"), "--plan", plan]) == 0
+    assert capsys.readouterr().out.endswith("mine: a free plan, none of the study's (D125)\n")
+
+
+def _test_ndcg(run_dir):
+    return json.loads((run_dir / "test.json").read_text())["test"]["ndcg@10"]
+
+
+def test_a_free_plan_reads_again_after_a_read_that_was_cut(workspace):
+    runs, data = workspace
+    cfg = _cfg(batch="mine")
+    run_mod.execute(cfg, runs, data, CPU, **QUIET)
+    log = runs / "mine" / cfg.run_id / "test_access.jsonl"
+    log.write_text('{"phase": "final"}\n')
+    assert run_mod.test_run(cfg, runs, data, CPU, **QUIET)["plan"] == "free"
+    assert test_access.count_reads(log)["final"] == 2
+
+
+def test_the_same_plan_under_a_name_of_the_study_keeps_the_studys_checks(workspace):
+    from seqrec.runner.batch import SeedCountRefused, require_seed_record
+    from seqrec.runner.config import Plan
+
+    runs, data = workspace
+    for batch in ("m3-final-ml-1m", "M3-mine", "rq4-x"):
+        cfg = _cfg(batch=batch, arm="sasrec-ce")
+        with pytest.raises(SeedCountRefused, match="A plan of your own takes a batch name"):
+            require_seed_record(Plan(batch, 0, [cfg]), runs, None)
+    require_seed_record(Plan("mine", 0, [replace(cfg, batch="mine")]), runs, None)
+
+
+def test_free_reads_count_toward_the_studys_anchor_limit(workspace):
+    """Whoever looks at an arm's test scores in a free plan has used up the study's reads."""
+    runs, data = workspace
+    for tag in "abc":
+        cfg = _cfg("anchor", batch="mine", tag=tag)
+        run_mod.execute(cfg, runs, data, CPU, **QUIET)
+        run_mod.test_run(cfg, runs, data, CPU, **QUIET)
+    run_mod.execute(_cfg("anchor"), runs, data, CPU, **QUIET)
+    with pytest.raises(run_mod.TestRefused, match="used its 3 anchor reads"):
+        run_mod.test_run(_cfg("anchor"), runs, data, CPU, **QUIET)
+
+
+def test_a_free_run_moved_under_a_name_of_the_study_still_says_that_it_is_free(workspace):
+    from seqrec.analysis.confirm import report
+
+    runs, data = workspace
+    cfg = _cfg(batch="mine")
+    run_mod.execute(cfg, runs, data, CPU, **QUIET)
+    run_mod.test_run(cfg, runs, data, CPU, **QUIET)
+    (runs / "mine").rename(runs / "m3-final-ml-1m")
+    path = runs / "m3-final-ml-1m" / cfg.run_id / "config.json"
+    path.write_text(path.read_text().replace('"mine"', '"m3-final-ml-1m"'))
+    out = runs.parent / "out"
+    assert export(runs, out) == []
+    (row,) = _read_csv(out / "m3-final-ml-1m.csv")
+    assert (row["batch"], row["plan"]) == ("m3-final-ml-1m", "free")
+    with pytest.raises(ValueError, match="m3-final-ml-1m: a free plan"):
+        report([out / "m3-final-ml-1m.csv"], runs.parent / "analysis")
+
+
+def test_every_batch_of_the_study_has_a_name_of_the_study():
+    """A batch that is not recognised would lose its limits without a word."""
+    from seqrec.data.registry import is_free
+
+    plans = [x for x in (run_mod.REPO_ROOT / "configs" / "plans").glob("*.toml")]
+    exported = [x for x in (run_mod.REPO_ROOT / "results").glob("*/*.csv")
+                if _read_csv(x) and {"batch", "reads_final"} <= _read_csv(x)[0].keys()]  # fmt: skip
+    assert len(plans) > 10 and len(exported) > 10
+    assert [x.stem for x in plans + exported if is_free(x.stem)] == []
