@@ -65,8 +65,7 @@ TRIED = {
     "bm25": [dict(k1=100, b=0.25, neighbours=math.inf), dict(k1=1.2, b=0, neighbours=math.inf)],
     "als": [dict(factors=256, regularization=200, alpha=100, rounds=15),
             dict(factors=256, regularization=50, alpha=10, rounds=5)],
-    # Stand-ins until the grid of D126 is counted on all four files.
-    "ease": [dict(regularization=100), dict(regularization=500)],
+    "ease": [dict(regularization=200), dict(regularization=50)],
 }  # fmt: skip
 BATCH = "compare"
 KIND = {core: kind for kind, core in OWN_SPLITS.items()}

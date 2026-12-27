@@ -34,3 +34,21 @@ als: the grid's best on validation, its score there and on test data, today's tw
      cosmetics: als-256-200-100-15, validation 1.000 of the grid's best, test 1.000; against today's on test data +121.9% (+71.9% to +191.8%)
      video-games: als-256-200-100-15, validation 0.997 of the grid's best, test 1.002; against today's on test data +127.0% (+119.2% to +135.1%)
      within 1% on test data at every shop: yes
+
+ease: the grid's best on validation, its score there and on test data, today's two scores, and the highest test score in the grid
+  uci: ease-200 0.0474 0.0444; today 0.0458 0.0421; ease-200 0.0444
+  electronics: ease-100 0.0315 0.0270; today 0.0310 0.0268; ease-20 0.0282
+  cosmetics: ease-10000 0.0291 0.0268; today 0.0275 0.0275; ease-200 0.0281
+  video-games: ease-50 0.0548 0.0476; today 0.0523 0.0446; ease-50 0.0476
+  1: ease-200
+     uci: ease-200, validation 1.000 of the grid's best, test 1.000; against today's on test data +5.4% (+0.1% to +11.1%)
+     electronics: ease-200, validation 0.990 of the grid's best, test 0.980; against today's on test data -1.3% (-3.8% to +1.1%)
+     cosmetics: ease-200, validation 0.988 of the grid's best, test 1.048; against today's on test data +1.9% (-3.7% to +7.9%)
+     video-games: ease-200, validation 0.984 of the grid's best, test 0.971; against today's on test data +3.6% (+2.9% to +4.3%)
+     within 1% on test data at every shop: no
+  2: ease-50, ease-200
+     uci: ease-200, validation 1.000 of the grid's best, test 1.000; against today's on test data +5.4% (+0.1% to +11.1%)
+     electronics: ease-50, validation 0.998 of the grid's best, test 1.018; against today's on test data +2.5% (-2.4% to +7.7%)
+     cosmetics: ease-200, validation 0.988 of the grid's best, test 1.048; against today's on test data +1.9% (-3.7% to +7.9%)
+     video-games: ease-50, validation 1.000 of the grid's best, test 1.000; against today's on test data +6.7% (+5.5% to +8.0%)
+     within 1% on test data at every shop: yes
