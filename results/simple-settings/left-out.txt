@@ -6,7 +6,11 @@ als without uci: als-256-200-100-15; there als-256-200-100-15, validation 0.0404
 als without electronics: als-256-50-10-5, als-256-200-100-15; there als-256-200-100-15, validation 0.0312, test 0.0264, 0.994 of the grid's best, +38.9% against today's
 als without cosmetics: als-256-50-10-5, als-256-200-100-30; there als-256-50-10-5, validation 0.0264, test 0.0217, 0.881 of the grid's best, +95.4% against today's
 als without video-games: als-256-50-10-5, als-256-200-100-15; there als-256-200-100-15, validation 0.0532, test 0.0446, 1.002 of the grid's best, +127.0% against today's
-uci: ahead on validation als-256-200-100-15, test 0.0387
-electronics: ahead on validation bm25-1.2-0-1e+09, test 0.0262
+ease without uci: ease-50, ease-10000; there ease-50, validation 0.0461, test 0.0412, 0.928 of the grid's best, -2.2% against today's
+ease without electronics: ease-50, ease-200; there ease-50, validation 0.0314, test 0.0275, 1.018 of the grid's best, +2.5% against today's
+ease without cosmetics: ease-50, ease-200; there ease-200, validation 0.0287, test 0.0281, 1.048 of the grid's best, +1.9% against today's
+ease without video-games: ease-100, ease-200, ease-10000; there ease-100, validation 0.0547, test 0.0472, 0.991 of the grid's best, +5.8% against today's
+uci: ahead on validation ease-50, test 0.0412
+electronics: ahead on validation ease-50, test 0.0275
 cosmetics: ahead on validation bm25-1.2-0-1e+09, test 0.0262
-video-games: ahead on validation als-256-200-100-15, test 0.0446
+video-games: ahead on validation ease-100, test 0.0472

@@ -1798,6 +1798,15 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Measure and limits: as in D120. EASE has no random start.
 - Amendment 2026-12-27, pushed before any of the settings it adds was scored: lambda 20,000, 50,000 and 100,000 join the grid, so it has 16 values. Seen until then were the scores of `uci`, `electronics` and `cosmetics`. At the last the best on validation has lambda 10,000, the highest value of the grid, so a higher one may be better still. The rule stays as it is.
 
+## D127 EASE gets two settings in `seqrec compare`
+
+- Date: 2026-12-27. Status: answers D126 by its rule, without a change to it. No registered rule, test, family, threshold or committed result of the study changes, and the study has no EASE.
+- The list, which validation alone chose: lambda 200 and lambda 50. The first stands first because its worst shop on validation is better, 98.4% of the grid's best against 94.8%.
+- Length: one setting is too few. Lambda 200 alone keeps 97.1% of the grid's best test score at `video-games` and 98.0% at `electronics`. With both the lowest share is 100%.
+- `uci` and `cosmetics` take lambda 200, `electronics` and `video-games` lambda 50.
+- The three values of the amendment in D126 changed nothing. At `cosmetics` lambda 10,000 stays the best on validation.
+- At a shop that the list was not made from (`left-out.txt`) it keeps 92.8% of the grid's best test score at `uci` and 99.1% or more at the others.
+
 ## D128 Whether the first choice of `seqrec compare` holds without other customers' later orders
 
 - Date: 2026-12-27. Status: registered before any score with this cut was made. The answer is D129. No registered rule, test, family, threshold or committed result of the study changes.
