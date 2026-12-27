@@ -369,7 +369,9 @@ def question(splits: SplitSet) -> str:
         f"The question is what a user's next order holds. {n:,} of {users:,} users have the three "
         "orders it takes: the last is the test, the one before it validation, and the history is "
         "all rows from before the order. Rows of one user and time are one order. The item asked "
-        "for is one of the order that the user had not bought before, the first by event id." + also
+        "for is one of the order that the user had not bought before, the first by event id. The "
+        "models have also learned from what other customers bought after that order, which nobody "
+        "has yet on the day the lists are written." + also
     )
 
 
