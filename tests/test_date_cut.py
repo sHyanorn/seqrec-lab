@@ -63,4 +63,5 @@ def test_another_choice_counts_as_changed_only_where_the_later_test_items_separa
     ranks = {"als": low, "ease": high, "bm25": mixed}
     assert date_cut.answer("als", "als", ranks) == "the same"
     assert date_cut.answer("als", "ease", ranks).startswith("changed, ease against als on 400")
+    assert date_cut.answer("ease", "als", ranks).startswith("changed, als against ease on 400")
     assert date_cut.answer("als", "bm25", ranks).startswith("cannot tell, bm25 against als on 400")
