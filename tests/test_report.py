@@ -440,7 +440,7 @@ def typed_errors(root: Path) -> list[str]:
         )
 
     compared = {x: (REPO / "results" / "simple-settings" / f"compare-{x}.md").read_text()
-                for x in ("uci-ease", "electronics-all", "cosmetics-after")}  # fmt: skip
+                for x in ("uci-ease", "electronics-ease", "cosmetics-after")}  # fmt: skip
     begins = ("This file does not separate EASE from BM25", "The comparison speaks of")
     printed = " ".join(re.search(f"{x}.*", compared["uci-ease"])[0] for x in begins)
 
@@ -636,7 +636,7 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "by 26.5% to 39.7%", "by 26.5% to 37.9%"),
         ("README.md", "2.9% to 22.8% above", "2.9% to 28.2% above"),
         ("README.md", "ends 1.8% to 4.8% below", "ends 1.8% to 4.1% below"),
-        ("README.md", "| BM25 0.0262 | 0.0259 |", "| BM25 0.0262 | 0.0295 |"),
+        ("README.md", "| EASE 0.0275 | 0.0257 |", "| EASE 0.0275 | 0.0275 |"),
         ("README.md", "| -27.5% (-40.6% to", "| -25.7% (-40.6% to"),
         ("README.md", "scores 9.8% higher in NDCG@10", "scores 8.9% higher in NDCG@10"),
         ("README.md", "with 3,416 to 25,612 items", "with 3,416 to 52,612 items"),
