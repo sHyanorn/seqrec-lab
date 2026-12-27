@@ -9,6 +9,8 @@ The answers are D120 to D124 and D127 of [DECISIONS](../../docs/DECISIONS.md). `
 - `memory.csv`: `memory`.
 - `times.csv`: `time`, at the commit in its first column.
 
+`scripts/date_cut.py` writes `date-cut.csv` (D128): the models of `compare` by each customer's last order and by a date. `estimate`, `low` and `high` are the difference in log NDCG@10 from the simple model ahead on validation in the same cut.
+
 `compare-<shop>-before.md`, `-after.md`, `-all.md` and `-ease.md` are the `result.md` of `seqrec compare`, with the path of the shop's file cut to its name:
 
 - `-before`: the code of 7d4c0d3, which has the settings of main at 9c3752c.
