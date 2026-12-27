@@ -47,7 +47,7 @@ uv run seqrec test own/ce-bce.toml
 uv run seqrec bootstrap runs/ce-bce --out own/ce-bce.csv
 ```
 
-If `data prepare` stops on the certificate of files.grouplens.org, get the same file elsewhere and run that line again. It compares the file with the study's SHA-256:
+On an updated Ubuntu `data prepare` stops at the certificate of files.grouplens.org. Since 30 November 2026 Ubuntu does not trust the root that it ends in. Leave the check of certificates on, and get the file another way: with a browser, or as the copy below. Put it at this path and run the `data prepare` line again, which compares it with the study's SHA-256:
 
 ```
 curl -L --fail -o data/raw/ml-1m/ml-1m.zip "https://huggingface.co/datasets/Recommenders/MovieLens/resolve/main/ml-1m.zip"
