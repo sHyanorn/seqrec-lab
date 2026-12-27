@@ -9,10 +9,11 @@ The answers are D120 to D124 and D127 of [DECISIONS](../../docs/DECISIONS.md). `
 - `memory.csv`: `memory`.
 - `times.csv`: `time`, at the commit in its first column.
 
-`compare-<shop>-before.md`, `-after.md` and `-all.md` are the `result.md` of `seqrec compare`, with the path of the shop's file cut to its name:
+`compare-<shop>-before.md`, `-after.md`, `-all.md` and `-ease.md` are the `result.md` of `seqrec compare`, with the path of the shop's file cut to its name:
 
 - `-before`: the code of 7d4c0d3, which has the settings of main at 9c3752c.
 - `-after`: the code of c2153f9, which `src/` keeps until 913315e.
 - `-all`: the same code with `--settings all`.
+- `-ease`: the code of 391e3e3, with EASE. At `video-games` it compares the simple models alone.
 
-In all of them the column Minutes leaves out the fits of the simple models, which take up to minutes (`fit_s` in `grid.csv`). Later commits count them and word the advice for a server in another way.
+In the first three the column Minutes leaves out the fits of the simple models, which take up to minutes (`fit_s` in `grid.csv`). Later commits count them and word the advice for a server in another way.

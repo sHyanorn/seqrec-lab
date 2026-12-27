@@ -1811,6 +1811,12 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Memory (`memory.csv`, four made-up shops): EASE took 0.59 GiB with 10,000 items, where `compare` names 0.87, and 6.7 with 40,000, where it names 7.06. The number of customers changed nothing. The matrix grows with the square of the items: 100,000 of them need 37 GiB, and 300,000 need 335.
 - The reader's figures of D126 come out almost the same with lambda 100 and the last 50 items of a history (`reader.txt`): +5.9% (+4.1% to +7.6%) over ALS at `video-games` and +0.9% (-9.4% to +12.4%) at `uci`. That the reader ran it so is a guess. `compare` gives EASE the whole history, as it gives BM25.
 - At a shop that the list was not made from (`left-out.txt`) it keeps 92.8% of the grid's best test score at `uci` and 99.1% or more at the others.
+- What it changes in the answer of `compare FILE` (`compare-<shop>-ease.md`): NDCG@10 on the test items, and the 95% interval of the difference from the simple model named now. The networks have Video_Games' settings and seed 1, as in D124:
+
+  | Shop, users asked | Named before | Named now | The one before against it | Best network against it |
+  |---|---|---|---|---|
+  | `uci`, 1,623 | ALS 0.0402 | EASE 0.0444 | -9.4% (-19.7% to +2.2%) | SASRec-CE 0.0282, -36.5% (-49.4% to -21.1%) |
+  | `video-games`, 94,253 | ALS 0.0446 | EASE 0.0476 | -6.3% (-7.9% to -4.7%) | none trained |
 
 ## D128 Whether the first choice of `seqrec compare` holds without other customers' later orders
 
