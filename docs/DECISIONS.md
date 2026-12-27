@@ -1817,8 +1817,11 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
   |---|---|---|---|---|
   | `uci`, 1,623 | ALS 0.0402 | EASE 0.0444 | -9.4% (-19.7% to +2.2%) | SASRec-CE 0.0282, -36.5% (-49.4% to -21.1%) |
   | `electronics`, 6,216 | BM25 0.0262 | EASE 0.0275 | -4.7% (-10.1% to +0.9%) | SASRec-SS 0.0257, -6.4% (-17.0% to +5.3%) |
+  | `cosmetics`, 3,091 | BM25 0.0262 | BM25 0.0262 | the same | SASRec-CE 0.0158, -39.6% (-51.7% to -25.9%) |
   | `video-games`, 94,253 | ALS 0.0446 | EASE 0.0476 | -6.3% (-7.9% to -4.7%) | none trained |
 
+- So the model to use is another one at three of the four files, and only at `video-games` do the test items show that EASE is better than the one before. No answer about the networks changes. At `cosmetics` BM25 stays ahead on validation, 0.0291 to 0.0287, and EASE has 0.0281 on the test items, 7.1% above it (-5.7% to +22.1%).
+- The networks were trained anew for this, on another machine than for D124, with the same settings and seed. At `cosmetics` SASRec-CE came to 0.0158 in place of 0.0190, with its best epoch at 12 in place of 65. One seed gives no firmer figure than that. EASE changes nothing in this row, so the README keeps D124's figure, the better one for the network, and names the other under its limits.
 - At `electronics` the networks were not trained again with `--settings all`. D124 did that, and SASRec-SS with Video_Games' settings was the one ahead on validation, as it is here.
 
 ## D128 Whether the first choice of `seqrec compare` holds without other customers' later orders
