@@ -1806,6 +1806,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Length: one setting is too few. Lambda 200 alone keeps 97.1% of the grid's best test score at `video-games` and 98.0% at `electronics`. With both the lowest share is 100%.
 - `uci` and `cosmetics` take lambda 200, `electronics` and `video-games` lambda 50.
 - The three values of the amendment in D126 changed nothing. At `cosmetics` lambda 10,000 stays the best on validation.
+- The reader's figures of D126 come out almost the same with lambda 100 and the last 50 items of a history (`reader.txt`): +5.9% (+4.1% to +7.6%) over ALS at `video-games` and +0.9% (-9.4% to +12.4%) at `uci`. That the reader ran it so is a guess. `compare` gives EASE the whole history, as it gives BM25.
 - At a shop that the list was not made from (`left-out.txt`) it keeps 92.8% of the grid's best test score at `uci` and 99.1% or more at the others.
 
 ## D128 Whether the first choice of `seqrec compare` holds without other customers' later orders
