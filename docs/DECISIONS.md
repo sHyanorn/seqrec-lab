@@ -1795,3 +1795,19 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Model: `EASE` in `baselines.py`. A customer has an item or not, and the scores are the weights of the whole history added up, as for BM25. The inverse is worked out in fp32 and in place.
 - Rule: that of D120, word for word, with EASE as one more model. The two minutes of its point 3 are those of all five simple models. `choose` also sets the list against lambda 500, which `compare` never had. That figure has no say.
 - Measure and limits: as in D120. EASE has no random start.
+
+## D128 Whether the first choice of `seqrec compare` holds without other customers' later orders
+
+- Date: 2026-12-27. Status: registered before any score with this cut was made. The answer is D129. No registered rule, test, family, threshold or committed result of the study changes.
+- Problem: `compare` holds back each customer's last orders. The models learn from what other customers bought after them, which no shop can do on the day it writes its lists. Best sellers of the coming season are known to them, for one. The result says nothing about it.
+- Question: does the comparison name the same model to use when nothing from after a date is learned from?
+- Cut, `cut_by_date` in `scripts/date_cut.py`, with the shares of the study's temporal split (METHODS 3.2):
+  - The second date is the time by which nine tenths of a file's rows have come, and the first the time by which nine tenths of those have.
+  - Rows up to the first date are learned from. Their 5-core gives the customers and the items.
+  - Validation asks each of these customers with an order between the two dates for the first one, from all rows up to the first date. The test asks each with an order after the second date for the first one, from all rows up to the second date.
+  - The item asked for is, as in `compare`, the order's first by event id. It is one of the items learned from and new to the customer.
+- The study's own split `gts` is not used. It asks for a customer's last row, which in a shop is mostly another line of an order that the input already holds (D106).
+- Files: the four of D126. The models, their settings, the choice on validation and the rule for the model to use are those of `compare`, after D127. The five simple models at all four files. The three networks at `uci`, `electronics` and `cosmetics`, as in D124: Video_Games' settings, seed 1. None at `video-games`, for the time it takes on a CPU.
+- The choice turns at a file if the two results name different models to use. If it turns, the interval of the difference between the two models on the test items after the date is given beside it. It says whether that file separates them, and does not undo the turn.
+- What follows: if the choice stays at all four, the result gets a sentence on what the models have learned from, and nothing else changes. If it turns at one, no option is built, and the owner decides with the table.
+- Limits: one date for each file. Fewer customers are asked than by `compare`, and others, so a turn may also come from chance.
