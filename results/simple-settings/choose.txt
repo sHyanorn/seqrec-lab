@@ -37,7 +37,7 @@ als: the grid's best on validation, its score there and on test data, today's tw
 
 ease: the grid's best on validation, its score there and on test data, today's two scores, and the highest test score in the grid
   uci: ease-200 0.0474 0.0444; today 0.0458 0.0421; ease-200 0.0444
-  electronics: ease-100 0.0315 0.0270; today 0.0310 0.0268; ease-20 0.0282
+  electronics: ease-100 0.0315 0.0270; today 0.0309 0.0268; ease-20 0.0282
   cosmetics: ease-10000 0.0291 0.0268; today 0.0275 0.0275; ease-200 0.0281
   video-games: ease-50 0.0548 0.0476; today 0.0523 0.0446; ease-50 0.0476
   1: ease-200
