@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,7 @@ import pandas as pd
 from seqrec.data.own import BadFile, parse_time, read_files, read_for_sale
 from seqrec.data.preprocess import build_log
 from seqrec.data.registry import OWN, SPECS
-from seqrec.runner.config import RunConfig
+from seqrec.runner.config import WHOLE, RunConfig
 
 HISTORY = 500  # the most events of a customer that recserve reads for a request
 TOP = 10
@@ -95,34 +96,43 @@ class Fitted:
         import torch
 
         from seqrec import models  # noqa: F401  registers the arms
-        from seqrec.runner.compare import BATCH, KIND, Stop, kept_setting
+        from seqrec.runner import compare
         from seqrec.runner.export_model import all_rows, sequences
         from seqrec.runner.run import ARMS
 
         events = build_log(df)
         try:
             full, self.ids = sequences(events, core)
-        except Stop as err:
+        except compare.Stop as err:
             raise BadFile(str(err)) from err
-        params, said = kept_setting(model, events, KIND[core])
+        train, host = all_rows(full), torch.device("cpu")
+        kind = compare.KIND[core]
+        tried = [RunConfig(compare.BATCH, OWN, kind, model, 1, "final", params=p)
+                 for p in compare.TRIED.get(model, [{}])]  # fmt: skip
+        need = max(compare.needed_bytes(c, train)[0] for c in tried)
+        free = compare.free_bytes(host)
+        if free is not None and need > free:  # as `compare` checks (D127)
+            raise BadFile(f"{model} may take {compare._gib(need)} for {train.n_items:,} items, "
+                          f"with {compare._gib(free)} free: take another --model, or fit it to "
+                          "fewer rows with --since")  # fmt: skip
+        params, said = compare.kept_setting(model, events, kind)
         if said:
             log(said)
         self.place = {raw: i for i, raw in enumerate(self.ids) if i}
         self.name, self.tensor = model, torch.tensor
-        self.last = 0 if model == "bm25" else SPECS[OWN].max_len  # 0: the whole history
-        cfg = RunConfig(BATCH, OWN, KIND[core], model, 1, "final", params=params)
-        self.model = ARMS[model](cfg, all_rows(full), torch.device("cpu"))
+        self.last = 0 if model in WHOLE else SPECS[OWN].max_len  # 0: the whole history
+        self.model = ARMS[model](replace(tried[0], params=params), train, host)
 
     def score(self, events: Sequence[str]) -> np.ndarray | None:
         """The score of each item for a customer of these events, None where the model knows none
         of them. Best sellers need no event. An item without a similarity to any of the events
-        has no place in a list of BM25: it scores as item 0 does, which nobody bought."""
+        has no place in a list of BM25 or EASE: it scores as item 0 does, which nobody bought."""
         history = [*dict.fromkeys(self.place[r] for r in events if r in self.place)]
         if not history and self.name != "mostpop":
             return None
         inputs = self.tensor([history[-self.last :] or [0]])
         score = self.model.score(inputs)[0].numpy().astype(np.float64)
-        return np.where(score > score[0], score, -np.inf) if self.name == "bm25" else score
+        return np.where(score != score[0], score, -np.inf) if self.name in WHOLE else score
 
 
 def histories(

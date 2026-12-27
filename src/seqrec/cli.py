@@ -36,8 +36,8 @@ def main(argv=None) -> int:
         comp.add_argument(f"--{role}", metavar="COLUMN", help=f"the column of the {role}")
     comp.add_argument(
         "--arms", nargs="+", choices=[A2, A3, A1, A4, A5, *SIMPLE], default=[A2, A3, A1, *SIMPLE],
-        help="default: full cross-entropy, sampled softmax, BCE with one negative, and four simple "
-        "models: popularity, what followed the last item, BM25 between items, and ALS",
+        help="default: full cross-entropy, sampled softmax, BCE with one negative, and five simple "
+        "models: popularity, what followed the last item, BM25 between items, ALS, and EASE",
     )  # fmt: skip
     comp.add_argument("--seeds", nargs="+", type=_positive, default=[1], help="default: 1")
     comp.add_argument(

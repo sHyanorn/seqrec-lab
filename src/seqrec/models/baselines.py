@@ -271,11 +271,11 @@ class EASE(_Baseline):
 
     def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
         super().__init__(cfg, train, device)
-        self.weights = item_weights(train, **self.hparams)
+        self.near = item_weights(train, **self.hparams)
 
     def score(self, inputs: torch.Tensor) -> torch.Tensor:
-        history = baskets(inputs, len(self.weights)).astype(np.float32)
-        return torch.from_numpy(history @ self.weights).to(inputs.device)
+        history = baskets(inputs, len(self.near)).astype(np.float32)
+        return torch.from_numpy(history @ self.near).to(inputs.device)
 
 
 register_arm("als")(ALS)

@@ -141,8 +141,8 @@ def test_ease_regresses_each_item_on_the_others(monkeypatch, rows_at_a_time):
         others = np.arange(42) != j
         x = np.vstack([bought[:, others], math.sqrt(3) * np.eye(41)])
         wanted[others, j] = np.linalg.lstsq(x, np.append(bought[:, j], np.zeros(41)), rcond=None)[0]
-    assert np.allclose(model.weights, wanted, atol=1e-5) and np.abs(wanted).max() > 0.1
-    assert model.weights.dtype == np.float32 and not model.weights[41].any()
+    assert np.allclose(model.near, wanted, atol=1e-5) and np.abs(wanted).max() > 0.1
+    assert model.near.dtype == np.float32 and not model.near[41].any()
     scores = model.score(torch.tensor([[0, 0, 5, 1, 9], [0, 0, 0, 0, 7]]))
     assert scores.dtype == torch.float32
     assert np.allclose(scores, [wanted[[5, 1, 9]].sum(0), wanted[7]], atol=1e-5)
