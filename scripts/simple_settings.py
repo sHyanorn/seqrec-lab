@@ -8,21 +8,21 @@ usage: python scripts/simple_settings.py count WORK SHOP FILE [MODEL ...] [--job
        python scripts/simple_settings.py memory WORK
        python scripts/simple_settings.py time WORK CHECKOUT FILE...
 
-FILE is a shop's orders as `seqrec compare` takes them. `count` splits them as that command does and
-scores every setting of the grid on validation and test data, or those of each MODEL named: bm25,
-als, ease. It keeps the ranks in WORK/SHOP, and the same command goes on after a stop. EASE holds a
-matrix of items by items for each job, so at a large shop give it `--jobs 1` and four threads with
-OPENBLAS_NUM_THREADS=4. `choose` reads the ranks of all shops, writes the scores of the models that
-were counted to results/simple-settings/grid.csv and prints the lists of D120: on validation the
-best one of each length, and then what the test data say of it. `left-out` reads grid.csv, makes
-the lists by the same rule from three shops and prints what they take at the fourth. `starts` fits
-ALS on FILE from nine random starts, the first of them that of `seqrec compare`, and writes the
-scores beside BM25's to results/simple-settings/starts.csv. `memory` makes up four shops and writes to memory.csv
-beside it what each simple model takes there, and what the check of `seqrec compare` names for it;
-it needs Linux and 8 GB. `time` runs the four simple models of the seqrec in CHECKOUT, a clone at
-some commit, on each FILE and on the 100,000 rows of its customers with the lowest CRC-32, and then
-writes the lists of BM25 and of ALS. It adds the seconds of each whole command to
-results/simple-settings/times.csv, and wants the machine for itself.
+FILE is a shop's orders as `seqrec compare` takes them. `count` splits them as that command does
+and scores every setting of the grid on validation and test data, or those of each MODEL named:
+bm25, als, ease. It keeps the ranks in WORK/SHOP, and the same command goes on after a stop. EASE
+holds a matrix of items by items for each job, so at a large shop give it `--jobs 1` and four
+threads with OPENBLAS_NUM_THREADS=4. `choose` reads the ranks of all shops, writes the scores of
+the models that were counted to results/simple-settings/grid.csv and prints the lists of D120: on
+validation the best one of each length, and then what the test data say of it. `left-out` reads
+grid.csv, makes the lists by the same rule from three shops and prints what they take at the
+fourth. `starts` fits ALS on FILE from nine random starts, the first of them that of `seqrec
+compare`, and writes the scores beside BM25's to results/simple-settings/starts.csv. `memory` makes
+up four shops and writes to memory.csv beside it what each simple model takes there, and what the
+check of `seqrec compare` names for it; it needs Linux and 8 GB. `time` runs the four simple models
+of the seqrec in CHECKOUT, a clone at some commit, on each FILE and on the 100,000 rows of its
+customers with the lowest CRC-32, and then writes the lists of BM25 and of ALS. It adds the seconds
+of each whole command to results/simple-settings/times.csv, and wants the machine for itself.
 """
 
 import argparse
