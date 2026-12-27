@@ -12,7 +12,6 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 from scipy import sparse
-from scipy.linalg import lapack
 
 from seqrec.data.invariants import item_popularity, require_from_train
 from seqrec.data.splits import TrainSplit
@@ -239,24 +238,21 @@ class ALS(_Baseline):
 def item_weights(train: TrainSplit, regularization: float) -> np.ndarray:
     """EASE (Steck, 2019): the weight of each item, a row, for each other one, a column, in the
     ridge regression of who bought the second on what else they bought. All of it comes from one
-    inverse of items by items, worked out in place in fp32, so there is one copy of it."""
+    inverse of items by items, worked out in place in fp32, so there is one copy of it. PyTorch
+    does it, since SciPy's LAPACK with several threads crashed from 37,000 items on (D127)."""
     seqs, n = train.seqs, train.n_items + 1
     one = np.ones(len(seqs.items), dtype=np.float32)
     bought = sparse.csr_matrix((one, seqs.items, seqs.indptr), shape=(len(seqs), n))
     buyers = bought.T.tocsr()
     square = np.empty((n, n), dtype=np.float32, order="F")
-    for a in range(0, n, ROWS):  # its lower half is read
+    for a in range(0, n, ROWS):
         square[:, a : a + ROWS] = (buyers[a : a + ROWS] @ bought).toarray().T
     square[np.diag_indices(n)] += regularization
-    square, failed = lapack.spotrf(square, lower=1, overwrite_a=1)
-    if not failed:
-        square, failed = lapack.spotri(square, lower=1, overwrite_c=1)
+    inverse, failed = torch.from_numpy(square), torch.empty(0, dtype=torch.int32)
+    torch.linalg.cholesky_ex(inverse, out=(inverse, failed))
     if failed:
         raise ValueError(f"EASE has no inverse in fp32 with regularization {regularization:g}")
-    for a in range(0, n, ROWS):  # LAPACK gives the lower half
-        b = a + ROWS
-        square[a:b, b:] = square[b:, a:b].T
-        square[a:b, a:b] = np.tril(square[a:b, a:b]) + np.tril(square[a:b, a:b], -1).T
+    torch.cholesky_inverse(inverse, out=inverse)
     weights = square.T  # symmetric, and its rows now lie together
     weights /= -weights.diagonal().copy()
     weights[np.diag_indices(n)] = 0

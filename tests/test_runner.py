@@ -2127,6 +2127,7 @@ def test_every_batch_of_the_study_has_a_name_of_the_study():
 
     plans = [x for x in (run_mod.REPO_ROOT / "configs" / "plans").glob("*.toml")]
     exported = [x for x in (run_mod.REPO_ROOT / "results").glob("*/*.csv")
-                if _read_csv(x) and {"batch", "reads_final"} <= _read_csv(x)[0].keys()]  # fmt: skip
+                if _read_csv(x) and {"batch", "reads_final"} <= _read_csv(x)[0].keys()
+                and x.parent.name != "rerun"]  # the example of RERUN is a free plan  # fmt: skip
     assert len(plans) > 10 and len(exported) > 10
     assert [x.stem for x in plans + exported if is_free(x.stem)] == []
