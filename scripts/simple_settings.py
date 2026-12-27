@@ -5,6 +5,7 @@ usage: python scripts/simple_settings.py count WORK SHOP FILE [MODEL ...] [--job
        python scripts/simple_settings.py choose WORK
        python scripts/simple_settings.py left-out
        python scripts/simple_settings.py starts WORK FILE
+       python scripts/simple_settings.py reader WORK FILE
        python scripts/simple_settings.py memory WORK
        python scripts/simple_settings.py time WORK CHECKOUT FILE...
 
@@ -17,13 +18,14 @@ the models that were counted to results/simple-settings/grid.csv and prints the 
 validation the best one of each length, and then what the test data say of it. `left-out` reads
 grid.csv, makes the lists by the same rule from three shops and prints what they take at the
 fourth. `starts` fits ALS on FILE from nine random starts, the first of them that of `seqrec
-compare`, and writes the scores beside BM25's to results/simple-settings/starts.csv. `memory` makes
-up four shops and writes to memory.csv beside it what each simple model takes there, and what the
-check of `seqrec compare` names for it; it needs Linux and 16 GB, and leaves EASE out where its
-matrix is larger than 8 GiB. `time` runs the five simple models of the seqrec in CHECKOUT, a clone
-at some commit, on each FILE and on the 100,000 rows of its customers with the lowest CRC-32, and
-then writes the lists of BM25, of ALS and of EASE. It adds the seconds of each whole command to
-results/simple-settings/times.csv, and wants the machine for itself.
+compare`, and writes the scores beside BM25's to results/simple-settings/starts.csv. `reader`
+prints EASE as a reader had run it before D126, beside ALS. `memory` makes up four shops and writes
+to memory.csv beside it what each simple model takes there, and what the check of `seqrec compare`
+names for it; it needs Linux and 16 GB, and leaves EASE out where its matrix is larger than 8 GiB.
+`time` runs the five simple models of the seqrec in CHECKOUT, a clone at some commit, on each FILE
+and on the 100,000 rows of its customers with the lowest CRC-32, and then writes the lists of BM25,
+of ALS and of EASE. It adds the seconds of each whole command to results/simple-settings/times.csv,
+and wants the machine for itself.
 """
 
 import argparse
@@ -238,6 +240,29 @@ def starts(work: Path, file: Path) -> None:
     write_csv(OUT.with_name("starts.csv"), rows)
 
 
+def reader(work: Path, file: Path) -> None:
+    """The run that D126 knew before: EASE with lambda 100 on the last 50 items of a history."""
+    (work / "reader").mkdir(parents=True, exist_ok=True)
+    splits, _, _ = prepare(file, {}, work / "reader", None, 5, print)
+    test = read_test(splits.test, phase="final", log_path=work / "reader" / "test_access.jsonl",
+                     run_id="reader", git_commit=git_commit(), checkpoint_hash="",
+                     earlier_anchor_reads=0)  # fmt: skip
+    longest, ranks = SPECS[OWN].max_len, {}
+
+    def score(arm: str, setting: dict) -> tuple[float, np.ndarray]:
+        cfg = RunConfig("reader", OWN, splits.kind, arm, 1, "final", params=setting)
+        model = ARMS[arm](cfg, splits.train, CPU)
+        seen = evaluate(model.score, splits.validation, longest, CPU).metrics["ndcg@10"]
+        return seen, ndcg(evaluate(model.score, test, longest, CPU).ranks)[None]
+
+    ranks["als"] = max((score("als", s) for s in TRIED["als"]), key=lambda x: x[0])[1]
+    ranks["ease"] = score("ease", {"regularization": 100})[1]
+    ((d, low, high),) = intervals(ranks, [("ease", "als")])
+    both = ", ".join(f"{arm} {x.mean():.4f}" for arm, x in ranks.items())
+    print(f"{file.name.split('.')[0]}: {both}, {np.expm1(d):+.1%} ({np.expm1(low):+.1%} to "
+          f"{np.expm1(high):+.1%})")  # fmt: skip
+
+
 def made_up(rows: int, items: int, users: int, file: Path) -> None:
     """Orders of customers with five rows or more, on items of falling popularity."""
     random = np.random.default_rng(0)
@@ -356,6 +381,9 @@ def main() -> None:
     sub = commands.add_parser("starts")
     sub.add_argument("work", type=Path)
     sub.add_argument("file", type=Path)
+    sub = commands.add_parser("reader")
+    sub.add_argument("work", type=Path)
+    sub.add_argument("file", type=Path)
     commands.add_parser("memory").add_argument("work", type=Path)
     sub = commands.add_parser("time")
     sub.add_argument("work", type=Path)
@@ -370,6 +398,8 @@ def main() -> None:
         left_out()
     elif args.command == "starts":
         starts(args.work, args.file)
+    elif args.command == "reader":
+        reader(args.work, args.file)
     elif args.command == "memory":
         memory(args.work)
     else:
