@@ -1783,6 +1783,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - The test reads of a free plan count toward the study's limit for an anchor, since whoever made them has seen the scores. The study's reads do not count for a free plan.
 - `seqrec bootstrap` gives a free plan its table: every pair of its arms on one dataset and split, the higher first, with both scores and the interval over users and seeds of METHODS 7.6. For the study it gives the families F1 and F2 as before.
 - `seqrec compare` writes free plans, so its exception for a reader's own file (D103) is now this rule.
+- Found on the way, 2026-12-27: `ca-certificates` 20261130ubuntu0.24.04.1 puts "emSign Root CA - G1" on Ubuntu's list of refused roots, and the chain of files.grouplens.org ends in it. A machine with that package cannot download MovieLens-1M, in Python or with curl. A GitHub runner with the package of August still could. RERUN says how to get the file otherwise, and the pinned SHA-256 checks it.
 - Limit: whoever changes the program or rewrites the records of a run can make them say anything. The rule covers the plan and the directory it was run in.
 
 ## D126 Which settings of EASE `seqrec compare` should try
