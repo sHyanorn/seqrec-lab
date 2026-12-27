@@ -402,3 +402,25 @@ Added with D121 to D123. Each fault was planted alone in a copy of the repositor
 | The minutes of a simple model without its fit, or a clock that starts after it | `tests/test_compare.py::test_the_minutes_of_a_simple_model_hold_its_fit` | a fit that sleeps, and times written by hand |
 | One customer whose item bears a choice out or speaks against it | `tests/test_compare.py::test_the_simple_model_to_use_is_the_one_ahead_on_validation` | ranks of one user |
 | A setting with a misspelt name that the model passes over | `tests/test_baselines.py::test_a_setting_that_a_model_does_not_know_is_refused` | a wrong name for each kind of model |
+
+Added with D125 to D128, in the same way.
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| No plan is free | `tests/test_runner.py::test_a_free_plan_goes_from_the_command_line_to_its_table` | a plan of one's own, from `run` to `bootstrap` |
+| A name of the study in capital letters taken for a free one | `tests/test_runner.py::test_the_same_plan_under_a_name_of_the_study_keeps_the_studys_checks` | the refusals under such a name |
+| A batch of the study that the list of names does not hold | `tests/test_runner.py::test_every_batch_of_the_study_has_a_name_of_the_study` | the committed plans and exports |
+| A free run that loses its label when it is moved under a name of the study | `tests/test_runner.py::test_a_free_run_moved_under_a_name_of_the_study_still_says_that_it_is_free` | the exported row |
+| `analyze` takes a free plan | the same | the refusal |
+| Test reads of a free plan not counted for the study's limit | `tests/test_runner.py::test_free_reads_count_toward_the_studys_anchor_limit` | the study's read after them |
+| The study's reads of a run of the same name stop a free plan | `tests/test_runner.py::test_a_free_plan_goes_from_the_command_line_to_its_table` | `results/` as a clone has it |
+| A test read that was cut stops a free plan for good | `tests/test_runner.py::test_a_free_plan_reads_again_after_a_read_that_was_cut` | the second read |
+| The pairs of a free plan with the lower arm first | `tests/test_runner.py::test_a_free_plan_goes_from_the_command_line_to_its_table` | the table |
+| Weights of EASE divided by the row's entry of the diagonal, or the inverse left out | `tests/test_baselines.py::test_ease_regresses_each_item_on_the_others` | one ridge regression for each item, in fp64 |
+| EASE reads a customer's last 50 items | `tests/test_compare.py::test_bm25_and_ease_read_a_whole_history_and_the_others_its_last_50` | histories of more than 50 items |
+| A second copy of the matrix, NumPy's or PyTorch's | `tests/test_compare.py::test_the_memory_named_for_a_simple_model_covers_its_fit` | the peak that tracemalloc sees, and the profiler of PyTorch |
+| Both settings of EASE held at once | `tests/test_compare.py::test_the_choice_of_a_setting_holds_one_matrix_of_ease_at_a_time` | the models still alive |
+| The matrix of EASE not counted, or EASE kept where it does not fit | `tests/test_compare.py::test_ease_is_left_out_at_300_000_items_and_the_others_go_on` | a catalogue of 300,000 items |
+| `lists` without the check of memory | `tests/test_lists.py::test_lists_of_ease_stop_at_300_000_items_with_the_reason` | the same |
+| Rows from after the date learned from | `tests/test_date_cut.py::test_nothing_from_after_the_date_is_learned_from` | a shop counted by hand |
+| Another choice called "changed" whatever the interval, or "cannot tell" where it is clearly the worse | `tests/test_date_cut.py::test_another_choice_counts_as_changed_only_where_the_later_test_items_separate_the_two` | ranks written by hand |
