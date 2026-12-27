@@ -6,7 +6,7 @@
 
 | Shop | Simple model | Trained network | Difference (95% interval) |
 |---|---|---|---|
-| Gifts, UCI Online Retail II | ALS 0.0402 | 0.0282 | -29.9% (-44.3% to -12.9%) |
+| Gifts, UCI Online Retail II | EASE 0.0444 | 0.0282 | -36.5% (-49.4% to -21.1%) |
 | Electronics | BM25 0.0262 | 0.0259 | -1.1% (-12.3% to +11.6%) |
 | Cosmetics | BM25 0.0262 | 0.0190 | -27.5% (-40.6% to -11.8%) |
 
@@ -22,7 +22,7 @@ uv run seqrec compare orders.csv --arms mostpop transition bm25 als ease    # si
 On the gift shop's orders from December 2009 to October 2010 it says:
 
 ```
-Use ALS: it was ahead on validation, the order before each customer's last. This file does not separate ALS from BM25 item-item: on the test items of 1,623 users ALS scores 0.5% lower in NDCG@10 (95% interval -12.6% to +13.7%). The comparison speaks of 1,623 of the 3,861 customers in the file.
+Use EASE: it was ahead on validation, the order before each customer's last. This file does not separate EASE from BM25 item-item: on the test items of 1,623 users EASE scores 9.8% higher in NDCG@10 (95% interval -1.7% to +23.7%). The comparison speaks of 1,623 of the 3,861 customers in the file.
 ...
 ```
 
@@ -128,7 +128,7 @@ The first rebuilds every test, and on Linux `git status` shows no change. The se
 
 ## Limits
 
-- The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. At the cosmetics shop they stopped at the limit of 80 epochs, so longer training may raise their scores. The settings of BM25 and ALS were found on these shops' validation data ([D121](docs/DECISIONS.md)).
+- The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. At the cosmetics shop they stopped at the limit of 80 epochs, so longer training may raise their scores. The settings of BM25, ALS and EASE were found on these shops' validation data ([D121 and D127](docs/DECISIONS.md)).
 - Three datasets with 3,416 to 25,612 items; MovieLens-20M was dropped for cost ([D070](docs/DECISIONS.md)), and its tests count as not rejected.
 - MovieLens-1M's directional and equivalence comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there.

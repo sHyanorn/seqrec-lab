@@ -440,9 +440,9 @@ def typed_errors(root: Path) -> list[str]:
         )
 
     compared = {x: (REPO / "results" / "simple-settings" / f"compare-{x}.md").read_text()
-                for x in ("uci-after", "electronics-all", "cosmetics-after")}  # fmt: skip
-    begins = ("This file does not separate ALS from BM25", "The comparison speaks of")
-    printed = " ".join(re.search(f"{x}.*", compared["uci-after"])[0] for x in begins)
+                for x in ("uci-ease", "electronics-all", "cosmetics-after")}  # fmt: skip
+    begins = ("This file does not separate EASE from BM25", "The comparison speaks of")
+    printed = " ".join(re.search(f"{x}.*", compared["uci-ease"])[0] for x in begins)
 
     def shop(text: str) -> str:  # the first simple model and the first network, by validation
         rows = [[c.strip() for c in x.split("|")[1:-1]] for x in text.splitlines() if "|" in x]
@@ -638,7 +638,7 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "ends 1.8% to 4.8% below", "ends 1.8% to 4.1% below"),
         ("README.md", "| BM25 0.0262 | 0.0259 |", "| BM25 0.0262 | 0.0295 |"),
         ("README.md", "| -27.5% (-40.6% to", "| -25.7% (-40.6% to"),
-        ("README.md", "scores 0.5% lower in NDCG@10", "scores 5.0% lower in NDCG@10"),
+        ("README.md", "scores 9.8% higher in NDCG@10", "scores 8.9% higher in NDCG@10"),
         ("README.md", "with 3,416 to 25,612 items", "with 3,416 to 52,612 items"),
         ("README.md", "gSASRec scores 1.5% above", "gSASRec scores 1.9% above"),
         ("docs/REPORT.md", "gSASRec is 1.3% to 8.0% below", "gSASRec is 1.3% to 8.1% below"),
