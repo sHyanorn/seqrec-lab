@@ -2086,7 +2086,7 @@ def test_the_same_plan_under_a_name_of_the_study_keeps_the_studys_checks(workspa
     runs, data = workspace
     for batch in ("m3-final-ml-1m", "M3-mine", "rq4-x"):
         cfg = _cfg(batch=batch, arm="sasrec-ce")
-        with pytest.raises(SeedCountRefused, match="A plan of your own takes a batch name"):
+        with pytest.raises(SeedCountRefused, match="A plan of your own is free of this"):
             require_seed_record(Plan(batch, 0, [cfg]), runs, None)
     require_seed_record(Plan("mine", 0, [replace(cfg, batch="mine")]), runs, None)
 
@@ -2099,7 +2099,7 @@ def test_free_reads_count_toward_the_studys_anchor_limit(workspace):
         run_mod.execute(cfg, runs, data, CPU, **QUIET)
         run_mod.test_run(cfg, runs, data, CPU, **QUIET)
     run_mod.execute(_cfg("anchor"), runs, data, CPU, **QUIET)
-    with pytest.raises(run_mod.TestRefused, match="used its 3 anchor reads"):
+    with pytest.raises(run_mod.TestRefused, match="used its 3 anchor reads. A plan of your own"):
         run_mod.test_run(_cfg("anchor"), runs, data, CPU, **QUIET)
 
 

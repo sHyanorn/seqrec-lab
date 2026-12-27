@@ -9,7 +9,7 @@ import json
 import os
 from pathlib import Path
 
-from seqrec.data.registry import is_free
+from seqrec.data.registry import OWN_NAME, is_free
 from seqrec.data.splits import EvalSplit, TestHandle
 
 PHASES = ("final", "anchor")
@@ -50,7 +50,9 @@ def read_test(
         dataset, arm = run["dataset"], run["arm"]
         used = anchor_reads(log_path.parents[2], dataset, arm) + earlier_anchor_reads
         if used >= MAX_ANCHOR_READS and not is_free(run["batch"]):
-            raise TestRefused(f"{arm} on {dataset} used its {MAX_ANCHOR_READS} anchor reads")
+            raise TestRefused(
+                f"{arm} on {dataset} used its {MAX_ANCHOR_READS} anchor reads. {OWN_NAME}"
+            )
     caller = inspect.stack()[1]
     record = {
         "time_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

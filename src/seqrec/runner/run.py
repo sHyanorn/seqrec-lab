@@ -39,7 +39,7 @@ import numpy as np
 import torch
 
 from seqrec.data.invariants import check_batch_positions, check_split
-from seqrec.data.registry import OWN, SPECS, is_free, label
+from seqrec.data.registry import OWN, OWN_NAME, SPECS, is_free, label
 from seqrec.data.splits import (
     EvalSplit,
     SealedOff,
@@ -648,12 +648,13 @@ def test_run(
         raise RuntimeError(f"{cfg.run_id} has no checkpoint ({summary['status']})")
     free = is_free(cfg.batch)
     if cfg.phase == "final" and earlier_final_reads and not free:
-        raise TestRefused(f"{cfg.run_id}: final run read test data on another machine")
+        raise TestRefused(f"{cfg.run_id}: final run read test data on another machine. {OWN_NAME}")
 
     access_log = run_dir / "test_access.jsonl"
     if cfg.phase == "final" and not free and count_reads(access_log)["final"]:
         raise TestRefused(
-            f"{cfg.run_id}: an earlier test read did not complete; final runs read test data once"
+            f"{cfg.run_id}: an earlier test read did not complete; final runs read test data "
+            f"once. {OWN_NAME}"
         )
 
     best_path = run_dir / "best.pt"

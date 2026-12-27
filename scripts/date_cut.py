@@ -9,7 +9,8 @@ same models, in WORK/SHOP as the command itself does it, and in WORK/SHOP-date w
 of `cut_by_date`. The same command goes on after a stop. `table` reads both for every SHOP in WORK
 and writes to results/simple-settings/date-cut.csv the scores of each model, its difference to the
 simple model ahead on validation, and which model the result names to use. It prints for each shop
-the two choices and, on the test items after the date, the interval of the difference between them.
+the choice of either way, among the simple models and among all, and says with the rule of D128
+whether it is the same, changed, or cannot be told.
 """
 
 from __future__ import annotations
@@ -101,8 +102,9 @@ def run(work: Path, shop: str, file: Path, arms: list[str]) -> None:
     one(work / f"{shop}-date")
 
 
-def read(at: Path) -> tuple[list[dict], dict[str, np.ndarray], str]:
-    """The rows of one comparison, each test user's NDCG@10 by model, and the model to use."""
+def read(at: Path) -> tuple[list[dict], dict[str, np.ndarray], dict[str, str]]:
+    """The rows of one comparison, each test user's NDCG@10 by model, and the model to use among
+    the simple ones and, with networks, among all."""
     cfgs, runs_dir = load_plan(at / "plan.toml").runs, at / "runs"
     summaries, tests, score, _ = compare.scores(cfgs, runs_dir, True)
     ranks = {}
@@ -112,9 +114,10 @@ def read(at: Path) -> tuple[list[dict], dict[str, np.ndarray], str]:
     simple, networks = ([a for a in score if (a in SIMPLE) == s] for s in (True, False))
     pairs = [(a, simple[0]) for a in score if a != simple[0]]
     against = dict(zip(pairs, intervals(ranks, pairs), strict=True))
-    use = simple[0]
-    if networks and against[networks[0], use][1] > 0:  # as `against_simple` says it (D111)
-        use = networks[0]
+    use = {"simple models": simple[0]}
+    if networks:  # as `against_simple` says it (D111)
+        wins = against[networks[0], simple[0]][1] > 0
+        use["all models"] = networks[0] if wins else simple[0]
     rows = []
     for cfg in sorted(cfgs, key=lambda c: -score[c.arm]):
         row = {
@@ -123,12 +126,23 @@ def read(at: Path) -> tuple[list[dict], dict[str, np.ndarray], str]:
             "test_users": ranks[cfg.arm].shape[1],
             "validation_ndcg@10": score[cfg.arm],
             "test_ndcg@10": tests[cfg.arm][0]["ndcg@10"], "test_hr@10": tests[cfg.arm][0]["hr@10"],
-            "to_use": cfg.arm == use,
+            "to_use": cfg.arm == list(use.values())[-1],
         }  # fmt: skip
         if cfg.arm != simple[0]:
             row |= dict(zip(("estimate", "low", "high"), against[cfg.arm, simple[0]], strict=True))
         rows.append(row)
     return rows, ranks, use
+
+
+def answer(a: str, b: str, ranks: dict[str, np.ndarray]) -> str:
+    """The rule of D128 for the choice `a` by the last order and `b` by the date, with each test
+    user's NDCG@10 after the date."""
+    if a == b:
+        return "the same"
+    (found,) = intervals(ranks, [(b, a)])
+    said = "cannot tell" if found[1] <= 0 <= found[2] else "changed"
+    between = interval(dict(zip(("estimate", "low", "high"), found, strict=True)))
+    return f"{said}, {b} against {a} on {ranks[a].shape[1]:,} later test items {between}"
 
 
 def table(work: Path) -> None:
@@ -138,12 +152,9 @@ def table(work: Path) -> None:
         later, ranks, then = read(work / f"{shop}-date")
         out += [{"shop": shop, "cut": cut} | r
                 for cut, part in (("last order", rows), ("date", later)) for r in part]  # fmt: skip
-        said = f"{shop}: {now} with the last order of each customer, {then} with the date"
-        if now != then:
-            (found,) = intervals(ranks, [(then, now)])
-            between = interval(dict(zip(("estimate", "low", "high"), found, strict=True)))
-            said += f"; {then} against {now} on {ranks[now].shape[1]:,} later test items {between}"
-        print(said)
+        for among, a in now.items():
+            b = then[among]
+            print(f"{shop}, {among}: {a} by the last order, {b} by the date: {answer(a, b, ranks)}")
     write_csv(OUT, out)
 
 

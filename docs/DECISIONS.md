@@ -1776,7 +1776,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Problem: a reader wrote a plan of two arms on MovieLens-1M and trained it, and `seqrec test` refused. A final run needs the study's committed record of seeds (D064), and an anchor run the study's three reads for each arm (METHODS 11.5), of which the committed exports hold two. In a clone a final run was refused also because the study had read test data for a run of the same name.
 - Decision: the name of the batch tells them apart. The names of the study's batches begin with `m2-`, `m3-`, `rq3-`, `rq4-` or `rq5-`, in small or capital letters, and `STUDY_BATCHES` in `registry.py` lists them. For these every check stays as it was. Under any other name a plan is free: its seeds and its test reads are its owner's choice.
 - What an edited file does:
-  - A plan of the study with other seeds and its old name is refused as before.
+  - A plan of the study with other seeds and its old name is refused as before. The refusal now adds that another name makes a free plan.
   - With another name it is free, and says so.
   - The label is written into `test.json` at the read. A run directory that is moved under a name of the study afterwards keeps it, in its batch file too.
 - Where it says so: the first line of `run`, each score that `test` prints, `test.json`, the column `plan` of the batch file, `overview.csv` and `tuning_best.csv`, the tables of `bootstrap` and of `rq4`, and a line under `seeds`, `anchors` and `budget`. `analyze` holds the registered tests and refuses a free plan. The study's files have no such column, so none of them changes.
@@ -1809,6 +1809,10 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
   - The item asked for is, as in `compare`, the order's first by event id. It is one of the items learned from and new to the customer.
 - The study's own split `gts` is not used. It asks for a customer's last row, which in a shop is mostly another line of an order that the input already holds (D106).
 - Files: the four of D126. The models, their settings, the choice on validation and the rule for the model to use are those of `compare`, after D127. The five simple models at all four files. The three networks at `uci`, `electronics` and `cosmetics`, as in D124: Video_Games' settings, seed 1. None at `video-games`, for the time it takes on a CPU.
-- The choice turns at a file if the two results name different models to use. If it turns, the interval of the difference between the two models on the test items after the date is given beside it. It says whether that file separates them, and does not undo the turn.
-- What follows: if the choice stays at all four, the result gets a sentence on what the models have learned from, and nothing else changes. If it turns at one, no option is built, and the owner decides with the table.
-- Limits: one date for each file. Fewer customers are asked than by `compare`, and others, so a turn may also come from chance.
+- The first choice is the model that `compare` names to use, chosen on the validation orders, which come before the second date. It is read twice at each file: among the five simple models alone, and at the three shops with the networks as well.
+- Three answers, amended 2026-12-27 before any score with this cut was made:
+  - The same: both cuts name one model.
+  - Cannot tell: they name two, and on the test items after the date the 95% interval of the difference between the two holds 0. That file does not separate them.
+  - Changed: they name two, and the interval does not hold 0.
+- What follows: if the choice stays at all four, the result gets a sentence on what the models have learned from, and nothing else changes. If it changes at one, no option is built, and the owner decides with the table. Where the answer is "cannot tell", the table is shown and named so.
+- Limits: one date for each file. Fewer customers are asked than by `compare`, and others, so a change may also come from chance.
