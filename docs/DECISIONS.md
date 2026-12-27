@@ -1816,7 +1816,10 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
   | Shop, users asked | Named before | Named now | The one before against it | Best network against it |
   |---|---|---|---|---|
   | `uci`, 1,623 | ALS 0.0402 | EASE 0.0444 | -9.4% (-19.7% to +2.2%) | SASRec-CE 0.0282, -36.5% (-49.4% to -21.1%) |
+  | `electronics`, 6,216 | BM25 0.0262 | EASE 0.0275 | -4.7% (-10.1% to +0.9%) | SASRec-SS 0.0257, -6.4% (-17.0% to +5.3%) |
   | `video-games`, 94,253 | ALS 0.0446 | EASE 0.0476 | -6.3% (-7.9% to -4.7%) | none trained |
+
+- At `electronics` the networks were not trained again with `--settings all`. D124 did that, and SASRec-SS with Video_Games' settings was the one ahead on validation, as it is here.
 
 ## D128 Whether the first choice of `seqrec compare` holds without other customers' later orders
 

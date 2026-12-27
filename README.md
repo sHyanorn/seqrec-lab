@@ -7,7 +7,7 @@
 | Shop | Simple model | Trained network | Difference (95% interval) |
 |---|---|---|---|
 | Gifts, UCI Online Retail II | EASE 0.0444 | 0.0282 | -36.5% (-49.4% to -21.1%) |
-| Electronics | BM25 0.0262 | 0.0259 | -1.1% (-12.3% to +11.6%) |
+| Electronics | EASE 0.0275 | 0.0257 | -6.4% (-17.0% to +5.3%) |
 | Cosmetics | BM25 0.0262 | 0.0190 | -27.5% (-40.6% to -11.8%) |
 
 Try it on your own file, CSV or Parquet, with a user, an item and a time in each row. You need [uv](https://docs.astral.sh/uv/):
