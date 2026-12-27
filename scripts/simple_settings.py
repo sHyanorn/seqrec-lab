@@ -19,10 +19,11 @@ grid.csv, makes the lists by the same rule from three shops and prints what they
 fourth. `starts` fits ALS on FILE from nine random starts, the first of them that of `seqrec
 compare`, and writes the scores beside BM25's to results/simple-settings/starts.csv. `memory` makes
 up four shops and writes to memory.csv beside it what each simple model takes there, and what the
-check of `seqrec compare` names for it; it needs Linux and 8 GB. `time` runs the four simple models
-of the seqrec in CHECKOUT, a clone at some commit, on each FILE and on the 100,000 rows of its
-customers with the lowest CRC-32, and then writes the lists of BM25 and of ALS. It adds the seconds
-of each whole command to results/simple-settings/times.csv, and wants the machine for itself.
+check of `seqrec compare` names for it; it needs Linux and 16 GB, and leaves EASE out where its
+matrix is larger than 8 GiB. `time` runs the five simple models of the seqrec in CHECKOUT, a clone
+at some commit, on each FILE and on the 100,000 rows of its customers with the lowest CRC-32, and
+then writes the lists of BM25, of ALS and of EASE. It adds the seconds of each whole command to
+results/simple-settings/times.csv, and wants the machine for itself.
 """
 
 import argparse
@@ -54,7 +55,7 @@ from seqrec.eval.ranking import evaluate
 from seqrec.eval.test_access import read_test
 from seqrec.models import baselines
 from seqrec.runner.compare import TRIED, needed_bytes, prepare
-from seqrec.runner.config import RunConfig
+from seqrec.runner.config import SIMPLE, WHOLE, RunConfig
 from seqrec.runner.run import ARMS, REPO_ROOT, git_commit
 
 CPU = torch.device("cpu")
@@ -74,7 +75,6 @@ GRID = {
         for r in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000)
     ],
 }
-WHOLE = ("bm25", "ease")  # which read a user's whole history
 TODAY = {arm: ARMS[arm].settings for arm in GRID}
 MOST = 6  # settings of a model in the list
 NEAR = 0.99  # of the score of the whole grid's best
@@ -267,7 +267,7 @@ def taken(job) -> tuple[float, ...]:
     asked, n = splits.validation, 4096
     asked = replace(asked, inputs=replace(asked.inputs, indptr=asked.inputs.indptr[: n + 1]),
                     targets=asked.targets[:n])  # fmt: skip
-    named, before, peaks = needed_bytes(cfg, splits)[0], resident("VmRSS"), []
+    named, before, peaks = needed_bytes(cfg, splits.train)[0], resident("VmRSS"), []
     model = None
     for step in ("fit", "score"):
         Path("/proc/self/clear_refs").write_text("5")  # the peak starts anew
@@ -287,7 +287,9 @@ def memory(work: Path) -> None:
         at.mkdir(parents=True, exist_ok=True)
         made_up(*shop, at / "orders.csv")
         prepare(at / "orders.csv", {}, at, None, 5, print)
-        for arm in ("mostpop", "transition", "bm25", "als"):
+        for arm in SIMPLE:
+            if arm == "ease" and 4 * shop[1] ** 2 > 2**33:
+                continue  # its matrix alone is larger than 8 GiB
             with get_context("spawn").Pool(1) as pool:
                 found = pool.apply(taken, ((at / "data", arm),))
             gib = {k: round(x / 2**30, 2) for k, x in
@@ -325,9 +327,9 @@ def time_all(work: Path, checkout: Path, files: list[Path]) -> None:
         for part in (sample(file, work / f"{name}-100000.csv"), file):
             shutil.rmtree(work / "timed", ignore_errors=True)
             simple = ["compare", part, "--dir", work / "timed", "--arms", "mostpop", "transition"]
-            for command in ([*simple, "bm25", "als"],
+            for command in ([*simple, *GRID],
                             *(["lists", part, "--model", m, "--out", work / "timed" / "lists.csv"]
-                              for m in ("bm25", "als"))):  # fmt: skip
+                              for m in GRID)):  # fmt: skip
                 start = time.perf_counter()
                 subprocess.run([sys.executable, "-m", "seqrec.cli", *command], check=True, cwd=work,
                                env=env | {"PYTHONPATH": str(checkout / "src")},

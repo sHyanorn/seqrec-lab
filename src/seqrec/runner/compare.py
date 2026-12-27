@@ -9,7 +9,7 @@ users and seeds of D056 for the intervals. Everything is written to one director
     data/processed/own/log.npz   the interactions, deduplicated and sorted
     bad-rows.csv                 every row that could not be used, with its line and the reason
     plan.toml, runs/compare/     the runs, as `seqrec run` keeps them
-    tuning.toml                  the runs that choose the settings of BM25 and ALS (D122) and,
+    tuning.toml                  the runs that choose the settings of BM25, ALS and EASE (D122) and,
                                  with --settings all, those of each loss
     result.md                    what the command prints at its end, and what it read
 """
@@ -45,7 +45,7 @@ from seqrec.models.baselines import ROWS, shared_pairs
 from seqrec.models.trainer import BATCH_SIZE
 from seqrec.runner import run
 from seqrec.runner.batch import run_batch, test_batch
-from seqrec.runner.config import SIMPLE, RunConfig, load_plan
+from seqrec.runner.config import SIMPLE, WHOLE, RunConfig, load_plan
 from seqrec.runner.final_plan import _value
 from seqrec.runner.run import REPO_ROOT, config_conflicts, duration, git_commit, run_dir_of
 
@@ -57,13 +57,16 @@ GOES_BY = {
     "transition": "what customers bought right after an item",
     "bm25": "which items the same customers bought",
     "als": "a vector for each item and each customer, fitted to who bought what",
+    "ease": "a weight for each pair of items, fitted to who bought what",
 }
-# The settings that these two are fitted with (D121). Validation keeps one of each, of equals the
-# first, and the first is taken where there is nothing to choose on (D123).
+# The settings that these three are fitted with (D121, D127). Validation keeps one of each, of
+# equals the first, and the first is taken where there is nothing to choose on (D123).
 TRIED = {
     "bm25": [dict(k1=100, b=0.25, neighbours=math.inf), dict(k1=1.2, b=0, neighbours=math.inf)],
     "als": [dict(factors=256, regularization=200, alpha=100, rounds=15),
             dict(factors=256, regularization=50, alpha=10, rounds=5)],
+    # Stand-ins until the grid of D126 is counted on all four files.
+    "ease": [dict(regularization=100), dict(regularization=500)],
 }  # fmt: skip
 BATCH = "compare"
 KIND = {core: kind for kind, core in OWN_SPLITS.items()}
@@ -148,17 +151,19 @@ def simple_bytes(cfg: RunConfig, train: TrainSplit) -> float:
     if cfg.arm == "als":  # the vectors of the customers and of the items, with copies
         one = 8 * cfg.params["factors"]
         return max(one * (3 * max(users, n) + min(users, n)), one * 2 * n + 21 * scores)
+    if cfg.arm == "ease":  # its matrix of items by items, which is inverted in place
+        return 4 * n**2 + 21 * scores
     return (52 if cfg.arm == "transition" else 17) * scores
 
 
-def needed_bytes(cfg: RunConfig, splits: SplitSet) -> tuple[float, float]:
+def needed_bytes(cfg: RunConfig, train: TrainSplit) -> tuple[float, float]:
     """About the most memory training and scoring take, and the part of it that is full
     cross-entropy's scores, one per labelled position and item. The bytes per element are
     fitted to runs on a CPU (D103)."""
     if cfg.arm in SIMPLE:
-        return 0.3 * 2**30 + simple_bytes(cfg, splits.train), 0
-    n, dim = splits.n_items, cfg.params["dim"]
-    lengths = np.minimum(splits.train.seqs.lengths() - 1, cfg.max_len)
+        return 0.3 * 2**30 + simple_bytes(cfg, train), 0
+    n, dim = train.n_items, cfg.params["dim"]
+    lengths = np.minimum(train.seqs.lengths() - 1, cfg.max_len)
     # Of a random batch: its mean and four standard deviations.
     positions = BATCH_SIZE * lengths.mean() + 4 * math.sqrt(BATCH_SIZE) * lengths.std()
     if cfg.arm == "bert4rec":
@@ -174,9 +179,25 @@ def needed_bytes(cfg: RunConfig, splits: SplitSet) -> tuple[float, float]:
     return 0.3 * 2**30 + tables + max(logits + layers, scoring), logits
 
 
-def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device, log) -> None:
-    """Stops before any training when an arm will not fit, and names the flag that helps. BM25
-    and ALS are fitted and scored on the CPU, whatever the device."""
+def without_ease(cfgs: list[RunConfig], train: TrainSplit) -> tuple[list[RunConfig], list[str]]:
+    """The runs without those of EASE where its matrix does not fit into the memory of the host,
+    and the line that says so (D127). Where EASE is all there is, `check_training` stops."""
+    others = [c for c in cfgs if c.arm != "ease"]
+    free = free_bytes(torch.device("cpu"))
+    if not others or others == cfgs or free is None:
+        return cfgs, []
+    need = max(needed_bytes(c, train)[0] for c in cfgs if c.arm == "ease")
+    if need <= free:
+        return cfgs, []
+    return others, [
+        f"EASE is left out: its matrix of {train.n_items:,} by {train.n_items:,} items may take "
+        f"{_gib(need)}, with {_gib(free)} free"
+    ]
+
+
+def check_training(cfgs: list[RunConfig], train: TrainSplit, device: torch.device, log) -> None:
+    """Stops before any training when an arm will not fit, and names the flag that helps. BM25,
+    ALS and EASE are fitted and scored on the CPU, whatever the device."""
     most = {}
     for cfg in {(c.arm, c.tag): c for c in cfgs}.values():
         where = torch.device("cpu") if cfg.arm in TRIED else device
@@ -184,17 +205,17 @@ def check_training(cfgs: list[RunConfig], splits: SplitSet, device: torch.device
         if free is None:
             log("[compare] the free memory of this system is unknown; not checked")
             return
-        need, logits = needed_bytes(cfg, splits)
+        need, logits = needed_bytes(cfg, train)
         if need <= free:
             most[where.type] = max((need, free), most.get(where.type, (0, 0)))
             continue
         if cfg.arm == "sasrec-ce" and need - logits < free:
-            chunk = int((free - need + logits) / 2 / (16 * splits.n_items))
+            chunk = int((free - need + logits) / 2 / (16 * train.n_items))
             help_ = f"--ce-chunk {2 ** max(chunk, 1).bit_length() // 2} computes the same loss in "
             help_ += "slices, more slowly; or leave the arm out with --arms"
         else:
             help_ = "leave the arm out with --arms, or give fewer rows with --since"
-        raise Stop(f"{cfg.arm} may take {_gib(need)} for {splits.n_items:,} items, with "
+        raise Stop(f"{cfg.arm} may take {_gib(need)} for {train.n_items:,} items, with "
                    f"{_gib(free)} free: {help_}")  # fmt: skip
     for where, (need, free) in most.items():
         log(f"[compare] memory ({where}): at most about {_gib(need)} of {_gib(free)} free")
@@ -384,8 +405,8 @@ def configs(
 ) -> list[RunConfig]:
     """For each of the datasets one run per arm and seed: the study's final run of that arm on
     it, on the file, with the dataset as its tag. A simple model runs once with each setting of
-    TRIED, and BM25 reads whole histories. The inputs of the others are as long as the study's,
-    or as the longest history when that is shorter, which cuts padding only."""
+    TRIED, and BM25 and EASE read whole histories. The inputs of the others are as long as the
+    study's, or as the longest history when that is shorter, which cuts padding only."""
     longest = splits.meta["longest_input"]
     source = {d: study_runs(d) for d in datasets}
     out = []
@@ -394,7 +415,7 @@ def configs(
                       batch=BATCH, dataset=OWN, split=splits.kind, seed=seed)  # fmt: skip
         if arm in SIMPLE:
             if (dataset, seed) == (datasets[0], seeds[0]):
-                whole = longest if arm == "bm25" else SPECS[OWN].max_len
+                whole = longest if arm in WHOLE else SPECS[OWN].max_len
                 for params in TRIED.get(arm, [{}]):
                     tag = "-".join(f"{v:g}" for v in params.values())
                     out.append(replace(cfg, max_len=whole, tag=tag, params=params))
@@ -424,7 +445,7 @@ def plan_text(cfgs: list[RunConfig]) -> str:
               "max_len")  # fmt: skip
     lines = [
         "# Written by `seqrec compare`. The tag names the settings of a run: the studied dataset "
-        "they come from, or those of BM25 and ALS.",
+        "they come from, or those of BM25, ALS and EASE.",
         f'batch = "{BATCH}"\n\n[defaults]\ndataset = "{OWN}"\nphase = "final"',
     ]
     for cfg in cfgs:
@@ -439,14 +460,16 @@ def read_summary(cfg: RunConfig, runs_dir: Path) -> dict:
 
 
 def setting(cfg: RunConfig) -> str:
-    """The settings of a run in words: the dataset they come from, or the numbers of BM25 and ALS;
-    empty for an arm that has none."""
+    """The settings of a run in words: the dataset they come from, or the numbers of BM25, ALS and
+    EASE; empty for an arm that has none."""
     if cfg.arm not in TRIED:
         return DATASET_NAMES.get(cfg.tag, "")
     s = cfg.params
     if cfg.arm == "bm25":
         near = "all" if s["neighbours"] == math.inf else s["neighbours"]
         return f"K1 {s['k1']:g}, B {s['b']:g}, {near} neighbours"
+    if cfg.arm == "ease":
+        return f"lambda {s['regularization']:g}"
     return (f"{s['factors']} factors, regularization {s['regularization']:g}, alpha "
             f"{s['alpha']:g}, {s['rounds']} rounds")  # fmt: skip
 
@@ -503,11 +526,13 @@ def kept_setting(arm: str, events: Log, kind: str) -> tuple[dict, str]:
         cfg = RunConfig(BATCH, OWN, kind, arm, 1, "final", params=TRIED[arm][0])
         return cfg.params, (f"{ARM_NAMES[arm]} has the setting {setting(cfg)}: no customer has "
                             "the three orders that a choice takes")  # fmt: skip
-    cfgs, score = configs(splits, STUDIED[:1], (arm,), (1,), None, None), {}
-    for cfg in cfgs:
+
+    def scored(cfg: RunConfig) -> float:  # its model is gone before the next one is fitted
         model = run.ARMS[arm](cfg, splits.train, torch.device("cpu"))
-        found = evaluate(model.score, splits.validation, cfg.max_len)
-        score[arm, cfg.tag] = found.metrics["ndcg@10"]
+        return evaluate(model.score, splits.validation, cfg.max_len).metrics["ndcg@10"]
+
+    cfgs = configs(splits, STUDIED[:1], (arm,), (1,), None, None)
+    score = {(arm, c.tag): scored(c) for c in cfgs}
     kept = highest(cfgs, score)
     return kept.params, (
         f"{ARM_NAMES[arm]} has the setting {setting(kept)}: of {len(cfgs)} it scored highest on "
@@ -804,13 +829,17 @@ def compare(
     else:
         used, said = settings(splits, dataset)
     cfgs = configs(splits, used, arms, seeds, max_epochs, ce_chunk)
+    cfgs, left_out = without_ease(cfgs, splits.train)
+    for line in left_out:
+        log(f"[compare] {line}")
+    said = left_out + said
     runs_dir = out / "runs"
     if not max_epochs:
         cfgs = [as_begun(c, runs_dir) for c in cfgs]
     if clash := config_conflicts(cfgs, runs_dir):
         raise Stop(f"{out} holds {clash[0]} from other flags; give those it was started with, or "
                    "name another --dir")  # fmt: skip
-    check_training(cfgs, splits, device, log)
+    check_training(cfgs, splits.train, device, log)
     say_time(cfgs, splits, runs_dir, device, log)
 
     def train(cfgs: list[RunConfig], plan: Path) -> None:

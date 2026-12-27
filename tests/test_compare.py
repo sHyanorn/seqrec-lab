@@ -10,12 +10,12 @@ import tracemalloc
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
 import torch
+from conftest import frame as log_frame
 from conftest import random_frame
 from test_batches import train_split
 
@@ -735,6 +735,15 @@ def test_max_epochs_sets_both_limits_and_the_study_gives_the_rest(shop):
             assert (cfg.max_epochs, cfg.start_limit, cfg.patience) == (*limits, study.patience)
 
 
+def test_bm25_and_ease_read_a_whole_history_and_the_others_its_last_50(shop):
+    assert _compare("--arms", "mostpop") == 0
+    found, _ = load_splits(Path("own/secret-shop/data"), OWN, "orders5")
+    found = replace(found, meta=found.meta | {"longest_input": 90})
+    cfgs = compare.configs(found, ("video-games",), compare.SIMPLE, (1,), None, None)
+    read = {"mostpop": 50, "transition": 50, "bm25": 90, "als": 50, "ease": 90}
+    assert {c.arm: c.max_len for c in cfgs} == read
+
+
 def test_a_directory_begun_with_another_default_goes_on_with_it(shop, monkeypatch, capsys):
     arms = ["compare", "secret-shop.csv", "--arms", "sasrec-bce", "--validation-only"]
     monkeypatch.setattr(run_mod, "START_FACTOR", 1e9)
@@ -759,16 +768,17 @@ def test_the_simple_models_alone_are_given_without_settings_or_seeds(shop):
 
 def test_the_whole_comparison_goes_on_from_the_simple_models(shop, monkeypatch, capsys):
     """Which take seconds and come first; `--settings all` goes on from them too. BM25 has two
-    settings here and ALS three."""
+    settings here, ALS three and EASE two."""
     bm25, als = (compare.TRIED[a][0] for a in ("bm25", "als"))
     monkeypatch.setitem(compare.TRIED, "bm25", [bm25 | {"b": b} for b in (0.75, 0.1)])
     monkeypatch.setitem(compare.TRIED, "als", [als | {"alpha": a} for a in (1, 2, 3)])
+    monkeypatch.setitem(compare.TRIED, "ease", [{"regularization": r} for r in (5, 50)])
     assert _compare("--arms", *compare.SIMPLE) == 0
     made = {p: p.stat().st_mtime_ns for p in RUNS.glob("*/*.json")}
-    assert sum(p.name == "test.json" for p in made) == 4  # of the settings kept alone
+    assert sum(p.name == "test.json" for p in made) == 5  # of the settings kept alone
     capsys.readouterr()
-    for flags, chosen, left in ((["--settings", "all"], "9 of 14", "0 of 7"),
-                                ([], "0 of 5", "0 of 7")):  # fmt: skip
+    for flags, chosen, left in ((["--settings", "all"], "9 of 16", "0 of 8"),
+                                ([], "0 of 7", "0 of 8")):  # fmt: skip
         assert _compare(*flags) == 0
         said = capsys.readouterr().out
         assert f"[batch] compare: {chosen} runs pending" in said
@@ -959,8 +969,8 @@ def test_memory_is_checked_before_training_and_names_the_flag_that_helps(shop, m
     monkeypatch.setattr(compare, "free_bytes", lambda device: free["bytes"])
     real = compare.needed_bytes
 
-    def wide(cfg, found):  # as if the catalogue held a million items
-        return real(cfg, replace(found, full=replace(found.full, n_items=1_000_000)))
+    def wide(cfg, train):  # as if the catalogue held a million items
+        return real(cfg, replace(train, n_items=1_000_000))
 
     monkeypatch.setattr(compare, "needed_bytes", wide)
     free["bytes"] = 2**34
@@ -978,7 +988,7 @@ def test_memory_is_checked_before_training_and_names_the_flag_that_helps(shop, m
     assert "--since YYYY-MM-DD" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("arm", ["bm25", "als"])
+@pytest.mark.parametrize("arm", ["bm25", "als", "ease"])
 def test_the_memory_named_for_a_simple_model_covers_its_fit(arm, monkeypatch):
     """On a shop where almost all of 2,000 items share customers, so that BM25 with all
     neighbours keeps nearly four million pairs. tracemalloc sees what NumPy and SciPy take."""
@@ -986,21 +996,64 @@ def test_the_memory_named_for_a_simple_model_covers_its_fit(arm, monkeypatch):
         monkeypatch.setattr(module, "ROWS", 100)  # so that the table outweighs what is sorted
     rng = np.random.default_rng(0)
     rows = [rng.choice(np.arange(1, 2001), 100, replace=False).tolist() for _ in range(2000)]
-    splits = SimpleNamespace(train=train_split(rows, 2000), n_items=2000)
+    train = train_split(rows, 2000)
     cfg = RunConfig("compare", OWN, "orders5", arm, 1, "final", params=compare.TRIED[arm][-1])
-    need = compare.needed_bytes(cfg, splits)[0]
+    need = compare.needed_bytes(cfg, train)[0]
     tracemalloc.start()
-    model = baselines.ItemItem if arm == "bm25" else baselines.ALS
-    model = model(cfg, splits.train, torch.device("cpu"))
+    model = compare.run.ARMS[arm](cfg, train, torch.device("cpu"))
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert peak < need
     if arm == "bm25":
         pairs, scores = model.near.nnz, 1024 * 2001
         assert pairs > 3_900_000 and 24 * pairs < peak < 1.2 * 24 * pairs
-        assert baselines.shared_pairs(splits.train) == pytest.approx(pairs, rel=0.01)
+        assert baselines.shared_pairs(train) == pytest.approx(pairs, rel=0.01)
         # The scores come on top: what the fit took may not be free yet.
         assert need == pytest.approx(0.3 * 2**30 + 24 * pairs + 44 * scores, rel=0.01)
+    if arm == "ease":  # one copy of the matrix and what it is filled with, no second one
+        assert 4 * 2001**2 < peak < 1.5 * 4 * 2001**2
+
+
+def _as_if_of(items: int, monkeypatch) -> None:
+    """The check of memory sees a catalogue of so many items, and 64 GiB free."""
+    real = compare.needed_bytes
+    wide = lambda cfg, train: real(cfg, replace(train, n_items=items))  # noqa: E731
+    monkeypatch.setattr(compare, "needed_bytes", wide)
+    monkeypatch.setattr(compare, "free_bytes", lambda device: 2**36)
+
+
+def test_ease_is_left_out_at_300_000_items_and_the_others_go_on(shop, monkeypatch, capsys):
+    """Its matrix would take 335 GiB (D127)."""
+    train = train_split([[1, 2, 3], [2, 300_000]], 300_000)
+    arms = [RunConfig("compare", OWN, "orders5", a, 1, "final") for a in ("mostpop", "ease")]
+    kept, (line,) = compare.without_ease(arms, train)  # with the memory that this machine has
+    assert [c.arm for c in kept] == ["mostpop"]
+    assert line.startswith("EASE is left out: its matrix of 300,000 by 300,000 items may take 34")
+    _as_if_of(300_000, monkeypatch)
+    assert _compare("--arms", *compare.SIMPLE) == 0
+    said = capsys.readouterr().out
+    assert said.count("[compare] EASE is left out") == 1
+    result = Path("own/secret-shop/result.md").read_text()
+    assert result.count("EASE is left out: its matrix") == 1 and "| EASE |" not in result
+    assert all(f"| {compare.ARM_NAMES[a]} |" in result for a in compare.SIMPLE if a != "ease")
+    assert not list(RUNS.glob("ease*"))
+    shutil.rmtree("own")
+    assert _compare("--arms", "ease") == 1 and not RUNS.exists()
+    assert "ease may take" in capsys.readouterr().err
+
+
+def test_the_choice_of_a_setting_holds_one_matrix_of_ease_at_a_time(monkeypatch):
+    """`lists` makes it in one process, and two of them may not fit where one does."""
+    monkeypatch.setattr(baselines, "ROWS", 100)
+    rng = np.random.default_rng(0)
+    rows = [(f"u{u}", f"i{i}", 86_400 * day) for u in range(400)
+            for day, i in enumerate(rng.choice(1500, 60, replace=False))]  # fmt: skip
+    events = build_log(log_frame(rows))
+    tracemalloc.start()
+    compare.kept_setting("ease", events, "orders5")
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert 4 * 1501**2 < peak < 1.9 * 4 * 1501**2
 
 
 def test_a_table_of_bm25_that_does_not_fit_stops_the_comparison(shop, monkeypatch, capsys):
@@ -1016,8 +1069,7 @@ def test_a_table_of_bm25_that_does_not_fit_stops_the_comparison(shop, monkeypatc
     assert "bm25 may take" in said and "leave the arm out with --arms" in said
     bm25 = RunConfig("compare", OWN, "orders5", "bm25", 1, "final", params=compare.TRIED["bm25"][0])
     left["cpu"] = 2**40
-    splits = SimpleNamespace(train=train_split([[1, 2]], 2), n_items=2)
-    compare.check_training([bm25], splits, torch.device("cuda"), print)
+    compare.check_training([bm25], train_split([[1, 2]], 2), torch.device("cuda"), print)
 
 
 def test_the_minutes_of_a_simple_model_hold_its_fit(shop, monkeypatch):

@@ -16,7 +16,7 @@ Try it on your own file, CSV or Parquet, with a user, an item and a time in each
 git clone "https://github.com/sHyanorn/seqrec-lab"
 cd seqrec-lab
 uv sync --locked --extra cpu    # Linux; --extra cu132 with an NVIDIA GPU; no extra on Windows or Apple silicon
-uv run seqrec compare orders.csv --arms mostpop transition bm25 als    # simple models, about a minute
+uv run seqrec compare orders.csv --arms mostpop transition bm25 als ease    # simple models, about a minute
 ```
 
 On the gift shop's orders from December 2009 to October 2010 it says:
@@ -64,7 +64,7 @@ uv run seqrec export-model orders.csv    # the best loss, trained on every row
 uv run seqrec lists own/orders/export/<version> orders.csv    # the network's ten items per customer
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside four simple models: best sellers, what followed the last item, BM25 between items, and ALS. Validation data pick between two settings of BM25 and of ALS, then the best model of each kind. Test data then say whether the network wins, and for how many customers. If it does not, run `lists` with the model named, which takes the same setting.
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside five simple models: best sellers, what followed the last item, BM25 between items, ALS, and EASE, which fits a weight for each pair of items. Validation data pick between two settings of BM25, of ALS and of EASE, then the best model of each kind. Test data then say whether the network wins, and for how many customers. If it does not, run `lists` with the model named, which takes the same setting.
 
 - **Rows.** Take out returns, postage and manual entries: each row counts as bought. Give `lists` all orders, or it repeats purchases.
 - **Measure.** One new item of a user's last order is ranked among all items new to them. HR@10 is the share with it in the first ten; NDCG@10 also counts its place. Repeat purchases are not judged.

@@ -16,12 +16,20 @@ import pytest
 from conftest import random_frame
 from serve_alone import event_id
 from test_compare import DAY as FIRST
-from test_compare import _compare, _histories, _questions, _run, _shop, shop  # noqa: F401  a fixture
+from test_compare import (  # noqa: F401  a fixture
+    _as_if_of,
+    _compare,
+    _histories,
+    _questions,
+    _run,
+    _shop,
+    shop,
+)
 from test_export_model import DAY, compared, export, five_core, orders, write  # noqa: F401
 
 from seqrec.cli import main as cli_main
 from seqrec.runner import compare
-from seqrec.runner.config import load_plan
+from seqrec.runner.config import WHOLE, load_plan
 from seqrec.runner.lists import Exported
 
 
@@ -95,13 +103,18 @@ def by_hand(model, rows, core=5, since=0, setting=None, sold=None):
             users = np.array([fit(vectors, row) for row in table])
             vectors = np.array([fit(users, row) for row in table.T])
 
+    if model == "ease":  # a ridge regression of each item on the others
+        near = np.linalg.inv(table.T @ table + setting[0] * np.eye(len(items)))
+        near = near / -np.diag(near)
+        np.fill_diagonal(near, 0)
+
     def score(history):
         at = [items.index(i) for i in history]
         if model == "mostpop":
             return [bought[i] for i in items]
         if model == "transition":
             return [(after[history[-1], i], bought[i]) for i in items]
-        if model == "bm25":
+        if model in WHOLE:
             return [round(s, 9) for s in near[at].sum(0)]
         user = fit(vectors, np.isin(np.arange(len(vectors)), [a + 1 for a in at[-50:]]) * 1.0)
         return (vectors[1:] @ user).tolist()
@@ -113,7 +126,7 @@ def by_hand(model, rows, core=5, since=0, setting=None, sold=None):
             left = [
                 n
                 for n, i in enumerate(items)
-                if i not in history and (model != "bm25" or s[n]) and (sold is None or i in sold)
+                if i not in history and (model not in WHOLE or s[n]) and (sold is None or i in sold)
             ]
             left.sort(key=lambda n: s[n], reverse=True)  # stable: ties by id
             found[u] = [(items[n], s[n]) for n in left]
@@ -125,7 +138,9 @@ SETTING = {
     "bm25": rf"has the setting K1 {NUMBER}, B {NUMBER}, (\d+|all) neighbours",
     "als": f"has the setting {NUMBER} factors, regularization {NUMBER}, alpha {NUMBER}, "
     f"{NUMBER} rounds",
+    "ease": f"has the setting lambda {NUMBER}",
 }
+NEAR = {"bm25": 1e-6, "als": 1e-6, "ease": 1e-5}  # fp32; the others count in whole numbers
 
 
 def setting_said(text, model):
@@ -133,8 +148,8 @@ def setting_said(text, model):
     if model not in SETTING:
         assert "has the setting" not in text
         return None
-    (found,) = re.findall(SETTING[model], text)
-    return [math.inf if x == "all" else float(x) for x in found]
+    (found,) = re.finditer(SETTING[model], text)
+    return [math.inf if x == "all" else float(x) for x in found.groups()]
 
 
 def assert_same_lists(found, wanted, near=0.0):
@@ -160,13 +175,13 @@ def test_a_simple_models_lists_are_those_counted_by_hand(tmp_path, monkeypatch, 
     write("rows.csv", rows)
     more = ["--core", core, "--since", pd.Timestamp(since, unit="s")] if since else []
     found = lists_of("rows.csv", "--model", model, *more)
-    near = 1e-6 if model in ("bm25", "als") else 0  # the others count in whole numbers
     said = capsys.readouterr().out
-    assert_same_lists(found, by_hand(model, rows, core, since, setting_said(said, model)), near)
+    wanted = by_hand(model, rows, core, since, setting_said(said, model))
+    assert_same_lists(found, wanted, NEAR.get(model, 0))
     assert ("stranger" in found) == (model == "mostpop") == ("have no list" not in said)
     if not since:
         few = sum(len(x) < 10 for x in found.values())
-        assert few == (20 if model == "bm25" else 0)
+        assert few == (20 if model in WHOLE else 0)
         assert (f"; {few} of them get fewer" in said) == (few > 0)
 
 
@@ -193,7 +208,7 @@ def test_a_simple_models_lists_give_the_scores_of_compare(shop, monkeypatch, mod
     got = sum(1 / math.log2(p + 1) for p in places) / len(asked)
     told = summary["validation"]["ndcg@10"]
     assert told > 0
-    assert got == pytest.approx(told, abs=1e-12) if model in ("bm25", "als") else got >= told
+    assert got == pytest.approx(told, abs=1e-12) if model in NEAR else got >= told
 
 
 @pytest.mark.parametrize("model", compare.TRIED)
@@ -264,6 +279,18 @@ def test_the_command_that_compare_names_writes_the_lists(shop, capsys):  # noqa:
         "uv run --with pyarrow seqrec lists a.parquet --model")  # fmt: skip
 
 
+def test_lists_of_ease_stop_at_300_000_items_with_the_reason(tmp_path, monkeypatch, capsys):
+    """D127: before the fit, with the check of `compare`. A smaller model goes through."""
+    monkeypatch.chdir(tmp_path)
+    write("rows.csv", orders())
+    _as_if_of(300_000, monkeypatch)
+    assert cli_main(["lists", "rows.csv", "--model", "ease"]) == 1
+    said = capsys.readouterr().err
+    assert "ease may take 34" in said and "take another --model" in said
+    assert not Path("own/lists.csv").exists()
+    assert cli_main(["lists", "rows.csv", "--model", "bm25"]) == 0
+
+
 def test_what_the_command_lacks_is_asked_for(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     write("few.csv", orders()[:20])
@@ -298,7 +325,7 @@ def test_only_items_for_sale_are_listed_and_the_lists_stay_full(
             for u in found}  # fmt: skip
     assert all(len(best) == min(10, len(left[u])) for u, best in found.items())
     wanted = by_hand(model, rows, setting=setting_said(said, model), sold=set(sold))
-    assert_same_lists(found, wanted, 1e-6 if model in ("bm25", "als") else 0)
+    assert_same_lists(found, wanted, NEAR.get(model, 0))
     assert f"sale.csv: {len(sold) + 1} items for sale, 1 of them in no order" in said
 
 
