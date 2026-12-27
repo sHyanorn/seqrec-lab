@@ -763,6 +763,7 @@ def test_the_simple_models_alone_are_given_without_settings_or_seeds(shop):
     text = Path("own/secret-shop/result.md").read_text()
     head, *_, below = text.split("\n\nWhat was read")[0].split("|")
     assert head.startswith("Use ") and AHEAD in head and "test users anew" in head
+    assert text.count("also learned from what other customers bought after that order") == 1  # D128
     assert not any(w in head + below for w in ("seed", "loss", "settings", "epoch", "trained"))
 
 
