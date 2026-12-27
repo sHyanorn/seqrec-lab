@@ -18,6 +18,7 @@ import torch
 from conftest import frame as log_frame
 from conftest import random_frame
 from test_batches import train_split
+from torch.profiler import ProfilerActivity, profile
 
 from seqrec import models  # noqa: F401  registers the arms
 from seqrec.cli import main as cli_main
@@ -992,7 +993,8 @@ def test_memory_is_checked_before_training_and_names_the_flag_that_helps(shop, m
 @pytest.mark.parametrize("arm", ["bm25", "als", "ease"])
 def test_the_memory_named_for_a_simple_model_covers_its_fit(arm, monkeypatch):
     """On a shop where almost all of 2,000 items share customers, so that BM25 with all
-    neighbours keeps nearly four million pairs. tracemalloc sees what NumPy and SciPy take."""
+    neighbours keeps nearly four million pairs. tracemalloc sees what NumPy and SciPy take, and
+    the profiler what PyTorch does."""
     for module in (baselines, compare):
         monkeypatch.setattr(module, "ROWS", 100)  # so that the table outweighs what is sorted
     rng = np.random.default_rng(0)
@@ -1013,6 +1015,9 @@ def test_the_memory_named_for_a_simple_model_covers_its_fit(arm, monkeypatch):
         assert need == pytest.approx(0.3 * 2**30 + 24 * pairs + 44 * scores, rel=0.01)
     if arm == "ease":  # one copy of the matrix and what it is filled with, no second one
         assert 4 * 2001**2 < peak < 1.5 * 4 * 2001**2
+        with profile(activities=[ProfilerActivity.CPU], profile_memory=True) as by_torch:
+            compare.run.ARMS[arm](cfg, train, torch.device("cpu"))
+        assert max(e.cpu_memory_usage for e in by_torch.events()) < 0.1 * 4 * 2001**2
 
 
 def _as_if_of(items: int, monkeypatch) -> None:
