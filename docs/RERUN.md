@@ -14,6 +14,49 @@ flowchart LR
     data --> tune --> final --> test --> stats
 ```
 
+## Check one claim
+
+To test a claim of the study, or one of your own, write a plan with a batch name of your own. Then the seeds and the number of test reads are yours to choose. This plan asks whether SASRec with full cross-entropy beats SASRec with BCE and one negative on MovieLens-1M, two arms with three seeds each. On Linux without a GPU, from nothing to the table:
+
+```
+git clone "https://github.com/sHyanorn/seqrec-lab"
+cd seqrec-lab
+uv sync --locked --extra cpu
+uv run seqrec data prepare --datasets ml-1m
+mkdir -p own
+cat > own/ce-bce.toml <<'END'
+batch = "ce-bce"
+
+[defaults]
+dataset = "ml-1m"
+split = "loo"
+phase = "final"
+seeds = [1, 2, 3]
+max_epochs = 100
+patience = 10
+params = { lr = 0.001, dim = 64, blocks = 2, heads = 1, dropout = 0.1, weight_decay = 0.0, shared_output = true }
+
+[[runs]]
+arm = "sasrec-ce"
+
+[[runs]]
+arm = "sasrec-bce"
+END
+uv run seqrec run own/ce-bce.toml
+uv run seqrec test own/ce-bce.toml
+uv run seqrec bootstrap runs/ce-bce --out own/ce-bce.csv
+```
+
+If `data prepare` stops on the certificate of files.grouplens.org, get the same file elsewhere and run that line again. It compares the file with the study's SHA-256:
+
+```
+curl -L --fail -o data/raw/ml-1m/ml-1m.zip "https://huggingface.co/datasets/Recommenders/MovieLens/resolve/main/ml-1m.zip"
+```
+
+- **Settings.** They are those of the study's anchor runs (`configs/plans/m2-anchor.toml`), a small model for both losses. The study's own settings for this dataset are in `configs/plans/m3-final-ml-1m.toml` and are for a GPU: 256 dimensions and three blocks for full cross-entropy.
+- **A plan of your own.** Every arm of the study can stand in it, on its datasets and both splits, `loo` and `gts`. Two settings of one arm are two arms if each `[[runs]]` has a `tag`. After a stop the same command goes on.
+- **What is the study's.** A batch whose name begins with `m2-`, `m3-`, `rq3-`, `rq4-` or `rq5-` is held to the study's seeds and test reads. Under any other name a plan is free, and its test files, tables and exports say so ([D125](DECISIONS.md)).
+
 ## Set up
 
 It runs on Python 3.12, 3.13 and 3.14, which CI tests on Linux; [uv](https://docs.astral.sh/uv/) picks 3.12, the version of the recorded runs, unless given `--python`. Linux locks two torch builds, so the sync names one; Windows has only the CUDA build, and macOS the CPU and MPS build from PyPI:
@@ -52,7 +95,7 @@ uv run seqrec budget results/volume-g2f1edjgjj/m2-pilot.csv   # GPU-hour project
 
 `seeds`, `budget` and `anchors --pilot` accept several exports; runs in a later file replace earlier runs with the same tag, dataset, split, shuffle and arm (D035). If training raises, the run is retried once; if the GPU stops responding, the command exits with status 1 and rerunning it continues (D031).
 
-Test data are read only through a logged reader: by `seqrec test`, once per final run, and, before M3, twice for each of four arms on MovieLens-1M for the anchor checks of METHODS 11.5 (D032, D048). `export` recounts the reads, lists any count that breaks the protocol (METHODS 11.6) and then exits with status 1. `seqrec compare` reads a reader's own file through the same reader, once per run (D103).
+Test data are read only through a logged reader. In the study that is by `seqrec test`, once per final run, and, before M3, twice for each of four arms on MovieLens-1M for the anchor checks of METHODS 11.5 (D032, D048). `export` recounts the reads, lists any count that breaks the protocol (METHODS 11.6) and then exits with status 1. `seqrec compare` reads a reader's own file through the same reader, once per run (D103).
 
 On a Mac `analyze` matches the committed tables to about the last of 16 significant digits, so `git status` lists those files and `report --check` is the check. It exits with status 1 if a generated block of the README, the [report](REPORT.md) or [RESULTS](RESULTS.md), or a sentence of theirs listed in `verdict_sentences`, differs from what the summaries give, or a number of a figure data file differs by more than a relative 1e-12.
 

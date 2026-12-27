@@ -39,7 +39,7 @@ import numpy as np
 import torch
 
 from seqrec.data.invariants import check_batch_positions, check_split
-from seqrec.data.registry import OWN, SPECS
+from seqrec.data.registry import OWN, SPECS, is_free, label
 from seqrec.data.splits import (
     EvalSplit,
     SealedOff,
@@ -630,7 +630,9 @@ def test_run(
     earlier_anchor_reads: int = 0,
     earlier_final_reads: int = 0,
 ):
-    """Read test data once for a trained final or anchor run and write test.json.
+    """Read test data once for a trained final or anchor run and write test.json. A read that was
+    cut before its scores were written stays the run's one read in the study. In a free plan,
+    `seqrec compare` among them, it is made again (D103, D125).
     `earlier_anchor_reads` are the anchor reads of this dataset and arm made on another
     machine; the reader counts them toward its limit. `earlier_final_reads` are the final
     reads of this run made there; a final run reads test data once, wherever."""
@@ -644,13 +646,12 @@ def test_run(
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     if summary["status"] != "trained":
         raise RuntimeError(f"{cfg.run_id} has no checkpoint ({summary['status']})")
-    if cfg.phase == "final" and earlier_final_reads:
+    free = is_free(cfg.batch)
+    if cfg.phase == "final" and earlier_final_reads and not free:
         raise TestRefused(f"{cfg.run_id}: final run read test data on another machine")
 
     access_log = run_dir / "test_access.jsonl"
-    # On a reader's own file a read that was cut before its scores were written is made again
-    # (D103); in the study it stays the run's one read.
-    if cfg.phase == "final" and cfg.dataset != OWN and count_reads(access_log)["final"]:
+    if cfg.phase == "final" and not free and count_reads(access_log)["final"]:
         raise TestRefused(
             f"{cfg.run_id}: an earlier test read did not complete; final runs read test data once"
         )
@@ -682,7 +683,7 @@ def test_run(
     shuffled = _evaluate(
         model, shuffle_eval_inputs(test, cfg.seed, len(splits.full.items)), max_len, device
     )
-    if cfg.phase == "final":
+    if cfg.phase == "final" or free:
         # Every user's rank, for the bootstrap over users of METHODS 7.6: a final run reads
         # test data once, so the ranks are kept now, in the run directory and in no export.
         # Written before the scores: a read that fails here stays incomplete and is reported.
@@ -693,8 +694,9 @@ def test_run(
         "run_id": cfg.run_id,
         "test": result.metrics | {"tie_rate": result.tie_rate, "users": result.users},
         "test_inputs_shuffled": shuffled.metrics,
-    }
+    } | label(cfg.batch)
     _write_atomic(run_dir / "test.json", json.dumps(out, indent=1))
     mark_completed(access_log, cfg.run_id)
-    log(f"[test] {cfg.run_id}: ndcg@10 {result.metrics['ndcg@10']:.4f}")
+    own = " (free plan)" if free and cfg.dataset != OWN else ""  # `compare` says so itself
+    log(f"[test] {cfg.run_id}: ndcg@10 {result.metrics['ndcg@10']:.4f}{own}")
     return out

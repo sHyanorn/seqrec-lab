@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pynvml
 
-from seqrec.data.registry import OWN
+from seqrec.data.registry import FREE, OWN, is_free
 from seqrec.data.stats import write_csv
 from seqrec.eval.test_access import MAX_ANCHOR_READS, TestRefused, count_reads
 from seqrec.runner.attempts import failures
@@ -133,6 +133,8 @@ def run_row(run_dir: Path) -> dict:
     for part, values in (("validation", summary.get("validation")),) + tuple(test.items()):
         if isinstance(values, dict):
             row |= {f"{part}_{k}": v for k, v in values.items() if k != "users"}
+    if is_free(cfg["batch"]) or test.get("plan"):  # also once moved under a study's name (D125)
+        row["plan"] = FREE
     return row
 
 
@@ -197,6 +199,8 @@ def read_batch_files(directory: Path) -> list[dict]:
                 if row["batch"] != path.stem:
                     raise ValueError(f"{path}, line {n}: holds batch {row['batch']!r}")
                 row["stop_reason"] = row["stop_reason"] or None
+                if raw.get("plan"):
+                    row["plan"] = raw["plan"]
                 rows.append(row)
             if n == 1:  # an export writes no file without runs: this one was cut short
                 raise ValueError(f"{path}: no run in it, not a batch file")
@@ -270,10 +274,10 @@ def require_backed_reads(committed: Path, runs_dir: Path) -> None:
 
 
 def access_problems(rows: list[dict], earlier: Iterable[dict] = ()) -> list[str]:
-    """Test reads that break METHODS 11.5 and 11.6 among `rows`. `earlier` are runs exported
-    from another machine: their anchor reads count toward the limit per dataset and arm, and
-    a final run read there is not read again."""
-    problems = []
+    """Test reads that break METHODS 11.5 and 11.6 among the study's `rows`; those of a free plan
+    are its owner's (D125). `earlier` are runs exported from another machine: their anchor reads
+    count toward the limit per dataset and arm, and a final run read there is not read again."""
+    problems, rows = [], [r for r in rows if not r.get("plan")]
     earlier = list(earlier)
     read_elsewhere = {r["run_id"] for r in earlier if r["reads_final"]}
     for r in rows:
@@ -321,6 +325,10 @@ def _stop_counts(rows: list[dict]) -> dict:
     }
 
 
+def _plan(rows: list[dict]) -> dict:
+    return {"plan": FREE} if any(r.get("plan") for r in rows) else {}
+
+
 def _overview(rows: list[dict]) -> list[dict]:
     groups = defaultdict(list)
     for r in rows:  # tuning trials form one group; other tags (e.g. sigma, time-small) their own
@@ -340,6 +348,7 @@ def _overview(rows: list[dict]) -> list[dict]:
             | _stop_counts(rs)
             | _truncation(rs)
             | {"gpu_hours": round(sum(r["gpu_hours"] or 0 for r in rs), 3)}
+            | _plan(rs)
         )  # fmt: skip
     return out
 
@@ -371,6 +380,7 @@ def tuning_best(rows: list[dict]) -> list[dict]:
                 "best_validation_ndcg@10": best and best["validation_ndcg@10"],
                 "best_params": best and best["params"],
             }
+            | _plan(trials)
         )  # fmt: skip
     return out
 

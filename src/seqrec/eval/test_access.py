@@ -1,5 +1,5 @@
-"""The only way to reach test data (METHODS 11.6). Every read is logged, and anchor reads
-are limited here, so the limit binds every caller."""
+"""The only way to reach test data (METHODS 11.6). Every read is logged, and the anchor reads of
+the study's batches are limited here, so the limit binds every caller."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 
+from seqrec.data.registry import is_free
 from seqrec.data.splits import EvalSplit, TestHandle
 
 PHASES = ("final", "anchor")
@@ -39,16 +40,16 @@ def read_test(
     checkpoint_hash: str,
     earlier_anchor_reads: int,
 ) -> EvalSplit:
-    """`log_path` is `<runs>/<batch>/<run>/test_access.jsonl`. An anchor read is refused once
-    its arm and dataset have MAX_ANCHOR_READS reads: those logged under `<runs>`, plus
-    `earlier_anchor_reads` made on another machine (D045)."""
+    """`log_path` is `<runs>/<batch>/<run>/test_access.jsonl`. An anchor read of the study is
+    refused once its arm and dataset have MAX_ANCHOR_READS reads: those logged under `<runs>`,
+    of a free plan too, plus `earlier_anchor_reads` made on another machine (D045, D125)."""
     if phase not in PHASES:
         raise PermissionError(f"test data are readable only in phases {PHASES}, not {phase!r}")
     if phase == "anchor":
         run = json.loads((log_path.parent / "config.json").read_text(encoding="utf-8"))
         dataset, arm = run["dataset"], run["arm"]
         used = anchor_reads(log_path.parents[2], dataset, arm) + earlier_anchor_reads
-        if used >= MAX_ANCHOR_READS:
+        if used >= MAX_ANCHOR_READS and not is_free(run["batch"]):
             raise TestRefused(f"{arm} on {dataset} used its {MAX_ANCHOR_READS} anchor reads")
     caller = inspect.stack()[1]
     record = {

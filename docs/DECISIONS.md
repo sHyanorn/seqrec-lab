@@ -1769,3 +1769,18 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Registered here before any of its scores was seen: `electronics` once more with `--settings all`, seed 1, since each network had one setting above and the simple models have two. The README takes that shop's figures from it, whatever they say.
 - Its result, in `compare-electronics-all.md`: the verdict stays. SASRec-SS keeps Video_Games' settings and is the network ahead on validation, 0.0298 to BM25's 0.0312, so the comparison is the one of the table. SASRec-CE goes to MovieLens-1M's settings, from 0.0281 to 0.0296 on validation and from 0.0251 to 0.0244 on the test items.
 - Limits: one seed, and at `uci` and `cosmetics` one setting for each network. The list of D121 was made from the validation data of these shops, so at another one it may do less well. At `cosmetics` the three networks stopped at the limit of 80 epochs, SASRec-CE with its best at epoch 65, so more epochs might bring it nearer. The five seeds with `--settings all` that the README asks for before acting were not run, for the days they take on a CPU.
+
+## D125 A plan that is none of the study's is free, and its results say so
+
+- Date: 2026-12-27. Status: accepted. No registered rule, test, family, threshold or committed result of the study changes.
+- Problem: a reader wrote a plan of two arms on MovieLens-1M and trained it, and `seqrec test` refused. A final run needs the study's committed record of seeds (D064), and an anchor run the study's three reads for each arm (METHODS 11.5), of which the committed exports hold two. In a clone a final run was refused also because the study had read test data for a run of the same name.
+- Decision: the name of the batch tells them apart. The names of the study's batches begin with `m2-`, `m3-`, `rq3-`, `rq4-` or `rq5-`, in small or capital letters, and `STUDY_BATCHES` in `registry.py` lists them. For these every check stays as it was. Under any other name a plan is free: its seeds and its test reads are its owner's choice.
+- What an edited file does:
+  - A plan of the study with other seeds and its old name is refused as before.
+  - With another name it is free, and says so.
+  - The label is written into `test.json` at the read. A run directory that is moved under a name of the study afterwards keeps it, in its batch file too.
+- Where it says so: the first line of `run`, each score that `test` prints, `test.json`, the column `plan` of the batch file, `overview.csv` and `tuning_best.csv`, the tables of `bootstrap` and of `rq4`, and a line under `seeds`, `anchors` and `budget`. `analyze` holds the registered tests and refuses a free plan. The study's files have no such column, so none of them changes.
+- The test reads of a free plan count toward the study's limit for an anchor, since whoever made them has seen the scores. The study's reads do not count for a free plan.
+- `seqrec bootstrap` gives a free plan its table: every pair of its arms on one dataset and split, the higher first, with both scores and the interval over users and seeds of METHODS 7.6. For the study it gives the families F1 and F2 as before.
+- `seqrec compare` writes free plans, so its exception for a reader's own file (D103) is now this rule.
+- Limit: whoever changes the program or rewrites the records of a run can make them say anything. The rule covers the plan and the directory it was run in.

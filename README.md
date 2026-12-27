@@ -124,7 +124,7 @@ uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume
 uv run seqrec report --check
 ```
 
-The first rebuilds every test, and on Linux `git status` shows no change. The second checks this page, the report and RESULTS against them. To run the tests or the study itself, see [RERUN](docs/RERUN.md).
+The first rebuilds every test, and on Linux `git status` shows no change. The second checks this page, the report and RESULTS against them. To check one claim with a plan of your own, or to run the tests or the study itself, see [RERUN](docs/RERUN.md).
 
 ## Limits
 

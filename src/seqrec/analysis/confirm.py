@@ -447,9 +447,14 @@ def report(paths: Sequence[Path], out_dir: Path) -> str:
     phases in the files enter only the median SM clock that flags a run, so the files must
     hold the tuning runs of every dataset whose final runs they hold, and no other. Runs of
     RQ4's large catalogue enter neither, so their files stop the analysis (D085), and so do
-    runs of the RQ5 arms (D087). A tested final run without a usable metric stops it with the
-    run's id, the column and the value."""
+    runs of the RQ5 arms (D087) and of a free plan (D125). A tested final run without a usable
+    metric stops it with the run's id, the column and the value."""
     every = read_runs(paths)
+    if free := sorted({r["batch"] for r in every if r.get("plan")}):
+        raise ValueError(
+            f"{', '.join(free)}: a free plan, and the registered tests are of the study's runs. "
+            "`seqrec bootstrap runs/<batch>` compares the arms of a free plan (D125)"
+        )
     if extension := sorted({r["dataset"] for r in every} & set(EXTENSION)):
         raise ValueError(
             f"runs of {', '.join(extension)}, RQ4's large catalogue, which enter no RQ1 or RQ2 "
