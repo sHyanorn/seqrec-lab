@@ -1,5 +1,5 @@
 """Floor baselines B1 (MostPop) and B2 (first-order transition), METHODS 4.4, and the BM25
-item-item and ALS models of `seqrec compare` (D111).
+item-item, ALS and EASE models of `seqrec compare` (D111, D126).
 
 All statistics come from the training split only and carry its fingerprint. They are ready once
 they are built, so the first epoch reports convergence and the runner stops after it.
@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 from scipy import sparse
+from scipy.linalg import lapack
 
 from seqrec.data.invariants import item_popularity, require_from_train
 from seqrec.data.splits import TrainSplit
@@ -235,7 +236,50 @@ class ALS(_Baseline):
         return torch.from_numpy(users @ self.items.T).float().to(inputs.device)
 
 
+def item_weights(train: TrainSplit, regularization: float) -> np.ndarray:
+    """EASE (Steck, 2019): the weight of each item, a row, for each other one, a column, in the
+    ridge regression of who bought the second on what else they bought. All of it comes from one
+    inverse of items by items, worked out in place in fp32, so there is one copy of it."""
+    seqs, n = train.seqs, train.n_items + 1
+    one = np.ones(len(seqs.items), dtype=np.float32)
+    bought = sparse.csr_matrix((one, seqs.items, seqs.indptr), shape=(len(seqs), n))
+    buyers = bought.T.tocsr()
+    square = np.empty((n, n), dtype=np.float32, order="F")
+    for a in range(0, n, ROWS):  # its lower half is read
+        square[:, a : a + ROWS] = (buyers[a : a + ROWS] @ bought).toarray().T
+    square[np.diag_indices(n)] += regularization
+    square, failed = lapack.spotrf(square, lower=1, overwrite_a=1)
+    if not failed:
+        square, failed = lapack.spotri(square, lower=1, overwrite_c=1)
+    if failed:
+        raise ValueError(f"EASE has no inverse in fp32 with regularization {regularization:g}")
+    for a in range(0, n, ROWS):  # LAPACK gives the lower half
+        b = a + ROWS
+        square[a:b, b:] = square[b:, a:b].T
+        square[a:b, a:b] = np.tril(square[a:b, a:b]) + np.tril(square[a:b, a:b], -1).T
+    weights = square.T  # symmetric, and its rows now lie together
+    weights /= -weights.diagonal().copy()
+    weights[np.diag_indices(n)] = 0
+    return weights
+
+
+class EASE(_Baseline):
+    """Score of j: the sum over the input items of their weights for j. The runner gives it the
+    user's whole history."""
+
+    settings = {"regularization": 500}
+
+    def __init__(self, cfg: RunConfig, train: TrainSplit, device: torch.device):
+        super().__init__(cfg, train, device)
+        self.weights = item_weights(train, **self.hparams)
+
+    def score(self, inputs: torch.Tensor) -> torch.Tensor:
+        history = baskets(inputs, len(self.weights)).astype(np.float32)
+        return torch.from_numpy(history @ self.weights).to(inputs.device)
+
+
 register_arm("als")(ALS)
 register_arm("bm25")(ItemItem)
+register_arm("ease")(EASE)
 register_arm("mostpop")(MostPop)
 register_arm("transition")(Transition)
