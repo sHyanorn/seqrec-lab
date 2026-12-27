@@ -1784,3 +1784,14 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - `seqrec bootstrap` gives a free plan its table: every pair of its arms on one dataset and split, the higher first, with both scores and the interval over users and seeds of METHODS 7.6. For the study it gives the families F1 and F2 as before.
 - `seqrec compare` writes free plans, so its exception for a reader's own file (D103) is now this rule.
 - Limit: whoever changes the program or rewrites the records of a run can make them say anything. The rule covers the plan and the directory it was run in.
+
+## D126 Which settings of EASE `seqrec compare` should try
+
+- Date: 2026-12-27. Status: registered before any score of EASE was made here. The answer is D127. No registered rule, test, family, threshold or committed result of the study changes.
+- Problem: `compare` lacks a simple model that is known to be strong. EASE (H. Steck, Embarrassingly Shallow Autoencoders for Sparse Data, WWW 2019) predicts each item from the others by ridge regression, with one inverse of a matrix of items by items. A comparison without it may send a shop to train a network that it would have beaten.
+- Known before, from a reader's run on this repository's split and scores: at `video-games` a test NDCG@10 of 0.0472 against 0.0446 with ALS, +5.9% (+4.0% to +7.6%), fitted in 48 s against 93, and at `uci` +1.0% (-7.7% to +10.1%). Which lambda gave them, and how it was found, is not known here.
+- Files: the four of D120, made anew from the same downloads. Their rows are as many as there: 314,907, 635,827 and 305,297, and Video_Games has the checksum of `registry.py`.
+- Grid: lambda 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 and 10,000.
+- Model: `EASE` in `baselines.py`. A customer has an item or not, and the scores are the weights of the whole history added up, as for BM25. The inverse is worked out in fp32 and in place.
+- Rule: that of D120, word for word, with EASE as one more model. The two minutes of its point 3 are those of all five simple models. `choose` also sets the list against lambda 500, which `compare` never had. That figure has no say.
+- Measure and limits: as in D120. EASE has no random start.

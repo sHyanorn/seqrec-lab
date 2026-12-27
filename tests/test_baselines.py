@@ -125,9 +125,32 @@ def test_als_gives_the_same_whatever_is_gathered_at_a_time(monkeypatch):
     assert np.allclose(*found, atol=1e-10) and found[0][1:].any(1).all()
 
 
+@pytest.mark.parametrize("rows_at_a_time", [1000, 7])
+def test_ease_regresses_each_item_on_the_others(monkeypatch, rows_at_a_time):
+    """Against one ridge regression for each item, solved in fp64. Item 41 is in no row. A user's
+    scores are the weights of the items bought, added up."""
+    monkeypatch.setattr(baselines, "ROWS", rows_at_a_time)
+    rng = np.random.default_rng(1)
+    rows = [rng.choice(np.arange(1, 41), rng.integers(2, 12), replace=False).tolist()
+            for _ in range(60)]  # fmt: skip
+    params = {"regularization": 3}
+    model = baselines.EASE(replace(cfg("ease"), params=params), train_split(rows, 41), CPU)
+    bought = np.array([[i in r for i in range(42)] for r in rows], dtype=float)
+    wanted = np.zeros((42, 42))
+    for j in range(42):
+        others = np.arange(42) != j
+        x = np.vstack([bought[:, others], math.sqrt(3) * np.eye(41)])
+        wanted[others, j] = np.linalg.lstsq(x, np.append(bought[:, j], np.zeros(41)), rcond=None)[0]
+    assert np.allclose(model.weights, wanted, atol=1e-5) and np.abs(wanted).max() > 0.1
+    assert model.weights.dtype == np.float32 and not model.weights[41].any()
+    scores = model.score(torch.tensor([[0, 0, 5, 1, 9], [0, 0, 0, 0, 7]]))
+    assert scores.dtype == torch.float32
+    assert np.allclose(scores, [wanted[[5, 1, 9]].sum(0), wanted[7]], atol=1e-5)
+
+
 def test_a_setting_that_a_model_does_not_know_is_refused():
     train = train_split([[1, 2, 3], [2, 3]], 4)
-    for arm, name in (("bm25", "neighbors"), ("als", "k1"), ("mostpop", "b")):
+    for arm, name in (("bm25", "neighbors"), ("als", "k1"), ("ease", "alpha"), ("mostpop", "b")):
         wrong = replace(cfg(arm), params={name: 1})
         with pytest.raises(ValueError, match=f"{arm} has no setting {name}"):
             run_mod.ARMS[arm](wrong, train, CPU)
@@ -142,7 +165,8 @@ def test_dense_rank_keeps_ties_and_order():
 def test_statistics_must_come_from_the_runs_training_split():
     train = train_split([[1, 2, 3], [2, 3]], 4)
     other = train_split([[1, 2, 3], [2, 4]], 4)
-    for arm in (baselines.MostPop, baselines.Transition, baselines.ItemItem, baselines.ALS):
+    every = (baselines.MostPop, baselines.Transition, baselines.ItemItem, baselines.ALS)
+    for arm in (*every, baselines.EASE):
         model = arm(cfg("x"), train, CPU)
         model.train_epoch(train, 0)
         with pytest.raises(InvariantError, match="not computed from this training split"):

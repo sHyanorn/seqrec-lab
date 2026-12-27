@@ -1,6 +1,7 @@
-"""The measurement registered in D120: which settings of BM25 and ALS should `seqrec compare` try?
+"""The measurement registered in D120 and D126: which settings of BM25, ALS and EASE should
+`seqrec compare` try?
 
-usage: python scripts/simple_settings.py count WORK SHOP FILE [--jobs 4]
+usage: python scripts/simple_settings.py count WORK SHOP FILE [MODEL ...] [--jobs 4]
        python scripts/simple_settings.py choose WORK
        python scripts/simple_settings.py left-out
        python scripts/simple_settings.py starts WORK FILE
@@ -8,13 +9,15 @@ usage: python scripts/simple_settings.py count WORK SHOP FILE [--jobs 4]
        python scripts/simple_settings.py time WORK CHECKOUT FILE...
 
 FILE is a shop's orders as `seqrec compare` takes them. `count` splits them as that command does and
-scores every setting of the grid on validation and test data. It keeps the ranks in WORK/SHOP, and
-the same command goes on after a stop. `choose` reads the ranks of all shops, writes the grid's
-scores to results/simple-settings/grid.csv and prints the lists of D120: on validation the best one
-of each length, and then what the test data say of it. `left-out` reads grid.csv, makes the lists by
-the same rule from three shops and prints what they take at the fourth. `starts` fits ALS on FILE
-from nine random starts, the first of them that of `seqrec compare`, and writes the scores beside
-BM25's to results/simple-settings/starts.csv. `memory` makes up four shops and writes to memory.csv
+scores every setting of the grid on validation and test data, or those of each MODEL named: bm25,
+als, ease. It keeps the ranks in WORK/SHOP, and the same command goes on after a stop. EASE holds a
+matrix of items by items for each job, so at a large shop give it `--jobs 1` and four threads with
+OPENBLAS_NUM_THREADS=4. `choose` reads the ranks of all shops, writes the scores of the models that
+were counted to results/simple-settings/grid.csv and prints the lists of D120: on validation the
+best one of each length, and then what the test data say of it. `left-out` reads grid.csv, makes
+the lists by the same rule from three shops and prints what they take at the fourth. `starts` fits
+ALS on FILE from nine random starts, the first of them that of `seqrec compare`, and writes the
+scores beside BM25's to results/simple-settings/starts.csv. `memory` makes up four shops and writes to memory.csv
 beside it what each simple model takes there, and what the check of `seqrec compare` names for it;
 it needs Linux and 8 GB. `time` runs the four simple models of the seqrec in CHECKOUT, a clone at
 some commit, on each FILE and on the 100,000 rows of its customers with the lowest CRC-32, and then
@@ -66,7 +69,12 @@ GRID = {
         dict(factors=f, regularization=r, alpha=a, rounds=n)
         for f, r, a, n in product((32, 64, 128, 256), (0.05, 5, 50, 200), (1, 10, 100), (5, 15, 30))
     ],
+    "ease": [
+        dict(regularization=r)
+        for r in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000)
+    ],
 }
+WHOLE = ("bm25", "ease")  # which read a user's whole history
 TODAY = {arm: ARMS[arm].settings for arm in GRID}
 MOST = 6  # settings of a model in the list
 NEAR = 0.99  # of the score of the whole grid's best
@@ -80,7 +88,7 @@ def count_one(job) -> None:
     data, kept, arm, setting = job
     torch.set_num_threads(1)
     splits, _ = load_splits(data, OWN, "orders5")
-    longest = splits.meta["longest_input"] if arm == "bm25" else SPECS[OWN].max_len
+    longest = splits.meta["longest_input"] if arm in WHOLE else SPECS[OWN].max_len
     cfg = RunConfig("grid", OWN, "orders5", arm, 1, "final", params=setting)
     start = time.perf_counter()
     model = ARMS[arm](cfg, splits.train, CPU)
@@ -96,12 +104,12 @@ def count_one(job) -> None:
     part.replace(kept)
 
 
-def count(work: Path, shop: str, file: Path, jobs: int) -> None:
+def count(work: Path, shop: str, file: Path, arms: list[str], jobs: int) -> None:
     at = work / shop
     (at / "ranks").mkdir(parents=True, exist_ok=True)
     prepare(file, {}, at, None, 5, print)
     todo = [(at / "data", at / "ranks" / f"{name(arm, s)}.npz", arm, s)
-            for arm, settings in GRID.items() for s in settings]  # fmt: skip
+            for arm in arms or GRID for s in GRID[arm]]  # fmt: skip
     todo = [job for job in todo if not job[1].exists()]
     print(f"{shop}: {len(todo)} settings to count", flush=True)
     with get_context("spawn").Pool(jobs) as pool:
@@ -125,8 +133,12 @@ def best_lists(ratio: np.ndarray) -> list[tuple[int, ...]]:
 
 
 def choose(work: Path) -> None:
-    rows, score, ranks = [], {}, {}
-    for shop, (arm, settings) in product(SHOPS, GRID.items()):
+    score, ranks = {}, {}
+    grid = {arm: settings for arm, settings in GRID.items()
+            if (work / SHOPS[0] / "ranks" / f"{name(arm, settings[0])}.npz").exists()}  # fmt: skip
+    with OUT.open(encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["model"] not in grid]
+    for shop, (arm, settings) in product(SHOPS, grid.items()):
         for setting in settings:
             with np.load(work / shop / "ranks" / f"{name(arm, setting)}.npz") as x:
                 row = {"shop": shop, "model": arm, "setting": name(arm, setting)}
@@ -137,7 +149,7 @@ def choose(work: Path) -> None:
                 rows.append(row | {"users": len(x["test"]), "fit_s": round(float(x["fit_s"]), 1)})
             score[shop, row["setting"]] = row["validation_ndcg@10"], row["test_ndcg@10"]
     write_csv(OUT, rows)
-    for arm, settings in GRID.items():
+    for arm, settings in grid.items():
         names = [name(arm, s) for s in settings]
         today = name(arm, TODAY[arm])
         validation, test = (np.array([[score[s, n][k] for n in names] for s in SHOPS])
@@ -335,6 +347,7 @@ def main() -> None:
     sub.add_argument("work", type=Path)
     sub.add_argument("shop", choices=SHOPS)
     sub.add_argument("file", type=Path)
+    sub.add_argument("models", nargs="*", metavar="MODEL", help=f"of {', '.join(GRID)}")
     sub.add_argument("--jobs", type=int, default=4)
     commands.add_parser("choose").add_argument("work", type=Path)
     commands.add_parser("left-out")
@@ -348,7 +361,7 @@ def main() -> None:
     sub.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
     if args.command == "count":
-        count(args.work, args.shop, args.file, args.jobs)
+        count(args.work, args.shop, args.file, args.models, args.jobs)
     elif args.command == "time":
         time_all(args.work, args.checkout.resolve(), args.files)
     elif args.command == "left-out":
