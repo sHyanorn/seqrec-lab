@@ -1795,6 +1795,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Model: `EASE` in `baselines.py`. A customer has an item or not, and the scores are the weights of the whole history added up, as for BM25. The inverse is worked out in fp32 and in place.
 - Rule: that of D120, word for word, with EASE as one more model. The two minutes of its point 3 are those of all five simple models. `choose` also sets the list against lambda 500, which `compare` never had. That figure has no say.
 - Measure and limits: as in D120. EASE has no random start.
+- Amendment 2026-12-27, pushed before any of the settings it adds was scored: lambda 20,000, 50,000 and 100,000 join the grid, so it has 16 values. Seen until then were the scores of `uci`, `electronics` and `cosmetics`. At the last the best on validation has lambda 10,000, the highest value of the grid, so a higher one may be better still. The rule stays as it is.
 
 ## D128 Whether the first choice of `seqrec compare` holds without other customers' later orders
 
