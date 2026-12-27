@@ -92,6 +92,10 @@ RQ5_ARMS = ("hstu", "esasrec")
 # hold for these. A plan with any other name is free: both are its owner's choice, and its results
 # say that it is one (D125).
 STUDY_BATCHES = ("m2-", "m3-", "rq3-", "rq4-", "rq5-")
+OWN_NAME = (  # what a refusal of a batch of the study adds
+    f"A plan of your own is free of this under a batch name that begins with none of "
+    f"{', '.join(STUDY_BATCHES)} (D125)"
+)
 FREE = "free"  # the column `plan` of a free plan's runs in every table; the study's have none
 # RQ5's datasets with the number of A2's final seeds on each (D053, D062, D067), which the
 # two arms' final runs take (docs/RQ5-NEW-ARMS.md, section 4.4).

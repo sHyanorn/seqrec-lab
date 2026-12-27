@@ -55,3 +55,12 @@ def test_a_row_from_after_the_date_is_found():
     splits.meta["first"] -= 1
     with pytest.raises(AssertionError):
         date_cut.check(splits, log, 5)
+
+
+def test_another_choice_counts_as_changed_only_where_the_later_test_items_separate_the_two():
+    low, high = np.full((1, 400), 0.3), np.full((1, 400), 0.6)
+    mixed = np.where(np.arange(400) % 2, 0.6, 0.02)[None]  # 0.31 on average, now higher, now lower
+    ranks = {"als": low, "ease": high, "bm25": mixed}
+    assert date_cut.answer("als", "als", ranks) == "the same"
+    assert date_cut.answer("als", "ease", ranks).startswith("changed, ease against als on 400")
+    assert date_cut.answer("als", "bm25", ranks).startswith("cannot tell, bm25 against als on 400")

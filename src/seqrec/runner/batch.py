@@ -15,10 +15,10 @@ from seqrec.data.registry import (
     EXTENSION_ARMS,
     EXTENSION_SEEDS,
     OWN,
+    OWN_NAME,
     RQ5_ARMS,
     RQ5_SEEDS,
     SPECS,
-    STUDY_BATCHES,
     is_free,
 )
 from seqrec.data.store import load_splits, log_path
@@ -75,7 +75,11 @@ def require_data(datasets, data_dir: Path) -> None:
 
 
 class SeedCountRefused(RuntimeError):
-    """A final plan whose seeds do not follow the committed estimate of METHODS 7.5 (D064)."""
+    """A final plan of the study whose seeds do not follow the committed estimate of METHODS 7.5
+    (D064). It also says how a plan of one's own is named."""
+
+    def __init__(self, reason: str):
+        super().__init__(f"{reason}. {OWN_NAME}")
 
 
 SEED_RECORD = "seeds-{dataset}.json"  # written by `seqrec seeds --write`
@@ -162,9 +166,7 @@ def require_seed_record(plan: Plan, runs_dir: Path, committed: Path | None) -> N
         if committed is None or not (committed / name).exists():
             raise SeedCountRefused(
                 f"{dataset}: no {name} among the committed batch files; write it with "
-                "`seqrec seeds --write` after the first five final seeds (METHODS 7.5). The study "
-                f"asks this of its batches. A plan of your own takes a batch name that begins with "
-                f"none of {', '.join(STUDY_BATCHES)} (D125)"
+                "`seqrec seeds --write` after the first five final seeds (METHODS 7.5)"
             )
         record = json.loads((committed / name).read_text(encoding="utf-8"))
         if record.get("dataset") != dataset:
