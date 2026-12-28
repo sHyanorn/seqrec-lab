@@ -4,6 +4,7 @@ import csv
 import gzip
 import json
 import math
+import re
 import shutil
 import time
 import tracemalloc
@@ -1032,7 +1033,7 @@ def test_ease_is_left_out_at_300_000_items_and_the_others_go_on(shop, monkeypatc
     """Its matrix would take 335 GiB (D127)."""
     train = train_split([[1, 2, 3], [2, 300_000]], 300_000)
     arms = [RunConfig("compare", OWN, "orders5", a, 1, "final") for a in ("mostpop", "ease")]
-    kept, (line,) = compare.without_ease(arms, train)  # with the memory that this machine has
+    kept, (line,) = compare.without_ease(arms, arms, train)  # with the memory that this machine has
     assert [c.arm for c in kept] == ["mostpop"]
     assert line.startswith("EASE is left out: its matrix of 300,000 by 300,000 items may take 34")
     _as_if_of(300_000, monkeypatch)
@@ -1046,6 +1047,83 @@ def test_ease_is_left_out_at_300_000_items_and_the_others_go_on(shop, monkeypatc
     shutil.rmtree("own")
     assert _compare("--arms", "ease") == 1 and not RUNS.exists()
     assert "ease may take" in capsys.readouterr().err
+
+
+def test_scores_of_ease_that_are_there_are_listed_where_its_matrix_does_not_fit(shop, monkeypatch):
+    """The same directory on a machine with less memory. Only a fit takes the memory."""
+    more = ("--arms", *compare.SIMPLE)
+    assert _compare(*more, "--validation-only") == 0
+    with monkeypatch.context() as small:
+        _as_if_of(300_000, small)
+        assert _compare(*more, "--validation-only") == 0
+        assert "| EASE |" in Path("own/secret-shop/result.md").read_text()
+        assert _compare(*more) == 0  # its test data are not read yet, which takes a fit
+        assert "| EASE |" not in Path("own/secret-shop/result.md").read_text()
+    assert _compare(*more) == 0
+    there = Path("own/secret-shop/result.md").read_text()
+    _as_if_of(300_000, monkeypatch)
+    assert _compare(*more) == 0
+    assert "| EASE |" in there and Path("own/secret-shop/result.md").read_text() == there
+
+
+UNLIMITED = 9223372036854771712  # as cgroup v1 writes it
+
+
+@pytest.mark.parametrize(
+    "of, groups, left",
+    [
+        ("0::/box", {"box": (3000, 1000, 400)}, 2400),
+        ("0::/a/b", {"a": (2000, 1500, 100), "a/b": (5000, 500, 0)}, 600),
+        ("0::/a/b", {"a": (2000, 1500, 100), "a/b": ("max", 500, 0)}, 600),
+        (
+            "4:memory:/a/b\n1:cpu:/\n0::/",
+            {
+                "memory": (UNLIMITED, 1600, 500),
+                "memory/a": (3000, 1000, 400),
+                "memory/a/b": (UNLIMITED, 900, 0),
+            },
+            2400,
+        ),  # fmt: skip
+        ("4:cpu,memory:/docker/1f", {"memory": (3000, 1000, 400)}, 2400),  # the host's path
+        ("0::/box", {"box": ("max", 1000, 400)}, None),
+        ("1:cpu:/box\n0::/", {"box": (3000, 1000, 400)}, None),
+    ],
+    ids=["v2", "v2 above", "v2 only above", "v1", "v1 in a container", "no limit", "no group"],
+)
+def test_the_memory_left_is_what_the_tightest_control_group_leaves(tmp_path, of, groups, left):
+    """D131. Each group has its limit, what it uses, and the file cache in that."""
+    (tmp_path / "of").write_text(of + "\n")
+    for path, (limit, used, cache) in groups.items():
+        at, v1 = tmp_path / path, path.startswith("memory")
+        at.mkdir(parents=True, exist_ok=True)
+        names = ("limit_in_bytes", "usage_in_bytes") if v1 else ("max", "current")
+        for name, value in zip(names, (limit, used), strict=True):
+            (at / f"memory.{name}").write_text(f"{value}\n")
+        own = f"inactive_file 1\ntotal_inactive_file {cache}" if v1 else f"inactive_file {cache}"
+        (at / "memory.stat").write_text(f"anon 5\n{own}\n")
+    assert min(compare.left_by_groups(tmp_path / "of", tmp_path), default=None) == left
+
+
+@pytest.mark.skipif(not Path("/proc/meminfo").exists(), reason="needs Linux")
+def test_the_free_memory_is_no_more_than_the_control_groups_leave(monkeypatch):
+    monkeypatch.setattr(compare, "left_by_groups", lambda *where: [7, 5])
+    assert compare.free_bytes(CPU) == 5
+    monkeypatch.setattr(compare, "left_by_groups", lambda *where: [])
+    assert compare.free_bytes(CPU) > 2**20
+
+
+def test_the_settings_of_ease_are_those_that_its_grid_gives():
+    """D127: the list that the rule takes, and first the one whose worst shop is better."""
+    at = REPO / "results" / "simple-settings"
+    score = {}
+    with (at / "grid.csv").open(encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            if r["model"] == "ease":
+                score.setdefault(r["setting"], []).append(float(r["validation_ndcg@10"]))
+    best = np.max([*score.values()], axis=0)
+    rule = re.findall(r"^  2: (ease-.*)", (at / "choose.txt").read_text(), re.M)[0].split(", ")
+    rule.sort(key=lambda s: -np.min(score[s] / best))
+    assert [f"ease-{s['regularization']}" for s in compare.TRIED["ease"]] == rule
 
 
 def test_the_choice_of_a_setting_holds_one_matrix_of_ease_at_a_time(monkeypatch):

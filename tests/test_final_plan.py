@@ -144,9 +144,10 @@ def test_the_bert4rec_shuffle_control_runs_on_the_movielens_datasets_only(tmp_pa
         ({"gsasrec": {"dataset": "steam"}}, "gsasrec"),
         ({"bert4rec": {"best_params": ""}}, "bert4rec"),
         ({"sasrec-ss": {"truncated_share": ""}}, "sasrec-ss"),
+        ({"gsasrec": {"plan": "free"}}, "tune is a free plan"),  # it would lose its mark (D125)
     ],
 )
-def test_a_study_that_is_missing_or_has_no_best_trial_stops_the_plan(broken, message):
+def test_a_study_that_is_missing_or_free_or_has_no_best_trial_stops_the_plan(broken, message):
     with pytest.raises(ValueError, match=message):
         final_plan(best(**broken), "ml-1m", "tune", 5, "m3-final-ml-1m")
 

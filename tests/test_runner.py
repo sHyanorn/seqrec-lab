@@ -2079,6 +2079,22 @@ def test_a_free_plan_reads_again_after_a_read_that_was_cut(workspace):
     assert test_access.count_reads(log)["final"] == 2
 
 
+def test_the_table_of_a_free_plan_keeps_tags_apart_and_wants_every_run_tested(workspace):
+    from seqrec.analysis.bootstrap import report
+
+    runs, data = workspace
+    cfgs, out = [_cfg(batch="mine", tag=t) for t in "ab"], runs.parent / "table.csv"
+    for cfg in cfgs:
+        run_mod.execute(cfg, runs, data, CPU, **QUIET)
+    run_mod.test_run(cfgs[0], runs, data, CPU, **QUIET)
+    with pytest.raises(ValueError, match="-b is trained, not tested"):
+        report(runs / "mine", out)
+    run_mod.test_run(cfgs[1], runs, data, CPU, **QUIET)
+    report(runs / "mine", out)
+    (row,) = _read_csv(out)
+    assert {row["a"], row["b"]} == {f"{cfgs[0].arm}-{t}" for t in "ab"}
+
+
 def test_the_same_plan_under_a_name_of_the_study_keeps_the_studys_checks(workspace):
     from seqrec.runner.batch import SeedCountRefused, require_seed_record
     from seqrec.runner.config import Plan

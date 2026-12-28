@@ -105,8 +105,8 @@ def study_sizes() -> dict[str, tuple[int, float]]:
 
 
 def free_bytes(device: torch.device) -> int | None:
-    """Memory free for this process on the device, or on the host for a CPU: the smaller of
-    what the system and its cgroup leave. None where the system does not say."""
+    """Memory free for this process on the device, or on the host for a CPU: the smallest of
+    what the system and the process's control groups leave. None where the system does not say."""
     if device.type == "cuda":
         return torch.cuda.mem_get_info(device)[0]
     try:
@@ -117,12 +117,36 @@ def free_bytes(device: torch.device) -> int | None:
             return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
         except (AttributeError, ValueError, OSError):
             return None
+    return min([free, *left_by_groups(Path("/proc/self/cgroup"), Path("/sys/fs/cgroup"))])
+
+
+def left_by_groups(of: Path, root: Path) -> list[int]:
+    """What the memory limits of the control groups that `of` names leave, those of the groups
+    above each included, in cgroup v2 and v1 under `root` (D131). The file cache that the kernel
+    can drop at once (inactive_file) counts as free, as it does in MemAvailable. In a container
+    the path may be the host's, and its own group is then the top one here."""
     try:
-        limit = Path("/sys/fs/cgroup/memory.max").read_text().strip()
-        used = int(Path("/sys/fs/cgroup/memory.current").read_text())
-        return free if limit == "max" else min(free, int(limit) - used)
-    except (OSError, ValueError):
-        return free
+        lines = of.read_text().splitlines()
+    except OSError:
+        return []
+    left = []
+    for number, names, path in (line.split(":", 2) for line in lines):
+        if "memory" in names.split(","):
+            top, files = root / "memory", ("memory.limit_in_bytes", "memory.usage_in_bytes")
+            cache = "total_inactive_file"
+        elif number == "0":
+            top, files, cache = root, ("memory.max", "memory.current"), "inactive_file"
+        else:
+            continue
+        group = top / path.lstrip("/")
+        for at in (group, *group.parents):
+            with suppress(OSError, ValueError):  # no such group here, or no limit: "max"
+                limit, used = (int((at / f).read_text()) for f in files)
+                stat = dict(x.split() for x in (at / "memory.stat").read_text().splitlines())
+                left.append(limit - used + int(stat.get(cache, 0)))
+            if at == top:
+                break
+    return left
 
 
 def _gib(n: float) -> str:
@@ -178,14 +202,32 @@ def needed_bytes(cfg: RunConfig, train: TrainSplit) -> tuple[float, float]:
     return 0.3 * 2**30 + tables + max(logits + layers, scoring), logits
 
 
-def without_ease(cfgs: list[RunConfig], train: TrainSplit) -> tuple[list[RunConfig], list[str]]:
-    """The runs without those of EASE where its matrix does not fit into the memory of the host,
-    and the line that says so (D127). Where EASE is all there is, `check_training` stops."""
+def unscored(cfgs: list[RunConfig], runs_dir: Path, tested: bool) -> list[RunConfig]:
+    """The runs of the arms that do not have all their scores in `runs_dir`: of each run on
+    validation, and of one for each seed on test data. The others take no memory any more."""
+
+    def scored(arm: str) -> bool:
+        runs = [c for c in cfgs if c.arm == arm]
+        has = lambda f: sum((run_dir_of(c, runs_dir) / f).exists() for c in runs)  # noqa: E731
+        return has("summary.json") == len(runs) and (
+            not tested or has("test.json") == len({c.seed for c in runs})
+        )
+
+    return [c for c in cfgs if not scored(c.arm)]
+
+
+def without_ease(
+    cfgs: list[RunConfig], waiting: list[RunConfig], train: TrainSplit
+) -> tuple[list[RunConfig], list[str]]:
+    """The runs without those of EASE where they are among the `waiting` and its matrix does not
+    fit into the memory of the host, and the line that says so (D127). Where EASE is all there
+    is, `check_training` stops."""
     others = [c for c in cfgs if c.arm != "ease"]
+    ease = [c for c in waiting if c.arm == "ease"]
     free = free_bytes(torch.device("cpu"))
-    if not others or others == cfgs or free is None:
+    if not others or not ease or free is None:
         return cfgs, []
-    need = max(needed_bytes(c, train)[0] for c in cfgs if c.arm == "ease")
+    need = max(needed_bytes(c, train)[0] for c in ease)
     if need <= free:
         return cfgs, []
     return others, [
@@ -830,17 +872,18 @@ def compare(
     else:
         used, said = settings(splits, dataset)
     cfgs = configs(splits, used, arms, seeds, max_epochs, ce_chunk)
-    cfgs, left_out = without_ease(cfgs, splits.train)
+    runs_dir = out / "runs"
+    waiting = unscored(cfgs, runs_dir, not validation_only)
+    cfgs, left_out = without_ease(cfgs, waiting, splits.train)
     for line in left_out:
         log(f"[compare] {line}")
     said = left_out + said
-    runs_dir = out / "runs"
     if not max_epochs:
         cfgs = [as_begun(c, runs_dir) for c in cfgs]
     if clash := config_conflicts(cfgs, runs_dir):
         raise Stop(f"{out} holds {clash[0]} from other flags; give those it was started with, or "
                    "name another --dir")  # fmt: skip
-    check_training(cfgs, splits.train, device, log)
+    check_training(unscored(cfgs, runs_dir, not validation_only), splits.train, device, log)
     say_time(cfgs, splits, runs_dir, device, log)
 
     def train(cfgs: list[RunConfig], plan: Path) -> None:
