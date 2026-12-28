@@ -6,6 +6,7 @@ usage: python scripts/simple_settings.py count WORK SHOP FILE [MODEL ...] [--job
        python scripts/simple_settings.py left-out
        python scripts/simple_settings.py starts WORK FILE
        python scripts/simple_settings.py reader WORK FILE
+       python scripts/simple_settings.py study WORK
        python scripts/simple_settings.py memory WORK
        python scripts/simple_settings.py time WORK CHECKOUT FILE...
 
@@ -19,7 +20,10 @@ validation the best one of each length, and then what the test data say of it. `
 grid.csv, makes the lists by the same rule from three shops and prints what they take at the
 fourth. `starts` fits ALS on FILE from nine random starts, the first of them that of `seqrec
 compare`, and writes the scores beside BM25's to results/simple-settings/starts.csv. `reader`
-prints EASE as a reader had run it before D126, beside ALS. `memory` makes up four shops and writes
+prints EASE as a reader had run it before D126, beside ALS. `study` is the measurement of D130: it
+fits the settings of BM25, ALS and EASE on two datasets of the study, which `seqrec data prepare`
+made, and writes the scores of the best on validation beside the study's own to
+results/simple-settings/study.csv. `memory` makes up four shops and writes
 to memory.csv beside it what each simple model takes there, and what the check of `seqrec compare`
 names for it; it needs Linux and 16 GB, and leaves EASE out where its matrix is larger than 8 GiB.
 `time` runs the five simple models of the seqrec in CHECKOUT, a clone at some commit, on each FILE
@@ -263,6 +267,41 @@ def reader(work: Path, file: Path) -> None:
           f"{np.expm1(high):+.1%})")  # fmt: skip
 
 
+def study(work: Path) -> None:
+    """Of each model the setting ahead on validation alone reads test data (D130)."""
+    rows = []
+    for dataset in ("ml-1m", "video-games"):
+        splits, _ = load_splits(REPO_ROOT / "data", dataset, "loo")
+        for arm in GRID:
+            whole = int(splits.full.lengths().max())
+            longest = whole if arm in WHOLE else SPECS[dataset].max_len
+            tried = []
+            for setting in TRIED[arm]:
+                cfg = RunConfig("simple-study", dataset, "loo", arm, 1, "final", params=setting)
+                model = ARMS[arm](cfg, splits.train, CPU)
+                score = evaluate(model.score, splits.validation, longest, CPU).metrics["ndcg@10"]
+                tried.append((score, name(arm, setting), model))
+                print(dataset, tried[-1][1], f"validation {score:.4f}", flush=True)
+            score, setting, model = max(tried, key=lambda x: x[0])
+            test = read_test(splits.test, phase="final", log_path=work / "test_access.jsonl",
+                             run_id=f"{dataset}-{setting}", git_commit=git_commit(),
+                             checkpoint_hash="", earlier_anchor_reads=0)  # fmt: skip
+            tested = evaluate(model.score, test, longest, CPU).metrics["ndcg@10"]
+            rows.append({"dataset": dataset, "model": arm, "setting": setting, "runs": 1,
+                         "validation_ndcg@10": score, "test_ndcg@10": tested})  # fmt: skip
+        with (REPO_ROOT / "results" / "analysis" / "arms.csv").open(encoding="utf-8") as f:
+            rows += [
+                {"dataset": dataset, "model": r["arm"], "setting": "the study's", "runs": r["runs"]}
+                | {k: float(r[f"{k}_mean"]) for k in ("validation_ndcg@10", "test_ndcg@10")}
+                for r in csv.DictReader(f)
+                if (r["dataset"], r["split"], r["shuffle"]) == (dataset, "loo", "none")
+            ]
+    rows.sort(key=lambda r: (r["dataset"], -r["validation_ndcg@10"]))
+    for r in rows:
+        print(*(f"{x:.4f}" if isinstance(x, float) else x for x in r.values()))
+    write_csv(OUT.with_name("study.csv"), rows)
+
+
 def made_up(rows: int, items: int, users: int, file: Path) -> None:
     """Orders of customers with five rows or more, on items of falling popularity."""
     random = np.random.default_rng(0)
@@ -384,6 +423,7 @@ def main() -> None:
     sub = commands.add_parser("reader")
     sub.add_argument("work", type=Path)
     sub.add_argument("file", type=Path)
+    commands.add_parser("study").add_argument("work", type=Path)
     commands.add_parser("memory").add_argument("work", type=Path)
     sub = commands.add_parser("time")
     sub.add_argument("work", type=Path)
@@ -400,6 +440,8 @@ def main() -> None:
         starts(args.work, args.file)
     elif args.command == "reader":
         reader(args.work, args.file)
+    elif args.command == "study":
+        study(args.work)
     elif args.command == "memory":
         memory(args.work)
     else:
