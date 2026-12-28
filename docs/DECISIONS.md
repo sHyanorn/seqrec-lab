@@ -1843,3 +1843,21 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
   - Changed: they name two, and the interval does not hold 0.
 - What follows: if the choice stays at all four, the result gets a sentence on what the models have learned from, and nothing else changes. If it changes at one, no option is built, and the owner decides with the table. Where the answer is "cannot tell", the table is shown and named so.
 - Limits: one date for each file. Fewer customers are asked than by `compare`, and others, so a change may also come from chance.
+
+## D129 The first choice stays at two files of four, and the other two cannot tell
+
+- Date: 2026-12-28. Status: answers D128 by its rule, without a change to it. No registered rule, test, family, threshold or committed result of the study changes.
+- Answer: no file shows another first choice when nothing from after a date is learned from. `uci` and `cosmetics` name the same model. `electronics` and `video-games` name another one, and the orders after the date do not separate it from the one named before.
+- The first choice both ways, and the difference in NDCG@10 between the two on the test items after the date, with its 95% interval (`results/simple-settings/date-cut.csv`):
+
+  | File, customers asked after the date | By the last order | By the date | The second against the first | Answer |
+  |---|---|---|---|---|
+  | `uci`, 685 | EASE | EASE | | the same |
+  | `electronics`, 679 | EASE | BM25 | -6.7% (-23.9% to +11.4%) | cannot tell |
+  | `cosmetics`, 1,483 | BM25 | BM25 | | the same |
+  | `video-games`, 3,144 | EASE | Transition | -1.7% (-29.8% to +36.3%) | cannot tell |
+
+- With the networks the three shops give the same answers. By the date too, no network is shown to beat the simple model named. At `electronics` SASRec-CE is ahead of BM25 on validation, 0.0428 to 0.0392, and on the test items it is 5.2% below (-37.9% to +48.2%). At the other two the best network is clearly below.
+- The scores differ by the date. The model named by the last order goes from 0.0444 to 0.0323 at `uci`, from 0.0275 to 0.0151 at `electronics` and from 0.0476 to 0.0105 at `video-games`, and from 0.0262 up to 0.0280 at `cosmetics`. Other customers are asked, and about later orders, so this does not measure what a model gains from other customers' later orders. At `video-games` the test orders come about one to two and a half years after the last row learned from, at the shops four days to six weeks. The figures of `compare` are no forecast.
+- What follows, as D128 has it: the result says what the models have learned from, the README names it under its limits, and no option is built.
+- Limits: those of D128. "Cannot tell" is no proof that the choice holds, since on so few customers a difference of a fifth would not show. The networks have one seed and one setting each.
