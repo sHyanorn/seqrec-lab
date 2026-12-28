@@ -1,6 +1,6 @@
 # The example of RERUN, run once
 
-The commands under "Check one claim" in [RERUN](../../docs/RERUN.md), from a fresh clone at 3373b39 on four 2.3 GHz cores without a GPU, 2026-12-27. It is a free plan and no result of the study (D125).
+The commands under "Check one claim" in [RERUN](../../docs/RERUN.md), from a fresh clone at b316926 on four 2.3 GHz cores without a GPU, 2026-12-27. It is a free plan and no result of the study (D125).
 
 - `ce-bce.csv`: the table, as `bootstrap` wrote it.
 - `ce-bce-runs.csv`: the six runs, from `seqrec export`. The column `gpu_hours` holds the hours of training and validation, here on the processor.

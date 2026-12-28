@@ -1785,7 +1785,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - `seqrec bootstrap` gives a free plan its table: every pair of its arms on one dataset and split, the higher first, with both scores and the interval over users and seeds of METHODS 7.6. For the study it gives the families F1 and F2 as before.
 - `seqrec compare` writes free plans, so its exception for a reader's own file (D103) is now this rule.
 - Found on the way, 2026-12-27: `ca-certificates` 20261130ubuntu0.24.04.1 puts "emSign Root CA - G1" on Ubuntu's list of refused roots, and the chain of files.grouplens.org ends in it. A machine with that package cannot download MovieLens-1M, in Python or with curl. A GitHub runner with the package of August still could. RERUN says how to get the file otherwise, and the pinned SHA-256 checks it.
-- Tried, 2026-12-27: the commands of RERUN in a fresh clone at 3373b39, with the file from the copy that RERUN names. Nothing refused, and the table gives full cross-entropy +34.3% (+28.1% to +40.9%) over BCE (`results/rerun/ce-bce.csv`). The study has +34.3% (+32.4% to +36.2%) with larger models that were tuned, so the same first figure is partly chance.
+- Tried, 2026-12-27: the commands of RERUN in a fresh clone at b316926, with the file from the copy that RERUN names. Nothing refused, and the table gives full cross-entropy +34.3% (+28.1% to +40.9%) over BCE (`results/rerun/ce-bce.csv`). The study has +34.3% (+32.4% to +36.2%) with larger models that were tuned, so the same first figure is partly chance.
 - Limit: whoever changes the program or rewrites the records of a run can make them say anything. The rule covers the plan and the directory it was run in.
 
 ## D126 Which settings of EASE `seqrec compare` should try
@@ -1824,7 +1824,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 
 - So the model to use is another one at three of the four files, and only at `video-games` do the test items show that EASE is better than the one before. No answer about the networks changes. At `cosmetics` BM25 stays ahead on validation, 0.0291 to 0.0287, and EASE has 0.0281 on the test items, 7.1% above it (-5.7% to +22.1%).
 - The networks were trained anew for this, on another machine than for D124, with the same settings and seed. At `cosmetics` SASRec-CE came to 0.0158 in place of 0.0190, with its best epoch at 12 in place of 65. One seed gives no firmer figure than that. EASE changes nothing in this row, so the README keeps D124's figure, the better one for the network, and names the other below its table.
-- A reader trained the networks of two shops once more on 2026-12-28, at 4e1ee8d with the same settings, seed 1 and two threads of a CPU. No answer changes.
+- A reader trained the networks of two shops once more on 2026-12-28, at 7ecf9ad with the same settings, seed 1 and two threads of a CPU. No answer changes.
   - At `uci` SASRec-CE came to 0.0284 on the test items in place of 0.0282, SASRec-SS to 0.0300 in place of 0.0278 and SASRec-BCE to 0.0279 in place of 0.0278. SASRec-SS was the one ahead on validation, 0.0309 to 0.0302, where here SASRec-CE is, 0.0306 to 0.0299. The best network is then 32.3% below EASE (-45.6% to -16.2%) in place of 36.5%.
   - At `electronics` SASRec-SS came to 0.0257 again, SASRec-CE to 0.0255 in place of 0.0258 and SASRec-BCE to 0.0215 in place of 0.0214.
 - At `electronics` the networks were not trained again with `--settings all`. D124 did that, and SASRec-SS with Video_Games' settings was the one ahead on validation, as it is here.
@@ -1903,5 +1903,5 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Decision: `left_by_groups` in `compare.py` takes the groups from `/proc/self/cgroup` and reads the limit and the use of each and of those above it, in cgroup v2 and v1. The smallest rest counts, or MemAvailable where that is smaller.
 - The file cache that the kernel can drop at once (`inactive_file`) counts as free. The same reader saw EASE left out within 3.5 GB, where the job finishes within 2.75 GB.
 - In a container `/proc/self/cgroup` may name a path of the host that is not there. The container's own group is then the top one that it sees, which is read too.
-- Tried, 2026-12-28: a made-up shop with 19,269 items left, in a group of cgroup v1 with 1.9 GB. The code of 4e1ee8d was killed in `compare` and in `lists --model ease`. Now `compare` leaves EASE out, with 1.4 GiB free for 2.1, and finishes, and `lists` says why it stops.
+- Tried, 2026-12-28: a made-up shop with 19,269 items left, in a group of cgroup v1 with 1.9 GB. The code of 7ecf9ad was killed in `compare` and in `lists --model ease`. Now `compare` leaves EASE out, with 1.4 GiB free for 2.1, and finishes, and `lists` says why it stops.
 - Limit: the check does not see `ulimit -v`.

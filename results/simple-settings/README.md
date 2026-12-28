@@ -17,6 +17,6 @@ The answers are D120 to D124, D127 and D130 of [DECISIONS](../../docs/DECISIONS.
 - `-before`: the code of 7d4c0d3, which has the settings of main at 9c3752c.
 - `-after`: the code of c2153f9, which `src/` keeps until 913315e.
 - `-all`: the same code with `--settings all`.
-- `-ease`: the code of 391e3e3, with EASE. At `video-games` it compares the simple models alone.
+- `-ease`: the code of 68908f6, with EASE. At `video-games` it compares the simple models alone.
 
 In the first three the column Minutes leaves out the fits of the simple models, which take up to minutes (`fit_s` in `grid.csv`). Later commits count them and word the advice for a server in another way.
