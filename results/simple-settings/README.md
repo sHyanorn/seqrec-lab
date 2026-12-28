@@ -1,11 +1,12 @@
 # The settings of BM25, ALS and EASE in `seqrec compare`
 
-The answers are D120 to D124 and D127 of [DECISIONS](../../docs/DECISIONS.md). `scripts/simple_settings.py` writes the files:
+The answers are D120 to D124, D127 and D130 of [DECISIONS](../../docs/DECISIONS.md). `scripts/simple_settings.py` writes the files:
 
 - `grid.csv` and `choose.txt`: `choose`, on the ranks that `count` leaves.
 - `left-out.txt`: what `left-out` prints.
 - `starts.csv`: `starts`, on the file of `uci`.
 - `reader.txt`: the last line of `reader`, on the files of `uci` and `video-games`.
+- `study.csv`: `study`, with the study's own scores from `results/analysis/arms.csv`.
 - `memory.csv`: `memory`.
 - `times.csv`: `time`, at the commit in its first column.
 

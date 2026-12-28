@@ -1781,6 +1781,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
   - The label is written into `test.json` at the read. A run directory that is moved under a name of the study afterwards keeps it, in its batch file too.
 - Where it says so: the first line of `run`, each score that `test` prints, `test.json`, the column `plan` of the batch file, `overview.csv` and `tuning_best.csv`, the tables of `bootstrap` and of `rq4`, and a line under `seeds`, `anchors` and `budget`. `analyze` holds the registered tests and refuses a free plan. The study's files have no such column, so none of them changes.
 - The test reads of a free plan count toward the study's limit for an anchor, since whoever made them has seen the scores. The study's reads do not count for a free plan.
+- `seqrec final-plan` refuses the tuning table of a free plan, since the plan that it writes has a name of the study. Added 2026-12-28.
 - `seqrec bootstrap` gives a free plan its table: every pair of its arms on one dataset and split, the higher first, with both scores and the interval over users and seeds of METHODS 7.6. For the study it gives the families F1 and F2 as before.
 - `seqrec compare` writes free plans, so its exception for a reader's own file (D103) is now this rule.
 - Found on the way, 2026-12-27: `ca-certificates` 20261130ubuntu0.24.04.1 puts "emSign Root CA - G1" on Ubuntu's list of refused roots, and the chain of files.grouplens.org ends in it. A machine with that package cannot download MovieLens-1M, in Python or with curl. A GitHub runner with the package of August still could. RERUN says how to get the file otherwise, and the pinned SHA-256 checks it.
@@ -1802,7 +1803,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 ## D127 EASE gets two settings in `seqrec compare`
 
 - Date: 2026-12-27. Status: answers D126 by its rule, without a change to it. No registered rule, test, family, threshold or committed result of the study changes, and the study has no EASE.
-- The list, which validation alone chose: lambda 200 and lambda 50. The first stands first because its worst shop on validation is better, 98.4% of the grid's best against 94.8%.
+- The list, which validation alone chose: lambda 200 and lambda 50. The first stands first because its worst shop on validation is better, 98.4% of the grid's best against 95.1%.
 - Length: one setting is too few. Lambda 200 alone keeps 97.1% of the grid's best test score at `video-games` and 98.0% at `electronics`. With both the lowest share is 100%.
 - `uci` and `cosmetics` take lambda 200, `electronics` and `video-games` lambda 50.
 - The three values of the amendment in D126 changed nothing. At `cosmetics` lambda 10,000 stays the best on validation.
@@ -1810,6 +1811,7 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - Time (`times.csv`): `compare` with all five simple models took 4 to 22 s on 100,000 rows of `uci`, `electronics` and `cosmetics`, and 29 s to 4.7 minutes on their full files. Point 3 of the rule allows two minutes for the first.
 - Memory (`memory.csv`, four made-up shops): EASE took 0.59 GiB with 10,000 items, where `compare` names 0.87, and 6.7 with 40,000, where it names 7.06. The number of customers changed nothing. The matrix grows with the square of the items: 100,000 of them need 37 GiB, and 300,000 need 335.
 - The reader's figures of D126 come out almost the same with lambda 100 and the last 50 items of a history (`reader.txt`): +5.9% (+4.1% to +7.6%) over ALS at `video-games` and +0.9% (-9.4% to +12.4%) at `uci`. That the reader ran it so is a guess. `compare` gives EASE the whole history, as it gives BM25.
+- Where the matrix does not fit, `compare` leaves EASE out and says so. Scores of EASE that its directory already holds are listed all the same, since only a fit takes the memory. Added 2026-12-28.
 - At a shop that the list was not made from (`left-out.txt`) it keeps 92.8% of the grid's best test score at `uci` and 99.1% or more at the others.
 - What it changes in the answer of `compare FILE` (`compare-<shop>-ease.md`): NDCG@10 on the test items, and the 95% interval of the difference from the simple model named now. The networks have Video_Games' settings and seed 1, as in D124:
 
@@ -1844,10 +1846,10 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 - What follows: if the choice stays at all four, the result gets a sentence on what the models have learned from, and nothing else changes. If it changes at one, no option is built, and the owner decides with the table. Where the answer is "cannot tell", the table is shown and named so.
 - Limits: one date for each file. Fewer customers are asked than by `compare`, and others, so a change may also come from chance.
 
-## D129 The first choice stays at two files of four, and the other two cannot tell
+## D129 Two files of four keep their first choice, and the later orders do not judge the other two
 
 - Date: 2026-12-28. Status: answers D128 by its rule, without a change to it. No registered rule, test, family, threshold or committed result of the study changes.
-- Answer: no file shows another first choice when nothing from after a date is learned from. `uci` and `cosmetics` name the same model. `electronics` and `video-games` name another one, and the orders after the date do not separate it from the one named before.
+- Answer: `uci` and `cosmetics` name the same model when nothing from after a date is learned from. `electronics` and `video-games` name another one, and the orders after the date do not tell which of the two is better there.
 - The first choice both ways, and the difference in NDCG@10 between the two on the test items after the date, with its 95% interval (`results/simple-settings/date-cut.csv`):
 
   | File, customers asked after the date | By the last order | By the date | The second against the first | Answer |
@@ -1864,10 +1866,39 @@ Numbered decision records (D001 onwards). Reference numbers point to [SPEC.md](S
 
 ## D130 BM25, ALS and EASE on two datasets of the study
 
-- Date: 2026-12-28. Status: registered before any of its scores was made here. No registered rule, test, family, threshold or committed result of the study changes.
+- Date: 2026-12-28. Status: registered before any of its scores was made here, and answered on the same day by its rule. No registered rule, test, family, threshold or committed result of the study changes.
+- Answer: on both datasets a network is clearly better. SASRec-CE scores 51.9% above the best simple model on MovieLens-1M and 28.7% on Video_Games.
 - Problem: the README begins with three shops where no network was shown to beat the best simple model. It does not say that there are data on which one does, so a reader may give up networks everywhere. The study's own simple models are best sellers and what followed the last item.
 - Known before, from a reader's run on the study's split: EASE has a test NDCG@10 of 0.0535 on MovieLens-1M and 0.0477 on Video_Games. The study's means for SASRec-CE are 0.1913 and 0.0615.
 - Data: MovieLens-1M and Video_Games, the study's leave-one-out split. It asks for a customer's last row, where `compare` asks for the last order.
 - Models: the settings that `compare` tries for BM25, ALS and EASE (D121, D127), each fitted on the training part. Of each model the setting ahead on validation reads test data, and no other. As in `compare`, BM25 and EASE get the whole history. ALS gets the last rows that the study gives its models, 200 on MovieLens-1M and 50 on Video_Games.
 - Command: `python scripts/simple_settings.py study WORK`. It writes `results/simple-settings/study.csv`, with the study's own arms from `results/analysis/arms.csv` beside them.
 - Reading: the simple model is the one of the five that is ahead on validation, and the network is SASRec-CE, which is ahead on validation on both datasets. The README calls the network clearly better on a dataset where its mean test NDCG@10 is at least 10% above that of the simple model, and gives the difference. It gives no interval, since the customers' scores of the networks are not in the repository. A score between 0 and 1 with mean m has a variance of at most m(1 - m), so the draw of 6,040 or 94,762 customers moves such a ratio by less than 9% at 95%.
+- Result (`study.csv`), the mean of the study's seeds for a network:
+
+  | NDCG@10 | MovieLens-1M, validation | Test | Video_Games, validation | Test |
+  |---|---|---|---|---|
+  | SASRec-CE | 0.2062 | 0.1913 | 0.0705 | 0.0615 |
+  | SASRec-SS | 0.1937 | 0.1834 | 0.0673 | 0.0585 |
+  | gSASRec | 0.1950 | 0.1836 | 0.0651 | 0.0566 |
+  | BERT4Rec | 0.1666 | 0.1611 | 0.0578 | 0.0501 |
+  | SASRec-BCE | 0.1517 | 0.1425 | 0.0494 | 0.0440 |
+  | EASE | 0.0526 | 0.0535 | 0.0550 | 0.0477 |
+  | ALS | 0.0479 | 0.0474 | 0.0538 | 0.0445 |
+  | BM25 | 0.0375 | 0.0384 | 0.0474 | 0.0405 |
+  | Transition | 0.1345 | 0.1259 | 0.0465 | 0.0405 |
+  | MostPop | 0.0207 | 0.0180 | 0.0136 | 0.0126 |
+
+- The simple model ahead on validation is Transition on MovieLens-1M, which goes by the last film alone, and EASE on Video_Games. EASE has the scores that the reader named.
+- The loss decides on Video_Games: with BCE and one negative SASRec stays 7.8% below EASE.
+- Why a network wins here and not at the shops was not measured. After preprocessing these two have 999,611 and 814,586 rows and the shops 62,156 to 520,180, the networks were tuned on them, and they are asked for a customer's last row, where `compare` asks for the last order.
+
+## D131 The check of memory reads every control group of the process
+
+- Date: 2026-12-28. Status: accepted. It changes nothing of the study.
+- Problem: `compare` and `lists` ask before a fit whether the memory is enough (D122, D127). They read the limit of a container from `/sys/fs/cgroup/memory.max` alone. A reader ran them on 20,000 items in a group of cgroup v1 with 1.9 GB. The check named 2.2 GiB of 8.4 GiB free, and the system killed both commands.
+- Decision: `left_by_groups` in `compare.py` takes the groups from `/proc/self/cgroup` and reads the limit and the use of each and of those above it, in cgroup v2 and v1. The smallest rest counts, or MemAvailable where that is smaller.
+- The file cache that the kernel can drop at once (`inactive_file`) counts as free. The same reader saw EASE left out within 3.5 GB, where the job finishes within 2.75 GB.
+- In a container `/proc/self/cgroup` may name a path of the host that is not there. The container's own group is then the top one that it sees, which is read too.
+- Tried, 2026-12-28: a made-up shop with 19,269 items left, in a group of cgroup v1 with 1.9 GB. The code of 4e1ee8d was killed in `compare` and in `lists --model ease`. Now `compare` leaves EASE out, with 1.4 GiB free for 2.1, and finishes, and `lists` says why it stops.
+- Limit: the check does not see `ulimit -v`.

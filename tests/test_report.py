@@ -14,6 +14,7 @@ import pytest
 
 from seqrec.analysis import budget, families, report
 from seqrec.cli import main as cli_main
+from seqrec.runner.config import SIMPLE
 
 REPO = Path(__file__).resolve().parents[1]
 # SHA-256 of the README's results table as approved at 550a72f, written by hand before the
@@ -453,7 +454,7 @@ def typed_errors(root: Path) -> list[str]:
         return f"| {name} {simple[4]} | {network[4]} | {network[6]} |"
 
     *shops, again = [shop(x) for x in compared.values()]
-    first, second = (x.split(" | ")[1] for x in (shops[-1], again))  # the same seed twice
+    second = again.split(" | ")[1]  # of the same seed
     known |= set(GROUP.findall(" ".join(shops)))
     st_ce = finite("steam", A2)
     data = root / "results" / "data"
@@ -481,6 +482,16 @@ def typed_errors(root: Path) -> list[str]:
         if x["to_use"] == "True":
             named.setdefault(x["shop"], []).append(x["model"])
     stayed = words[sum(a == b for a, b in named.values())]
+    simple = REPO / "results" / "simple-settings"
+    ahead = lambda x: float(x["validation_ndcg@10"])  # noqa: E731
+    leads = []  # SASRec-CE's over the simple model ahead on validation (D130)
+    for d in ("ml-1m", "video-games"):
+        rows = [x for x in report.read(simple / "study.csv") if x["dataset"] == d]
+        best = max((x for x in rows if x["model"] in SIMPLE), key=ahead)
+        (ce,) = (x for x in rows if x["model"] == A2)
+        leads.append(100 * (float(ce["test_ndcg@10"]) / float(best["test_ndcg@10"]) - 1))
+    times = [float(x["seconds"]) for x in report.read(simple / "times.csv")[-24:]
+             if x["command"] == "compare" and "-" not in x["file"]]  # fmt: skip
     traced = {
         "README.md": [
             f"{bt['truncated']} of its {bt['trials']} tuning trials were truncated",
@@ -489,7 +500,10 @@ def typed_errors(root: Path) -> list[str]:
             MEASURED,
             TIMED,
             *shops,
-            f"the network scored {second} in place of {first}.",
+            f"with the same seed the cosmetics network came to {second}.",
+            f"scores {leads[0]:.1f}% above the best simple model on a million film ratings "
+            f"(MovieLens-1M) and {leads[1]:.1f}% above it on 0.8 million game reviews",
+            f"simple models, {min(times):.0f} s to {max(times) / 60:.1f} minutes for the shops",
             f"{stayed} of {words[len(named)]} files gave the same first choice",
             printed,
             SERVED,
@@ -646,7 +660,9 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "2.9% to 22.8% above", "2.9% to 28.2% above"),
         ("README.md", "ends 1.8% to 4.8% below", "ends 1.8% to 4.1% below"),
         ("README.md", "| EASE 0.0275 | 0.0257 |", "| EASE 0.0275 | 0.0275 |"),
-        ("README.md", "scored 0.0158 in place of", "scored 0.0185 in place of"),
+        ("README.md", "network came to 0.0158", "network came to 0.0185"),
+        ("README.md", "28.7% above it", "27.8% above it"),
+        ("README.md", "29 s to 4.7 minutes", "29 s to 7.4 minutes"),
         ("README.md", "two of four files", "three of four files"),
         ("README.md", "| -27.5% (-40.6% to", "| -25.7% (-40.6% to"),
         ("README.md", "scores 9.8% higher in NDCG@10", "scores 8.9% higher in NDCG@10"),
