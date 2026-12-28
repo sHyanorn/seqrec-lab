@@ -429,8 +429,10 @@ Added with D130 and D131, in the same way.
 
 | Mutation | Test | Caught by |
 |---|---|---|
-| The limit read from the process's own control group alone, from cgroup v1 or from v2 not at all, or the file cache counted as taken | `tests/test_compare.py::test_the_memory_left_is_what_the_tightest_control_group_leaves` | groups written by hand |
+| The limit read from the process's own control group alone, from cgroup v1 or from v2 not at all, the file cache counted as taken, or its part in use (`active_file`) as free | `tests/test_compare.py::test_the_memory_left_is_what_the_tightest_control_group_leaves` | groups written by hand |
 | The limits of the control groups not used | `tests/test_compare.py::test_the_free_memory_is_no_more_than_the_control_groups_leave` | two limits below what the system has |
+| One scored setting of EASE taken for both | `tests/test_compare.py::test_ease_with_one_of_its_settings_scored_still_takes_the_memory` | one of the two scores gone |
+| Test scores of a setting that is not the one ahead taken for the arm's | `tests/test_compare.py::test_an_arm_is_not_done_before_the_setting_ahead_has_its_test_scores` | two settings, of which the other was tested |
 | Scores of EASE that are there left out of the result, or a stop where no fit is left | `tests/test_compare.py::test_scores_of_ease_that_are_there_are_listed_where_its_matrix_does_not_fit` | the same directory with less memory |
 | Other settings of EASE, or the two in the other order | `tests/test_compare.py::test_the_settings_of_ease_are_those_that_its_grid_gives` | the committed grid |
 | Two tags of an arm in one row of a free plan's table, or a run without test scores passed over | `tests/test_runner.py::test_the_table_of_a_free_plan_keeps_tags_apart_and_wants_every_run_tested` | two tags, of which one is tested later |
