@@ -476,6 +476,11 @@ def typed_errors(root: Path) -> list[str]:
                              if d == "steam" and a != A5)  # fmt: skip
     (example,) = report.read(REPO / "results" / "rerun" / "ce-bce.csv")
     known.add(report.interval(example))
+    named = {}  # the first choice of each file, by the last order and by a date
+    for x in report.read(REPO / "results" / "simple-settings" / "date-cut.csv"):
+        if x["to_use"] == "True":
+            named.setdefault(x["shop"], []).append(x["model"])
+    stayed = words[sum(a == b for a, b in named.values())]
     traced = {
         "README.md": [
             f"{bt['truncated']} of its {bt['trials']} tuning trials were truncated",
@@ -485,6 +490,7 @@ def typed_errors(root: Path) -> list[str]:
             TIMED,
             *shops,
             f"the network scored {second} in place of {first}.",
+            f"{stayed} of {words[len(named)]} files gave the same first choice",
             printed,
             SERVED,
             f"NDCG@10 of {st[A5]} lies between two published values, {p5[A5]} and {p4[A5]}",
@@ -641,6 +647,7 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "ends 1.8% to 4.8% below", "ends 1.8% to 4.1% below"),
         ("README.md", "| EASE 0.0275 | 0.0257 |", "| EASE 0.0275 | 0.0275 |"),
         ("README.md", "scored 0.0158 in place of", "scored 0.0185 in place of"),
+        ("README.md", "two of four files", "three of four files"),
         ("README.md", "| -27.5% (-40.6% to", "| -25.7% (-40.6% to"),
         ("README.md", "scores 9.8% higher in NDCG@10", "scores 8.9% higher in NDCG@10"),
         ("README.md", "with 3,416 to 25,612 items", "with 3,416 to 52,612 items"),

@@ -129,6 +129,7 @@ The first rebuilds every test, and on Linux `git status` shows no change. The se
 ## Limits
 
 - The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. At the cosmetics shop they stopped at the limit of 80 epochs, so longer training may raise their scores. Trained once more there with the same seed, the network scored 0.0158 in place of 0.0190. The settings of BM25, ALS and EASE were found on these shops' validation data ([D121 and D127](docs/DECISIONS.md)).
+- The models of `compare` also learn from what other customers bought after the order asked about, which nobody has yet on the day the lists are written. With nothing learned from after a date, two of four files gave the same first choice, and at the other two the later orders did not separate the new one from the old ([D129](docs/DECISIONS.md)).
 - Three datasets with 3,416 to 25,612 items; MovieLens-20M was dropped for cost ([D070](docs/DECISIONS.md)), and its tests count as not rejected.
 - MovieLens-1M's directional and equivalence comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there.
