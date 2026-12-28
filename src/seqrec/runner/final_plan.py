@@ -40,6 +40,10 @@ def _study(rows: list[dict], dataset: str, tuning_batch: str, arm: str) -> tuple
     ]  # fmt: skip
     if len(found) != 1:
         raise ValueError(f"{arm} on {dataset}: {len(found)} studies in batch {tuning_batch}")
+    if found[0].get("plan"):
+        raise ValueError(f"{tuning_batch} is a free plan, and a final plan of the study is made "
+                         "of the study's tuning alone. Write a plan of your own with these "
+                         "settings, as docs/RERUN.md shows (D125)")  # fmt: skip
     params, share = found[0]["best_params"], found[0]["truncated_share"]
     if params in ("", None) or share in ("", None):
         raise ValueError(f"{arm} on {dataset}: the study has no best trial or no stopped trial")

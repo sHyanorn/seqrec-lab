@@ -62,6 +62,7 @@ def test_trials_are_tagged_tuning_runs_with_sealed_test_data(workspace):
     assert export(root / "runs", out) == []
     best = (out / "tuning_best.csv").read_text().splitlines()
     assert len(best) == 2 and ",6," in best[1]
+    assert best[0].endswith(",plan") and best[1].endswith(",free")  # its batch is "t" (D125)
 
 
 def test_interrupted_study_resumes_with_the_same_proposals(workspace, monkeypatch):
