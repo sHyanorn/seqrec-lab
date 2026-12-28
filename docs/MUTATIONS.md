@@ -424,3 +424,15 @@ Added with D125 to D128, in the same way.
 | `lists` without the check of memory | `tests/test_lists.py::test_lists_of_ease_stop_at_300_000_items_with_the_reason` | the same |
 | Rows from after the date learned from | `tests/test_date_cut.py::test_nothing_from_after_the_date_is_learned_from` | a shop counted by hand |
 | Another choice called "changed" whatever the interval, or "cannot tell" where it is clearly the worse | `tests/test_date_cut.py::test_another_choice_counts_as_changed_only_where_the_later_test_items_separate_the_two` | ranks written by hand |
+
+Added with D130 and D131, in the same way.
+
+| Mutation | Test | Caught by |
+|---|---|---|
+| The limit read from the process's own control group alone, from cgroup v1 or from v2 not at all, or the file cache counted as taken | `tests/test_compare.py::test_the_memory_left_is_what_the_tightest_control_group_leaves` | groups written by hand |
+| The limits of the control groups not used | `tests/test_compare.py::test_the_free_memory_is_no_more_than_the_control_groups_leave` | two limits below what the system has |
+| Scores of EASE that are there left out of the result, or a stop where no fit is left | `tests/test_compare.py::test_scores_of_ease_that_are_there_are_listed_where_its_matrix_does_not_fit` | the same directory with less memory |
+| Other settings of EASE, or the two in the other order | `tests/test_compare.py::test_the_settings_of_ease_are_those_that_its_grid_gives` | the committed grid |
+| Two tags of an arm in one row of a free plan's table, or a run without test scores passed over | `tests/test_runner.py::test_the_table_of_a_free_plan_keeps_tags_apart_and_wants_every_run_tested` | two tags, of which one is tested later |
+| `tuning_best.csv` without the label of a free plan | `tests/test_tune.py::test_trials_are_tagged_tuning_runs_with_sealed_test_data` | the exported table |
+| A final plan of the study made of a free plan's tuning | `tests/test_final_plan.py::test_a_study_that_is_missing_or_free_or_has_no_best_trial_stops_the_plan` | the refusal |

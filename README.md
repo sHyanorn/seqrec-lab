@@ -10,25 +10,29 @@
 | Electronics | EASE 0.0275 | 0.0257 | -6.4% (-17.0% to +5.3%) |
 | Cosmetics | BM25 0.0262 | 0.0190 | -27.5% (-40.6% to -11.8%) |
 
+The intervals cover the draw of the customers. Another training moves a score too: with the same seed the cosmetics network came to 0.0158.
+
+**On two public datasets a network wins clearly.** SASRec with full cross-entropy scores 51.9% above the best simple model on a million film ratings (MovieLens-1M) and 28.7% above it on 0.8 million game reviews (Video_Games) ([D130](docs/DECISIONS.md)).
+
 Try it on your own file, CSV or Parquet, with a user, an item and a time in each row. You need [uv](https://docs.astral.sh/uv/):
 
 ```
 git clone "https://github.com/sHyanorn/seqrec-lab"
 cd seqrec-lab
 uv sync --locked --extra cpu    # Linux; --extra cu132 with an NVIDIA GPU; no extra on Windows or Apple silicon
-uv run seqrec compare orders.csv --arms mostpop transition bm25 als ease    # simple models, about a minute
+uv run seqrec compare orders.csv --arms mostpop transition bm25 als ease    # simple models, 29 s to 4.7 minutes for the shops above
 ```
 
-On the gift shop's orders from December 2009 to October 2010 it says:
+On the gift shop's orders it says:
 
 ```
 Use EASE: it was ahead on validation, the order before each customer's last. This file does not separate EASE from BM25 item-item: on the test items of 1,623 users EASE scores 9.8% higher in NDCG@10 (95% interval -1.7% to +23.7%). The comparison speaks of 1,623 of the 3,861 customers in the file.
 ...
 ```
 
-You get the model to use, how sure that is, and then the command that writes ten items for each customer. To add networks to the comparison, see [Your own data](#your-own-data).
+The command that writes the lists follows. To add networks, see [Your own data](#your-own-data).
 
-If you train a network, this is the loss to use. It is the result of a study on three public datasets:
+If you train a network, use this loss. It is the result of a study on three public datasets:
 
 <!-- BEGIN generated:answer -->
 **Train SASRec with full cross-entropy.** With the same tuning budget for every model it scored highest on all three datasets. It beats BCE with one negative, SASRec's original loss, by 26.5% to 39.7% in NDCG@10, and it scores 2.9% to 22.8% above BERT4Rec. Sampled softmax ends 1.8% to 4.8% below it and needs less memory, so it is the one to try when the catalogue is too large for full cross-entropy.
@@ -36,7 +40,7 @@ If you train a network, this is the loss to use. It is the result of a study on 
 
 ## Settings to start from
 
-Take the settings of the dataset nearest to yours in interactions per user, or Video_Games' for a shop's orders:
+Take those of the dataset nearest to yours in interactions per user, or Video_Games' for a shop's orders:
 
 <!-- BEGIN generated:start-here -->
 | | MovieLens-1M | Steam | Video_Games |
@@ -54,23 +58,23 @@ Every run uses Adam, batches of 128 users and shared embeddings, and reads a use
 
 ## Your own data
 
-Run the simple models first. Then let `compare` train, and act on its last form, with all settings and five seeds:
+Run the simple models first. Then let `compare` train:
 
 ```
 uv run seqrec compare orders.csv    # adds training, a first look
 uv run seqrec compare orders.csv --settings all --seeds 1 2 3 4 5    # the comparison to act on
-uv run seqrec lists orders.csv --model bm25 --for-sale items.csv    # a simple model's ten items per customer, of items for sale
+uv run seqrec lists orders.csv --model MODEL --for-sale items.csv    # the named simple model's ten items per customer, of items for sale
 uv run seqrec export-model orders.csv    # the best loss, trained on every row
 uv run seqrec lists own/orders/export/<version> orders.csv    # the network's ten items per customer
 ```
 
-`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside five simple models: best sellers, what followed the last item, BM25 between items, ALS, and EASE, which fits a weight for each pair of items. Validation data pick between two settings of BM25, of ALS and of EASE, then the best model of each kind. Test data then say whether the network wins, and for how many customers. If it does not, run `lists` with the model named, which takes the same setting.
+`compare` trains SASRec with full cross-entropy, sampled softmax and BCE beside five simple models: best sellers, what followed the last item, BM25 between items, ALS, and EASE, which fits a weight for each pair of items. EASE takes memory with the square of the items, and is left out where that does not fit. Validation data pick between two settings of BM25, of ALS and of EASE, then the best model of each kind. Test data then say whether the network wins, and for how many customers.
 
 - **Rows.** Take out returns, postage and manual entries: each row counts as bought. Give `lists` all orders, or it repeats purchases.
 - **Measure.** One new item of a user's last order is ranked among all items new to them. HR@10 is the share with it in the first ten; NDCG@10 also counts its place. Repeat purchases are not judged.
 - **Users and items.** They stay while each has five of the other. `--core 2` trains on more, asks about the same users and was no better at three shops ([D116](docs/DECISIONS.md)).
 - **Settings and seeds.** The first look takes Video_Games' settings, which can swap two losses that are close. `--settings all` tries those of all three datasets on validation data. One seed compares trained models, five compare the losses.
-- **Time.** It prints an estimate, and after a stop the same command goes on. On four 2.1 GHz cores a shop with 3,615 customers and 3,328 items took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
+- **Time.** It prints an estimate, and after a stop the same command goes on. On four 2.1 GHz cores the gift shop took 22.5 minutes with full cross-entropy, 43.9 with sampled softmax and 29.0 with BCE. With 100,000 users and 40,000 items a loss takes 3 to 78 hours there and minutes on a GPU.
 
 Files go to `own/`, which git ignores.
 
@@ -124,12 +128,12 @@ uv run seqrec analyze results/volume-g2f1edjgjj/m3-tune-ml-1m.csv results/volume
 uv run seqrec report --check
 ```
 
-The first rebuilds every test, and on Linux `git status` shows no change. The second checks this page, the report and RESULTS against them. To check one claim with a plan of your own, or to run the tests or the study itself, see [RERUN](docs/RERUN.md).
+The first rebuilds every test, and on Linux `git status` shows no change. The second checks this page, the report and RESULTS against them. To check a claim with your own plan, or to run the tests or the study, see [RERUN](docs/RERUN.md).
 
 ## Limits
 
-- The networks at the three shops were trained with one seed, and at the gift and the cosmetics shop with one of the study's three settings. At the cosmetics shop they stopped at the limit of 80 epochs, so longer training may raise their scores. Trained once more there with the same seed, the network scored 0.0158 in place of 0.0190. The settings of BM25, ALS and EASE were found on these shops' validation data ([D121 and D127](docs/DECISIONS.md)).
-- The models of `compare` also learn from what other customers bought after the order asked about, which nobody has yet on the day the lists are written. With nothing learned from after a date, two of four files gave the same first choice, and at the other two the later orders did not separate the new one from the old ([D129](docs/DECISIONS.md)).
+- At the gift and the cosmetics shop the networks had one of the study's three settings. At the latter they stopped at the limit of 80 epochs, so longer training may raise their scores. The settings of BM25, ALS and EASE were found on these shops' validation data ([D121 and D127](docs/DECISIONS.md)).
+- `compare` also learns from what other customers bought after the order asked about, which no shop has yet when it writes its lists. With a cut by date two of four files gave the same first choice, and at the other two the later orders did not tell which is better ([D129](docs/DECISIONS.md)).
 - Three datasets with 3,416 to 25,612 items; MovieLens-20M was dropped for cost ([D070](docs/DECISIONS.md)), and its tests count as not rejected.
 - MovieLens-1M's directional and equivalence comparisons are labelled underpowered, and its test targets had been read for anchor checks before the final runs (D032).
 - On Steam, BERT4Rec's test NDCG@10 of 0.0718 lies between two published values, 0.0662 and 0.0746, and 5 of its 20 tuning trials were truncated. A BERT4Rec at the higher value would rank above SASRec-CE and gSASRec there.
