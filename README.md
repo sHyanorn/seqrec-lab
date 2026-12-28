@@ -1,8 +1,8 @@
 # seqrec-lab
 
-`seqrec compare` reads a shop's orders and says which model best predicts what a customer buys next: a simple one that is fitted in minutes, or a network that you have to train. It is for shops that recommend items, and for anyone who trains a sequential recommender such as SASRec or BERT4Rec.
+`seqrec compare` reads a shop's orders and says which model best predicts what a customer buys next: a simple one fitted in minutes, or a network that you train. It is for shops, and for anyone who trains a sequential recommender such as SASRec.
 
-**Compare before you train.** On the orders of three real shops no trained network was shown to beat the best simple model ([D124 and D127](docs/DECISIONS.md)). Each network was trained with one seed. The scores are NDCG@10 on customers' last orders, higher the nearer the item bought next stands to the top of a list of ten:
+**Compare before you train.** On the orders of three real shops no trained network was shown to beat the best simple model ([D124 and D127](docs/DECISIONS.md)). Each network has one seed. The scores are NDCG@10 on customers' last orders, higher the nearer the item bought next is to the top of ten:
 
 | Shop | Simple model | Trained network | Difference (95% interval) |
 |---|---|---|---|
@@ -10,11 +10,11 @@
 | Electronics | EASE 0.0275 | 0.0257 | -6.4% (-17.0% to +5.3%) |
 | Cosmetics | BM25 0.0262 | 0.0190 | -27.5% (-40.6% to -11.8%) |
 
-The intervals cover the draw of the customers. Another training moves a score too: with the same seed the cosmetics network came to 0.0158.
+The intervals cover the draw of customers only. Trained again with the same seed, the cosmetics network came to 0.0158 and the gift shop's best network to 0.0300 in place of 0.0282.
 
-**On two public datasets a network wins clearly.** SASRec with full cross-entropy scores 51.9% above the best simple model on a million film ratings (MovieLens-1M) and 28.7% above it on 0.8 million game reviews (Video_Games) ([D130](docs/DECISIONS.md)).
+**On two datasets a network wins clearly.** SASRec with full cross-entropy scores 51.9% above the best simple model on a million film ratings (MovieLens-1M) and 28.7% on 0.8 million game reviews (Video_Games). The networks were tuned on these two datasets ([D130](docs/DECISIONS.md)).
 
-Try it on your own file, CSV or Parquet, with a user, an item and a time in each row. You need [uv](https://docs.astral.sh/uv/):
+Try it on a CSV or Parquet file with a user, an item and a time in each row. You need [uv](https://docs.astral.sh/uv/):
 
 ```
 git clone "https://github.com/sHyanorn/seqrec-lab"

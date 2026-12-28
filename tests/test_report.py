@@ -73,6 +73,8 @@ SERVED = (
     "0.955 times the right new items on a gift shop (95% interval 0.912 to 0.998), 0.895 times "
     "on a cosmetics shop (0.856 to 0.935) and 1.031 times on an electronics shop (0.931 to 1.151)"
 )
+# A reader's second training of the gift shop's networks (D127).
+RETRAINED = "and the gift shop's best network to 0.0300 in place of 0.0282."
 # [3]'s own result, quoted in section 1 of the report; no results file holds it.
 QUOTED = "its own implementation reproduces it on 3 of 4 datasets"
 # Every "p = X" of the three documents outside the generated blocks, in order: the words its
@@ -500,9 +502,9 @@ def typed_errors(root: Path) -> list[str]:
             MEASURED,
             TIMED,
             *shops,
-            f"with the same seed the cosmetics network came to {second}.",
+            f"with the same seed, the cosmetics network came to {second} {RETRAINED}",
             f"scores {leads[0]:.1f}% above the best simple model on a million film ratings "
-            f"(MovieLens-1M) and {leads[1]:.1f}% above it on 0.8 million game reviews",
+            f"(MovieLens-1M) and {leads[1]:.1f}% on 0.8 million game reviews",
             f"simple models, {min(times):.0f} s to {max(times) / 60:.1f} minutes for the shops",
             f"{stayed} of {words[len(named)]} files gave the same first choice",
             printed,
@@ -661,7 +663,7 @@ def test_the_typed_numbers_follow_from_the_committed_results():
         ("README.md", "ends 1.8% to 4.8% below", "ends 1.8% to 4.1% below"),
         ("README.md", "| EASE 0.0275 | 0.0257 |", "| EASE 0.0275 | 0.0275 |"),
         ("README.md", "network came to 0.0158", "network came to 0.0185"),
-        ("README.md", "28.7% above it", "27.8% above it"),
+        ("README.md", "28.7% on 0.8", "27.8% on 0.8"),
         ("README.md", "29 s to 4.7 minutes", "29 s to 7.4 minutes"),
         ("README.md", "two of four files", "three of four files"),
         ("README.md", "| -27.5% (-40.6% to", "| -25.7% (-40.6% to"),

@@ -204,14 +204,15 @@ def needed_bytes(cfg: RunConfig, train: TrainSplit) -> tuple[float, float]:
 
 def unscored(cfgs: list[RunConfig], runs_dir: Path, tested: bool) -> list[RunConfig]:
     """The runs of the arms that do not have all their scores in `runs_dir`: of each run on
-    validation, and of one for each seed on test data. The others take no memory any more."""
+    validation, and of the setting ahead there on test data. The others take no memory any more."""
 
     def scored(arm: str) -> bool:
         runs = [c for c in cfgs if c.arm == arm]
-        has = lambda f: sum((run_dir_of(c, runs_dir) / f).exists() for c in runs)  # noqa: E731
-        return has("summary.json") == len(runs) and (
-            not tested or has("test.json") == len({c.seed for c in runs})
-        )
+        has = lambda f, of: all((run_dir_of(c, runs_dir) / f).exists() for c in of)  # noqa: E731
+        if not has("summary.json", runs):
+            return False
+        kept = choose([c for c in runs if c.seed == runs[0].seed], runs_dir)[0][arm]
+        return not tested or has("test.json", [c for c in runs if c.tag == kept])
 
     return [c for c in cfgs if not scored(c.arm)]
 

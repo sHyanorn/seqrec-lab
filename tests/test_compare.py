@@ -1066,6 +1066,31 @@ def test_scores_of_ease_that_are_there_are_listed_where_its_matrix_does_not_fit(
     assert "| EASE |" in there and Path("own/secret-shop/result.md").read_text() == there
 
 
+def test_ease_with_one_of_its_settings_scored_still_takes_the_memory(shop, monkeypatch):
+    more = ("--arms", *compare.SIMPLE, "--validation-only")
+    assert _compare(*more) == 0
+    next(RUNS.glob("ease*/summary.json")).unlink()
+    _as_if_of(300_000, monkeypatch)
+    assert _compare(*more) == 0
+    assert "| EASE |" not in Path("own/secret-shop/result.md").read_text()
+
+
+def test_an_arm_is_not_done_before_the_setting_ahead_has_its_test_scores(tmp_path):
+    """As after a comparison with one setting, and one with all that stopped before the test."""
+    runs = [RunConfig("compare", OWN, "orders5", "sasrec-ce", 1, "final", tag=t)
+            for t in ("ml-1m", "video-games")]  # fmt: skip
+    ahead, other = (compare.run_dir_of(c, tmp_path) for c in runs)
+    for at, score in ((ahead, 0.2), (other, 0.1)):
+        at.mkdir(parents=True)
+        summary = {"status": "trained", "truncated": False, "validation": {"ndcg@10": score}}
+        (at / "summary.json").write_text(json.dumps(summary))
+    (other / "test.json").touch()
+    assert compare.unscored(runs, tmp_path, False) == []
+    assert compare.unscored(runs, tmp_path, True) == runs
+    (ahead / "test.json").touch()
+    assert compare.unscored(runs, tmp_path, True) == []
+
+
 UNLIMITED = 9223372036854771712  # as cgroup v1 writes it
 
 
@@ -1100,7 +1125,7 @@ def test_the_memory_left_is_what_the_tightest_control_group_leaves(tmp_path, of,
         for name, value in zip(names, (limit, used), strict=True):
             (at / f"memory.{name}").write_text(f"{value}\n")
         own = f"inactive_file 1\ntotal_inactive_file {cache}" if v1 else f"inactive_file {cache}"
-        (at / "memory.stat").write_text(f"anon 5\n{own}\n")
+        (at / "memory.stat").write_text(f"anon 5\nactive_file 7\ntotal_active_file 7\n{own}\n")
     assert min(compare.left_by_groups(tmp_path / "of", tmp_path), default=None) == left
 
 
